@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.43.0] - 2026-11-28
+
+Agents get the button and the headline face a page leads with.
+
+### Fixed
+- A call to action painted with a gradient is read as filled and recorded as `backgroundImage`, instead of looking transparent and losing to the next solid button. On one measured page the primary button moves from a tier button's #853BCE at 6px to the real call to action, a gradient from #B301B3 to #381DBD at 8px. Underline strips, glows parked outside the button, gradient text and transparent gradients do not count (#313)
+- A family set on a visible h1 stays in `typography.styles` however few elements use it, instead of falling under the 2% usage floor. A hidden or off-screen h1, and large non-heading text, do not get this exemption (#313)
+- DESIGN.md gives a dark site a dark theme: surface and on-surface come from the extracted background and text, and on-surface falls back to a contrasting palette colour when the text is missing or unreadable. This applies to `--design-md` and the MCP `generate_design_md` tool (#311)
+
+### Upgrading
+Schema 1.23.0 adds `components.buttons[].states.default.backgroundImage`. dembrandt.com and stripe.com drift 0 against 0.42.0. DESIGN.md surface and on-surface change on sites whose background is not the palette's lightest colour, light sites included.
+
 ## [0.42.0] - 2026-11-27
 
 Credentials stay on the site they were given for.
