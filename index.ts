@@ -35,6 +35,7 @@ import { EXIT, classifyError } from "./lib/exit-codes.js";
 import { activeFlags, pathSummary } from "./lib/run-summary.js";
 import { consumeCloudHint } from "./lib/cli-state.js";
 import { installBrowsers, bundledPlaywrightVersion } from "./lib/install-browser.js";
+import { takeDom } from "./lib/dom/sidecar.js";
 import { apiKeyError, guardWarnings, loginNeedsTtyError, voiceNeedsOutputFile } from "./lib/cli-guards.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -213,6 +214,7 @@ program
     try {
       let useHeaded = !!opts.login;
       let result;
+      let domYaml: string | undefined;
       // The browser is installed at most once per run. Without this a install
       // that succeeds but still cannot launch would loop on the same download.
       let browserInstallTried = false;
@@ -308,6 +310,7 @@ program
             browser: opts.browser,
             _version: version,
           });
+          domYaml = takeDom(result);
 
           // A redirect can land on another origin, whose robots.txt is a
           // different file and has not been consulted for this page yet.
@@ -534,8 +537,6 @@ program
         } catch { /* non-fatal */ }
       }
 
-      const domYaml = (result as any)._dom;
-      delete (result as any)._dom;
       if (domYaml) {
         try {
           const dDomain = outputDomain(url);
@@ -544,7 +545,7 @@ program
           writeFileSync(join(dDir, "dom.yaml"), domYaml);
           if (!opts.jsonOnly) console.error(chalk.dim(`  dom → output/${dDomain}/dom.yaml`));
         } catch (err) {
-          console.error(color.warning(`! Could not save dom.yaml: ${err.message}`));
+          console.error(color.warning(`! Could not save dom.yaml: ${String(err?.message || err)}`));
         }
       }
 
