@@ -39,7 +39,9 @@
  *  1.24.0 — no field changes. BEHAVIOR: a logo, favicon, sitemap or PDF
  *          logo URL that a public page names is fetched only from public
  *          addresses, checked on every redirect; a page counts as local only
- *          when the browser reached it on a local address. Logo bytes served
+ *          when the browser reached it on a local address and its name also
+ *          resolves only to local ones, so a local proxy does not make a public
+ *          page local. Logo bytes served
  *          without an image content type are no longer inlined, so logo.svg
  *          or the data URI can be missing where 1.23.0 had one. dembrandt.com
  *          drifts 0 against 0.43.0, its logo and four favicons unchanged.

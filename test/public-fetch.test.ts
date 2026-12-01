@@ -78,6 +78,32 @@ test('a page the browser reached on a private address may name private hosts', a
   }
 });
 
+test('a name that resolves locally but was reached on a public address stays public', async () => {
+  rememberPageAddress('http://local.test:8080/', '93.184.216.34');
+  const { fetched, error } = await attempt('http://127.0.0.1/a.png', 'http://local.test:8080/');
+  assert.match(error ?? '', /private address/);
+  assert.deepEqual(fetched, []);
+});
+
+test('a public name reached through a local proxy stays public', async () => {
+  rememberPageAddress('https://site.test/', '127.0.0.1');
+  assert.match((await attempt('http://127.0.0.1/a.png', 'https://site.test/')).error ?? '', /private address/);
+});
+
+test('a later navigation without an address forgets the earlier one', async () => {
+  rememberPageAddress('http://local.test:9000/', '127.0.0.1');
+  assert.equal((await attempt('http://127.0.0.1/a.png', 'http://local.test:9000/')).error, null);
+  rememberPageAddress('http://local.test:9000/', '[2001:db8::1]');
+  assert.match((await attempt('http://127.0.0.1/a.png', 'http://local.test:9000/')).error ?? '', /private address/);
+  rememberPageAddress('http://local.test:9000/', null);
+  assert.match((await attempt('http://127.0.0.1/a.png', 'http://local.test:9000/')).error ?? '', /private address/);
+});
+
+test('a bracketed IPv6 address from the browser is understood', async () => {
+  rememberPageAddress('http://local.test:5173/', '[::1]');
+  assert.equal((await attempt('http://127.0.0.1/a.png', 'http://local.test:5173/')).error, null);
+});
+
 test('the page is judged by the address the browser reached, never by a new lookup', async () => {
   rememberPageAddress('https://mixed.test/', '8.8.8.8');
   for (const pageUrl of ['https://mixed.test/', 'https://local.test:8443/', 'https://none.test/', 'https://fakeip.test/', 'https://multicast.test/', 'https://nat64.test/']) {
@@ -194,5 +220,26 @@ test('the sitemaps an index points to follow the same rule', async () => {
       globalThis.fetch = original;
     }
     assert.equal(asked.at(-1), `${PUBLIC}${index === 'index1' ? 'child' : 'grandchild'}.xml`);
+  }
+});
+
+test('a localhost page the browser really reached may fetch its own assets', async () => {
+  for (const host of ['127.0.0.1', '::1']) {
+    const own = http.createServer((_req, res) => res.writeHead(200, { 'content-type': 'image/png' }).end(png));
+    const listening = await new Promise<boolean>((r) => { own.once('error', () => r(false)); own.listen(0, host, () => r(true)); });
+    if (!listening) continue;
+    const pageUrl = `http://localhost:${(own.address() as AddressInfo).port}/`;
+    try {
+      const page = await browser.newPage();
+      const response = await page.goto(pageUrl);
+      rememberPageAddress(page.url(), (await response?.serverAddr())?.ipAddress);
+      await page.close();
+      const res = await fetchFromPage(`${pageUrl}logo.png`, pageUrl, { signal: AbortSignal.timeout(5000) });
+      assert.equal(res.headers.get('content-type'), 'image/png', host);
+      await res.body?.cancel();
+    } finally {
+      own.closeAllConnections();
+      own.close();
+    }
   }
 });
