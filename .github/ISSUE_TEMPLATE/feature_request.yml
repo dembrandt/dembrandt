@@ -1,0 +1,14 @@
+name: Idea
+description: Something Dembrandt should read, write or check.
+body:
+  - type: textarea
+    id: job
+    attributes:
+      label: What you are trying to do
+      description: The job, not the feature. What would you run, and what would you do with the result?
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What happens today
