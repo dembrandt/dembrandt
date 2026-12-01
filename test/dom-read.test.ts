@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, before, after } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
-import { readDom } from '../lib/dom/read.js';
+import { readDom, type DomNode } from '../lib/dom/read.js';
 import { toDomYaml } from '../lib/dom/snapshot.js';
 
 let browser: Browser;
@@ -34,4 +34,11 @@ test('content under display: contents, a 0x0 positioned wrapper and an open shad
     <my-el><span slot="note">Slotted</span></my-el><hr></main>
     <script>customElements.define('my-el', class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<p>Shadow text</p><slot name="note"></slot>'; } });</script>`);
   for (const text of ['h2: Pricing', 'a href=/x: Buy', 'Floating text', 'Shadow text', 'Slotted', '- hr']) assert.ok(yaml.includes(text), text);
+});
+
+test('a page of many thousand elements is read up to a cap', async () => {
+  await page.setContent(`<ul>${Array.from({ length: 8000 }, (_, i) => `<li><a href="/${i}">Item ${i}</a></li>`).join('')}</ul>`);
+  const { root } = await page.evaluate(readDom);
+  const count = (n: DomNode | string): number => (typeof n === 'string' ? 0 : 1 + n.k.reduce((sum, c) => sum + count(c), 0));
+  assert.ok(root && count(root) <= 6000 && count(root) > 5000, String(root && count(root)));
 });

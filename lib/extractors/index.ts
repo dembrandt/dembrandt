@@ -13,6 +13,7 @@ import { extractBreakpoints, extractGradients, extractMotion, extractMotionStati
 import { extractTeach } from './teach.js';
 import { readDom } from '../dom/read.js';
 import { toDomYaml } from '../dom/snapshot.js';
+import { attachDom } from '../dom/sidecar.js';
 import { extractWcagPairs, bindContrastToPalette } from './colors.js';
 import { SCHEMA_VERSION } from '../version.js';
 import { hslChroma } from '../colors.js';
@@ -849,7 +850,10 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     } catch { /* best-effort; absence of the stamp must never abort extraction */ }
 
     spinner.start("Analyzing design system (17 parallel tasks)...");
-    const domRead = options.dom ? await page.evaluate(readDom).catch(() => null) : null;
+    const domRead = options.dom ? await page.evaluate(readDom).catch((err) => {
+      extractorErrors.push({ stage: 'dom', reason: err instanceof Error ? err.message : String(err) });
+      return null;
+    }) : null;
     const [
       logoResult,
       colors,
@@ -1560,7 +1564,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     }
     if (domRead) {
       const { snapshotId, dembrandtVersion, viewport } = result.meta;
-      (result as any)._dom = toDomYaml(domRead, { snapshotId, dembrandtVersion, viewport });
+      attachDom(result, toDomYaml(domRead, { snapshotId, dembrandtVersion, viewport }));
     }
 
     if (options.includeRawColors) {

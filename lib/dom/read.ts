@@ -13,6 +13,7 @@ export interface DomRead {
 }
 
 export function readDom(): DomRead {
+  const MAX_NODES = 6000;
   const SKIP = new Set(['script', 'style', 'noscript', 'template', 'link', 'meta', 'head', 'br', 'wbr']);
   const KEEP = new Set(['a', 'button', 'img', 'svg', 'input', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'nav', 'main', 'footer', 'section']);
   const SIDES = ['Top', 'Right', 'Bottom', 'Left'] as const;
@@ -57,7 +58,9 @@ export function readDom(): DomRead {
     return [...(el.shadowRoot ?? el).childNodes];
   };
 
+  let nodes = 0;
   const walk = (el: Element): DomNode | null => {
+    if (++nodes > MAX_NODES) return null;
     const s = getComputedStyle(el);
     if (s.display === 'none' || s.visibility === 'hidden' || s.opacity === '0') return null;
     const r = el.getBoundingClientRect();

@@ -75,7 +75,7 @@ export function loginMultiPageWarning(opts: GuardOptions, paths: string[] | unde
 export function domMultiPageWarning(opts: GuardOptions, paths: string[] | undefined): string | null {
   if (!opts.dom) return null;
   const multi = !!opts.crawl || !!opts.sitemap || (paths?.length ?? 0) > 0;
-  return multi ? "! --dom saves one page only; it is skipped for a crawl, a sitemap or several paths." : null;
+  return multi ? "! --dom saves the first page only; the other pages of a crawl, a sitemap or extra paths get no snapshot." : null;
 }
 
 /** --login waits for Enter on stdin; without a terminal it can only ever time out on the sign-in page. */
