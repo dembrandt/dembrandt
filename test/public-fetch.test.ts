@@ -6,7 +6,7 @@ import { chromium, type Browser } from 'playwright';
 import { parseSitemap } from '../lib/discovery.js';
 import { extractLogo } from '../lib/extractors/logo.js';
 import { inlineLogoForPdf } from '../lib/formatters/pdf.js';
-import { fetchFromPage, isPrivateAddress } from '../lib/public-fetch.js';
+import { fetchFromPage, isPrivateAddress, rememberPageAddress } from '../lib/public-fetch.js';
 
 const PUBLIC = 'http://203.0.113.1/';
 
@@ -70,14 +70,17 @@ test('public redirects are followed, other schemes and loops are not', async () 
   assert.equal(loop.fetched.length, 6);
 });
 
-test('a page on a private address may name private hosts', async () => {
-  for (const pageUrl of ['http://local.test/', 'http://inside.test/', 'http://10.0.0.5/', 'http://[::1]:3000/']) {
+test('a page the browser reached on a private address may name private hosts', async () => {
+  rememberPageAddress('http://local.test/', '127.0.0.1');
+  rememberPageAddress('http://inside.test/', '10.0.0.5');
+  for (const pageUrl of ['http://local.test/', 'http://inside.test/', 'http://10.0.0.5/', 'http://[::1]:3000/', 'http://0.0.0.0:3000/']) {
     assert.equal((await attempt('http://127.0.0.1/a.png', pageUrl)).error, null, pageUrl);
   }
 });
 
-test('a page earns that only when every one of its addresses is local', async () => {
-  for (const pageUrl of ['https://mixed.test/', 'https://none.test/', 'https://fakeip.test/', 'https://multicast.test/', 'https://nat64.test/']) {
+test('the page is judged by the address the browser reached, never by a new lookup', async () => {
+  rememberPageAddress('https://mixed.test/', '8.8.8.8');
+  for (const pageUrl of ['https://mixed.test/', 'https://local.test:8443/', 'https://none.test/', 'https://fakeip.test/', 'https://multicast.test/', 'https://nat64.test/']) {
     const { fetched, error } = await attempt('http://127.0.0.1/a.png', pageUrl);
     assert.match(error ?? '', /private address/, pageUrl);
     assert.deepEqual(fetched, [], pageUrl);

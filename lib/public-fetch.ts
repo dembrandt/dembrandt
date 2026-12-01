@@ -9,13 +9,12 @@ function ranges(v4: Array<[string, number]>, v6: Array<[string, number]>): Block
 }
 
 const LOCAL_V4: Array<[string, number]> = [
-  ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16],
+  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16],
 ];
 const LOCAL_V6: Array<[string, number]> = [['::1', 128], ['fc00::', 7], ['fe80::', 10]];
 const LOCAL = ranges(LOCAL_V4, LOCAL_V6);
-// 198.18.0.0/15 is left out: VPN clients answer every public name from it.
 const PRIVATE = ranges(
-  [...LOCAL_V4, ['0.0.0.0', 8], ['192.0.0.0', 24], ['224.0.0.0', 3]],
+  [...LOCAL_V4, ['192.0.0.0', 24], ['224.0.0.0', 3]],
   [...LOCAL_V6, ['::', 96], ['64:ff9b:1::', 48], ['2002::', 16], ['fec0::', 10], ['ff00::', 8]],
 );
 
@@ -23,7 +22,6 @@ export type Resolve = (hostname: string) => Promise<string[]>;
 
 const resolveAll: Resolve = async (hostname) => (await lookup(hostname, { all: true })).map((a) => a.address);
 
-// A DNS64 network adds 64:ff9b::<ipv4> to public names, so the embedded address is the one to judge.
 function embeddedV4(address: string): string {
   if (isIP(address) !== 6) return address;
   const m = /^\[64:ff9b::(?:(?:([0-9a-f]{1,4}):)?([0-9a-f]{1,4}))?\]$/.exec(new URL(`http://[${address.split('%')[0]}]`).hostname);
@@ -53,19 +51,26 @@ async function addressesOf(url: string, resolve: Resolve, signal?: AbortSignal |
 }
 
 const MAX_REDIRECTS = 5;
+const landedAt = new Map<string, string>();
 
-/**
- * Fetches a URL a page named, from node, where the browser's CORS does not apply. A public page may only name
- * public addresses, on every redirect; a page whose every address is local may name either.
- */
+export function rememberPageAddress(pageUrl: string, address: string | null | undefined): void {
+  if (address && isIP(address)) landedAt.set(new URL(pageUrl).origin, address);
+}
+
+function pageAddress(pageUrl: string): string | undefined {
+  const { hostname, origin } = new URL(pageUrl);
+  const host = hostname.replace(/^\[|\]$/g, '');
+  return isIP(host) ? host : landedAt.get(origin);
+}
+
 export async function fetchFromPage(
   url: string,
   pageUrl: string,
   init: RequestInit = {},
   { fetchImpl = fetch, resolve = resolveAll }: { fetchImpl?: typeof fetch; resolve?: Resolve } = {},
 ): Promise<Response> {
-  const page = await addressesOf(pageUrl, resolve, init.signal);
-  const pageIsLocal = page.length > 0 && page.every((a) => isIP(a) && inRanges(LOCAL, a));
+  const landed = pageAddress(pageUrl);
+  const pageIsLocal = landed !== undefined && inRanges(LOCAL, landed);
   let target = new URL(url).href;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     if (!/^https?:/.test(target)) throw new Error('only http and https are fetched');

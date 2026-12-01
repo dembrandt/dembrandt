@@ -2,7 +2,7 @@
  * Cookie-file / storageState / HTTP Basic parsing for authenticated extraction.
  * File I/O is behind loadAuthSession so tests inject a reader.
  */
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 
@@ -185,9 +185,8 @@ export function serializeStorageState(state: StorageState, sessionStorage: Sessi
   return JSON.stringify(kept.length ? { ...state, sessionStorage: kept } : state, null, 2) + '\n';
 }
 
-// mode only applies on creation, so an existing file is narrowed before the tokens are written.
 export function writeSessionFile(path: string, text: string): void {
-  if (existsSync(path)) {
+  if (existsSync(path) && !lstatSync(path).isSymbolicLink()) {
     try { chmodSync(path, 0o600); } catch { /* not ours to narrow, e.g. /dev/stdout */ }
   }
   writeFileSync(path, text, { mode: 0o600 });
