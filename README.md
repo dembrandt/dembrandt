@@ -17,19 +17,15 @@ Logo, colors, typography, spacing, borders, shadows, motion, components. W3C des
 
 ```bash
 npm install -g dembrandt
-dembrandt install-browser        # one-time: fetches the matching Chromium
 dembrandt dembrandt.com
 ```
 
-The browser step is required. dembrandt drives Chromium through `playwright-core`,
-which ships no browser binaries, so a fresh install has nothing to launch until you
-run it. Skipping it fails with `browser engine not available`.
+The first run downloads the matching Chromium once, into a shared Playwright cache.
+The MCP server does not: run `npx dembrandt install-browser` before its first extraction.
 
-Or use npx without installing: `npx dembrandt dembrandt.com`. The browser step applies
-here too: run `npx dembrandt install-browser` first. Browsers land in a shared
-Playwright cache, so either route only needs it once.
+Or use npx without installing: `npx dembrandt dembrandt.com`.
 
-Requires Node.js 18+
+Requires Node.js 20+
 
 Or install the MCP server straight into your editor and let the agent run it:
 
@@ -108,10 +104,10 @@ reference is **[docs/usage.md](docs/usage.md)**.
 |---|---|
 | `--cookie <string>` | Reach pages behind a session |
 | `--cookie-file <path>` | JSON cookies, Playwright storageState (incl. localStorage and the sessionStorage block `--save-storage-state` adds), or Netscape cookies.txt |
-| `--basic-auth <user:pass>` | HTTP Basic for the browser context |
+| `--basic-auth <user:pass>` | HTTP Basic for the requested site, with or without `www`, and its `https` upgrade |
 | `--login` | Open a visible browser to sign in; press Enter when ready, then extract (interactive terminal only) |
 | `--save-storage-state <path>` | With `--login`, save the signed-in session (cookies, localStorage, sessionStorage) to a file; reuse it later with `--cookie-file`, also in CI |
-| `--header <string>` | Any extra request header, repeat for several |
+| `--header <string>` | Extra request header for the requested site only, repeat for several. Not sent by service workers, popups or WebSockets, nor in Firefox by streams, media or redirects other than the requested URL's own; Firefox also holds each response in memory |
 | `--no-headed-fallback` | Never open a visible browser on a failed navigation; for batch runs |
 | `--user-agent <string>` | Custom user agent |
 | `--locale <string>` | Locale for the fingerprint |
@@ -126,7 +122,7 @@ reference is **[docs/usage.md](docs/usage.md)**.
 Extract a preview deployment, compare against a committed baseline, fail the job when tokens moved:
 
 ```yaml
-- uses: dembrandt/dembrandt@v0.41.0
+- uses: dembrandt/dembrandt@v0.43.0
   with:
     url: https://preview.example.com
     baseline: .dembrandt/baseline.json
@@ -221,8 +217,10 @@ The CLI is MIT-licensed and free. Sponsorship funds the enforcement layer: a com
 [![GitHub Sponsors](https://img.shields.io/badge/Sponsor-me-pink?style=flat&logo=github-sponsors)](https://github.com/sponsors/dembrandt)
 
 <!-- sponsors -->
-<!-- Backer ($25+) and Lead sponsor ($500+) logos appear here. -->
+<!-- Backer ($25+) names, Partner ($150+) and Lead sponsor ($500+) logos appear here. -->
 <!-- sponsors -->
+
+<sub>Want your logo here? See the [Lead sponsor tier](https://github.com/sponsors/dembrandt/sponsorships?tier_id=625365).</sub>
 
 ## Documentation
 

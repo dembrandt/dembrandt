@@ -251,6 +251,8 @@ export interface Gradient {
 /** Computed CSS for one interaction state (rest/hover/active/focus). */
 export interface CssState {
   backgroundColor?: string;
+  /** A visible gradient fill. backgroundColor is usually transparent when this is set. */
+  backgroundImage?: string;
   color?: string;
   borderRadius?: string;
   padding?: string;
@@ -767,6 +769,8 @@ export interface ExtractOptions {
   login?: boolean;
   saveStorageState?: string;
   httpCredentials?: { username: string; password: string };
+  /** The URL the user asked for; credentials never leave its site. Set for pages reached from it. */
+  authUrl?: string;
   storageState?: {
     cookies: Array<{
       name: string;

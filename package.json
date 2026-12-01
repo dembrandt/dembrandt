@@ -1,6 +1,6 @@
 {
   "name": "dembrandt",
-  "version": "0.41.0",
+  "version": "0.43.0",
   "description": "Extract design tokens and publicly visible CSS information from any website",
   "mcpName": "io.github.dembrandt/dembrandt",
   "main": "dist/index.js",
@@ -137,7 +137,7 @@
     }
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=20.0.0"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

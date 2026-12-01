@@ -26,6 +26,7 @@ function mergeMeta(results) {
   const pendingFonts = [...new Set(metas.flatMap((m) => m.pendingFonts ?? []))].sort();
   const degraded = [...new Set(metas.flatMap((m) => m.degraded ?? []))];
   const errors = metas.flatMap((m) => m.errors ?? []);
+  const sessionWarnings = [...new Set(metas.flatMap((m) => m.sessionWarnings ?? []))];
   return {
     meta: {
       ...home.meta,
@@ -34,6 +35,7 @@ function mergeMeta(results) {
       ...(pendingFonts.length ? { pendingFonts } : {}),
       ...(degraded.length ? { degraded } : {}),
       ...(errors.length ? { errors } : {}),
+      ...(sessionWarnings.length ? { sessionWarnings } : {}),
     },
   };
 }
@@ -209,7 +211,7 @@ function mergeTypography(results) {
 function fingerprintComponent(c) {
   const base = c.states?.default || c;
   return [
-    base.backgroundColor || '', base.color || '', base.borderRadius || '',
+    base.backgroundColor || '', base.backgroundImage || '', base.color || '', base.borderRadius || '',
     base.fontSize || '', base.fontWeight || '', base.border || '', base.padding || ''
   ].join('|');
 }

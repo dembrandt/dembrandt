@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.43.0] - 2026-11-28
+
+Agents get the button and the headline face a page leads with.
+
+### Fixed
+- A call to action painted with a gradient is read as filled and recorded as `backgroundImage`, instead of looking transparent and losing to the next solid button. On one measured page the primary button moves from a tier button's #853BCE at 6px to the real call to action, a gradient from #B301B3 to #381DBD at 8px. Underline strips, glows parked outside the button, gradient text and transparent gradients do not count (#313)
+- A family set on a visible h1 stays in `typography.styles` however few elements use it, instead of falling under the 2% usage floor. A hidden or off-screen h1, and large non-heading text, do not get this exemption (#313)
+- DESIGN.md gives a dark site a dark theme: surface and on-surface come from the extracted background and text, and on-surface falls back to a contrasting palette colour when the text is missing or unreadable. This applies to `--design-md` and the MCP `generate_design_md` tool (#311)
+
+### Upgrading
+Schema 1.23.0 adds `components.buttons[].states.default.backgroundImage`. dembrandt.com and stripe.com drift 0 against 0.42.0. DESIGN.md surface and on-surface change on sites whose background is not the palette's lightest colour, light sites included.
+
+## [0.42.0] - 2026-11-27
+
+Credentials stay on the site they were given for.
+
+### Fixed
+- `--header` and `--basic-auth` reach the requested site only, with or without `www`, and its `https` upgrade. 0.41.0 sent them to every host the page loaded from, and a crawl could carry them, and `--cookie`, to a page on another site. `meta.sessionWarnings` names the host when a redirect, script or crawl leaves the site (#306)
+- Animated pages no longer run both readiness waits to their 8s and 4s caps. `meta.readiness` records each wait and how it ended (#304)
+- A pasted `--key` with spaces or line breaks exits 2 before the browser starts, without echoing the value (#302)
+- Terminal output prints pills as 9999px, keeps a translucent colour's alpha and drops padded zero shadows. JSON and exports are unchanged (#303)
+- Extracted pages no longer get clipboard access (#308)
+
+### Upgrading
+Node 20 or newer. 0.38.0, 0.40.2 and 0.41.0 already failed to start on Node 18; the stated minimum now matches. Schema 1.22.0 adds `meta.readiness`. dembrandt.com and stripe.com drift 0 against 0.41.0. Service workers, popups and WebSockets no longer carry `--header`; in Firefox neither do streams, media and redirects other than the requested URL's own.
+
 ## [0.41.0] - 2026-11-19
 
 The primary is the colour the main button actually shows.
