@@ -217,8 +217,10 @@ The CLI is MIT-licensed and free. Sponsorship funds the enforcement layer: a com
 [![GitHub Sponsors](https://img.shields.io/badge/Sponsor-me-pink?style=flat&logo=github-sponsors)](https://github.com/sponsors/dembrandt)
 
 <!-- sponsors -->
-<!-- Backer ($25+) and Lead sponsor ($500+) logos appear here. -->
+<!-- Backer ($25+) names, Partner ($150+) and Lead sponsor ($500+) logos appear here. -->
 <!-- sponsors -->
+
+<sub>Want your logo here? See the [Lead sponsor tier](https://github.com/sponsors/dembrandt/sponsorships?tier_id=625365).</sub>
 
 ## Documentation
 
