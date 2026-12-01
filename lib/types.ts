@@ -800,6 +800,8 @@ export interface ExtractOptions {
   header?: string | string[];
   /** Internal: collect raw :root tokens + interactive-state styles to a sidecar. */
   teach?: boolean;
+  /** Internal: write the rendered DOM as a nested YAML snapshot to a sidecar. */
+  dom?: boolean;
   /** Injected CLI version, surfaced as meta.dembrandtVersion. */
   _version?: string;
   /** Engine used to launch the page, e.g. "chromium" (default) or "firefox". */
