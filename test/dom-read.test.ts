@@ -27,3 +27,11 @@ test('a closed menu and a 1x1 screen-reader heading are left out', async () => {
   assert.match(yaml, /a href=\/a: Docs/);
   assert.doesNotMatch(yaml, /Hidden|Site links/);
 });
+
+test('content under display: contents, a 0x0 positioned wrapper and an open shadow root is kept', async () => {
+  const yaml = await snapshot(`<main><astro-island style="display:contents"><h2>Pricing</h2><a href="/x">Buy</a></astro-island>
+    <div style="position:relative;width:0;height:0"><p style="position:absolute;width:200px">Floating text</p></div>
+    <my-el><span slot="note">Slotted</span></my-el><hr></main>
+    <script>customElements.define('my-el', class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<p>Shadow text</p><slot name="note"></slot>'; } });</script>`);
+  for (const text of ['h2: Pricing', 'a href=/x: Buy', 'Floating text', 'Shadow text', 'Slotted', '- hr']) assert.ok(yaml.includes(text), text);
+});
