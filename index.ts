@@ -61,6 +61,8 @@ function spinnerOptions(useStderr = false) {
   return { stream, isEnabled: Boolean(stream.isTTY) && !process.env.CI };
 }
 
+const outputDomain = (u: string) => new URL(u).hostname.replace("www.", "");
+
 program
   .name("dembrandt")
   .description("Extract design tokens from any website.")
@@ -522,7 +524,7 @@ program
       delete (result as any)._teach;
       if (opts.teach && teachData) {
         try {
-          const tDomain = new URL(url).hostname.replace("www.", "");
+          const tDomain = outputDomain(url);
           const tStamp = new Date().toISOString().replace(/[:.]/g, "-").split(".")[0];
           const tDir = join(process.cwd(), "output", tDomain);
           mkdirSync(tDir, { recursive: true });
@@ -536,7 +538,7 @@ program
       delete (result as any)._dom;
       if (domYaml) {
         try {
-          const dDomain = new URL(url).hostname.replace("www.", "");
+          const dDomain = outputDomain(url);
           const dDir = join(process.cwd(), "output", dDomain);
           mkdirSync(dDir, { recursive: true });
           writeFileSync(join(dDir, "dom.yaml"), domYaml);
@@ -555,7 +557,7 @@ program
 
       if (opts.saveOutput || opts.dtcg || voiceWritesOutput) {
         try {
-          const domain = new URL(url).hostname.replace("www.", "");
+          const domain = outputDomain(url);
           const timestamp = new Date()
             .toISOString()
             .replace(/[:.]/g, "-")
@@ -591,7 +593,7 @@ program
       // Generate PDF brand guide
       if (opts.brandGuide) {
         try {
-          const pdfDomain = new URL(url).hostname.replace("www.", "");
+          const pdfDomain = outputDomain(url);
           const now = new Date();
           const pdfDate = now.toISOString().slice(0, 10);
           const pdfTime = `${String(now.getHours()).padStart(2, '0')}-${String(now.getMinutes()).padStart(2, '0')}`;
@@ -620,7 +622,7 @@ program
       // Generate DESIGN.md
       if (opts.designMd) {
         try {
-          const mdDomain = new URL(url).hostname.replace("www.", "");
+          const mdDomain = outputDomain(url);
           const mdDir = join(process.cwd(), "output", mdDomain);
           mkdirSync(mdDir, { recursive: true });
           const mdPath = join(mdDir, "DESIGN.md");
@@ -648,7 +650,7 @@ program
       ) => {
         if (flag === undefined) return;
         try {
-          const domain = new URL(url).hostname.replace("www.", "");
+          const domain = outputDomain(url);
           let target: string;
           if (typeof flag === "string") {
             target = resolve(process.cwd(), flag);
@@ -768,7 +770,7 @@ program
       // Generate self-contained HTML report
       if (opts.html !== undefined) {
         try {
-          const htmlDomain = new URL(url).hostname.replace("www.", "");
+          const htmlDomain = outputDomain(url);
           let htmlPath;
           if (typeof opts.html === "string") {
             htmlPath = resolve(process.cwd(), opts.html);
