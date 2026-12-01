@@ -31,7 +31,6 @@ import {
   type AuthSession,
 } from './auth-session.js';
 import { guardExtractor } from './guard.js';
-import { rememberPageAddress } from '../public-fetch.js';
 import { dismissConsent } from './consent.js';
 import { switchToDark } from './color-scheme.js';
 import type { Browser, Page } from 'playwright';
@@ -489,7 +488,6 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         });
         lastNavigationStatus = navigationResponse ? navigationResponse.status() : null;
         const finalUrl = page.url();
-        rememberPageAddress(finalUrl, (await navigationResponse?.serverAddr().catch(() => null))?.ipAddress);
 
         if (initialUrl !== finalUrl) {
           spinner.stop();

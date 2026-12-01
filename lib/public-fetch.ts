@@ -51,19 +51,10 @@ async function addressesOf(url: string, resolve: Resolve, signal?: AbortSignal |
 }
 
 const MAX_REDIRECTS = 5;
-const landedAt = new Map<string, string>();
-
-export function rememberPageAddress(pageUrl: string, address: string | null | undefined): void {
-  const { origin } = new URL(pageUrl);
-  const bare = address?.replace(/^\[|\]$/g, '');
-  if (bare && isIP(bare)) landedAt.set(origin, bare);
-  else landedAt.delete(origin);
-}
-
-function pageAddress(pageUrl: string): string | undefined {
-  const { hostname, origin } = new URL(pageUrl);
-  const host = hostname.replace(/^\[|\]$/g, '');
-  return isIP(host) ? host : landedAt.get(origin);
+export function pageIsLocal(pageUrl: string): boolean {
+  const host = new URL(pageUrl).hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase();
+  if (isIP(host)) return inRanges(LOCAL, host);
+  return host === 'localhost' || host.endsWith('.localhost');
 }
 
 export async function fetchFromPage(
@@ -72,13 +63,11 @@ export async function fetchFromPage(
   init: RequestInit = {},
   { fetchImpl = fetch, resolve = resolveAll }: { fetchImpl?: typeof fetch; resolve?: Resolve } = {},
 ): Promise<Response> {
-  const landed = pageAddress(pageUrl);
-  const named = landed !== undefined && inRanges(LOCAL, landed) ? await addressesOf(pageUrl, resolve, init.signal) : [];
-  const pageIsLocal = named.length > 0 && named.every((a) => isIP(a) && inRanges(LOCAL, a));
+  const local = pageIsLocal(pageUrl);
   let target = new URL(url).href;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     if (!/^https?:/.test(target)) throw new Error('only http and https are fetched');
-    if (!pageIsLocal) {
+    if (!local) {
       const found = await addressesOf(target, resolve, init.signal);
       if (found.length === 0 || found.some(isPrivateAddress)) throw new Error('a public page named a private address');
     }
