@@ -36,6 +36,13 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.24.0 — no field changes. BEHAVIOR: a logo, favicon, sitemap or PDF
+ *          logo URL that a public page names is fetched only from public
+ *          addresses, checked on every redirect; a page counts as local only
+ *          when the browser reached it on a local address. Logo bytes served
+ *          without an image content type are no longer inlined, so logo.svg
+ *          or the data URI can be missing where 1.23.0 had one. dembrandt.com
+ *          drifts 0 against 0.43.0, its logo and four favicons unchanged.
  *  1.23.0 — components.buttons[].states.default gains `backgroundImage`,
  *          set when a gradient layer paints the button at rest: it has a
  *          visible colour stop, is not clipped to text, and by its size,
@@ -353,7 +360,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.23.0';
+export const SCHEMA_VERSION = '1.24.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';
