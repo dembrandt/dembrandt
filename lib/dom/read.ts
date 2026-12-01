@@ -21,20 +21,7 @@ export function readDom(): DomRead {
   const iconOf = (el: Element) => el.getAttribute('data-icon')
     ?? [...el.classList].find((c) => /^(lucide|feather|fa|icon|ph|tabler|bi)-/.test(c)) ?? el.querySelector('use')?.getAttribute('href');
 
-  const walk = (el: Element): DomNode | null => {
-    const s = getComputedStyle(el);
-    if (s.display === 'none' || s.visibility === 'hidden' || s.opacity === '0') return null;
-    const r = el.getBoundingClientRect();
-    if (r.width <= 1 && r.height <= 1 && el !== document.body) return null;
-    const tag = el.localName;
-    const kids: (DomNode | string)[] = [];
-    if (tag !== 'svg' && tag !== 'select') {
-      for (const n of el.childNodes) {
-        if (n.nodeType === 3) { const t = (n.textContent ?? '').replace(/\s+/g, ' ').trim(); if (t) kids.push(t); }
-        else if (n.nodeType === 1 && !SKIP.has((n as Element).localName)) { const k = walk(n as Element); if (k) kids.push(k); }
-      }
-    }
-    if ((r.width < 1 || r.height < 1) && !kids.some((c) => typeof c !== 'string')) return null;
+  const attrsOf = (el: Element, tag: string, s: CSSStyleDeclaration): Record<string, string> => {
     const attrs: Record<string, string> = {};
     const href = el.getAttribute('href');
     if (tag === 'a' && href) attrs.href = href;
@@ -53,11 +40,30 @@ export function readDom(): DomRead {
     }
     const bg = /url\(["']?([^"')]+)/.exec(s.backgroundImage)?.[1];
     if (bg && !bg.startsWith('data:')) attrs.bg = bg;
-    if (['input', 'textarea', 'select', 'button'].includes(tag)) { const p = el.getAttribute('placeholder') ?? el.getAttribute('type'); if (p) attrs.in = p; }
+    const kind = el.getAttribute('placeholder') ?? el.getAttribute('type');
+    if (['input', 'textarea', 'select', 'button'].includes(tag) && kind && !(tag === 'button' && kind === 'button')) attrs.in = kind;
     const aria = el.getAttribute('aria-label');
     if (aria) attrs.aria = aria;
     const role = el.getAttribute('role');
     if (role) attrs.role = role;
+    return attrs;
+  };
+
+  const walk = (el: Element): DomNode | null => {
+    const s = getComputedStyle(el);
+    if (s.display === 'none' || s.visibility === 'hidden' || s.opacity === '0') return null;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 1 && r.height <= 1 && el !== document.body) return null;
+    const tag = el.localName;
+    const kids: (DomNode | string)[] = [];
+    if (tag !== 'svg' && tag !== 'select') {
+      for (const n of el.childNodes) {
+        if (n.nodeType === 3) { const t = (n.textContent ?? '').replace(/\s+/g, ' ').trim(); if (t) kids.push(t); }
+        else if (n.nodeType === 1 && !SKIP.has((n as Element).localName)) { const k = walk(n as Element); if (k) kids.push(k); }
+      }
+    }
+    if ((r.width < 1 || r.height < 1) && !kids.some((c) => typeof c !== 'string')) return null;
+    const attrs = attrsOf(el, tag, s);
     const only = kids.length === 1 && typeof kids[0] === 'object' ? kids[0] : null;
     if (only && !paints(s) && !Object.keys(attrs).length && !KEEP.has(tag)
       && Math.abs(only.b[2] - Math.round(r.width)) <= 1 && Math.abs(only.b[3] - Math.round(r.height)) <= 1) return { ...only, w: [tag, ...(only.w ?? [])] };
