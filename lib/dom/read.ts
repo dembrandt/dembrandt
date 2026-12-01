@@ -49,20 +49,28 @@ export function readDom(): DomRead {
     return attrs;
   };
 
+  const childrenOf = (el: Element): Node[] => {
+    if (el.localName === 'slot') {
+      const assigned = (el as HTMLSlotElement).assignedNodes({ flatten: true });
+      return assigned.length ? assigned : [...el.childNodes];
+    }
+    return [...(el.shadowRoot ?? el).childNodes];
+  };
+
   const walk = (el: Element): DomNode | null => {
     const s = getComputedStyle(el);
     if (s.display === 'none' || s.visibility === 'hidden' || s.opacity === '0') return null;
     const r = el.getBoundingClientRect();
-    if (r.width <= 1 && r.height <= 1 && el !== document.body) return null;
     const tag = el.localName;
     const kids: (DomNode | string)[] = [];
     if (tag !== 'svg' && tag !== 'select') {
-      for (const n of el.childNodes) {
+      for (const n of childrenOf(el)) {
         if (n.nodeType === 3) { const t = (n.textContent ?? '').replace(/\s+/g, ' ').trim(); if (t) kids.push(t); }
         else if (n.nodeType === 1 && !SKIP.has((n as Element).localName)) { const k = walk(n as Element); if (k) kids.push(k); }
       }
     }
-    if ((r.width < 1 || r.height < 1) && !kids.some((c) => typeof c !== 'string')) return null;
+    const holdsElements = kids.some((c) => typeof c !== 'string');
+    if (el !== document.body && !holdsElements && (r.width < 1 || r.height < 1 || (r.width <= 1 && r.height <= 1))) return null;
     const attrs = attrsOf(el, tag, s);
     const only = kids.length === 1 && typeof kids[0] === 'object' ? kids[0] : null;
     if (only && !paints(s) && !Object.keys(attrs).length && !KEEP.has(tag)

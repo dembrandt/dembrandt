@@ -100,3 +100,12 @@ test('an element that lost wrappers says how many', () => {
     root: node('nav', { k: [node('div', { k: [link('Home', 0)] }), node('div', { k: [node('div', { w: ['section'], k: [node('div', { k: [link('App', 20)] })] })] }), node('button', { k: ['Menu'] })] }) });
   assert.match(yaml, /\n {2}- nav:\n {4}- …>a href=\/Home: Home\n {4}- …4>a href=\/App: App\n {4}- button: Menu\n/);
 });
+
+test('YAML infinity and not-a-number spellings and cut emoji stay text', () => {
+  const yaml = toDomYaml({ url: 'https://example.test/', meta: { pageHeight: 1, title: '.inf', lang: null, description: null },
+    root: node('p', { a: { aria: '😀'.repeat(130) }, k: ['.NaN', '-.Inf'] }) });
+  assert.match(yaml, /title: ".inf"\n/);
+  assert.match(yaml, /- ".NaN"\n.*- "-.Inf"\n/s);
+  assert.doesNotMatch(yaml, /\uFFFD/);
+  assert.ok(yaml.includes(`aria=${'😀'.repeat(120)}:`));
+});

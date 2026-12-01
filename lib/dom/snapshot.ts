@@ -3,7 +3,8 @@ import type { DomNode, DomRead } from './read.js';
 const MAX_OTHERS = 4;
 const MIN_RUN = 3;
 const needsQuotes = (s: string) => s === '' || /^[\s\-?:,[\]{}#&*!|>'"%@`~]|[\s:]$|: | #|[\u0000-\u001f]/.test(s)
-  || /^(true|false|null|yes|no|on|off|y|n|~)$/i.test(s) || /^[-+.\d][\d._eE+-]*$/.test(s) || /^0[xo]/i.test(s);
+  || /^(true|false|null|yes|no|on|off|y|n|~|[-+]?\.(inf|nan))$/i.test(s) || /^[-+.\d][\d._eE+-]*$/.test(s) || /^0[xo]/i.test(s);
+const cut = (s: string, n: number) => Array.from(s).slice(0, n).join('');
 const q = (s: string) => (needsQuotes(s) ? JSON.stringify(s) : s);
 
 const shape = (n: DomNode | string): string => (typeof n === 'string' ? 'T'
@@ -29,7 +30,7 @@ export function groupRepeats(n: DomNode): DomNode {
     if (run && run.members.length >= MIN_RUN) {
       const [first, ...rest] = run.members;
       const labels = rest.map(label).filter(Boolean);
-      const others = [...labels.slice(0, MAX_OTHERS).map((t) => t.slice(0, 60)), ...(labels.length > MAX_OTHERS ? ['…'] : [])];
+      const others = [...labels.slice(0, MAX_OTHERS).map((t) => cut(t, 60)), ...(labels.length > MAX_OTHERS ? ['…'] : [])];
       first.a = { ...first.a, ...(run.between ? { between: run.between } : {}), repeat: String(run.members.length), ...(others.length ? { others: others.join(' | ') } : {}) };
       k.push(first);
     } else if (run) {
@@ -58,7 +59,7 @@ export function groupRepeats(n: DomNode): DomNode {
 
 function head(n: DomNode): string {
   const { repeat, ...rest } = n.a;
-  const attrs = Object.entries(rest).map(([k, v]) => `${k}=${k === 'others' ? v : String(v).replace(/\s+/g, ' ').slice(0, 120)}`);
+  const attrs = Object.entries(rest).map(([k, v]) => `${k}=${k === 'others' ? v : cut(String(v).replace(/\s+/g, ' '), 120)}`);
   const skipped = n.w?.length ? `…${n.w.length > 1 ? n.w.length : ''}>` : '';
   return [`${skipped}${n.t}${repeat ? `*${repeat}` : ''}`, ...attrs].join(' ');
 }
