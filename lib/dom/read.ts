@@ -1,0 +1,72 @@
+export interface DomNode {
+  t: string;
+  b: [number, number, number, number];
+  a: Record<string, string>;
+  w?: string[];
+  k: (DomNode | string)[];
+}
+
+export interface DomRead {
+  url: string;
+  meta: { pageHeight: number; title: string; lang: string | null; description: string | null };
+  root: DomNode | null;
+}
+
+export function readDom(): DomRead {
+  const SKIP = new Set(['script', 'style', 'noscript', 'template', 'link', 'meta', 'head', 'br', 'wbr']);
+  const KEEP = new Set(['a', 'button', 'img', 'svg', 'input', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'nav', 'main', 'footer', 'section']);
+  const SIDES = ['Top', 'Right', 'Bottom', 'Left'] as const;
+  const paints = (s: CSSStyleDeclaration) => s.backgroundColor !== 'rgba(0, 0, 0, 0)' || s.backgroundImage !== 'none' || s.boxShadow !== 'none'
+    || SIDES.some((k) => s[`border${k}Width`] !== '0px' && s[`border${k}Style`] !== 'none');
+  const iconOf = (el: Element) => el.getAttribute('data-icon')
+    ?? [...el.classList].find((c) => /^(lucide|feather|fa|icon|ph|tabler|bi)-/.test(c)) ?? el.querySelector('use')?.getAttribute('href');
+
+  const walk = (el: Element): DomNode | null => {
+    const s = getComputedStyle(el);
+    if (s.display === 'none' || s.visibility === 'hidden' || s.opacity === '0') return null;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 1 && r.height <= 1 && el !== document.body) return null;
+    const tag = el.localName;
+    const kids: (DomNode | string)[] = [];
+    if (tag !== 'svg' && tag !== 'select') {
+      for (const n of el.childNodes) {
+        if (n.nodeType === 3) { const t = (n.textContent ?? '').replace(/\s+/g, ' ').trim(); if (t) kids.push(t); }
+        else if (n.nodeType === 1 && !SKIP.has((n as Element).localName)) { const k = walk(n as Element); if (k) kids.push(k); }
+      }
+    }
+    if ((r.width < 1 || r.height < 1) && !kids.some((c) => typeof c !== 'string')) return null;
+    const attrs: Record<string, string> = {};
+    const href = el.getAttribute('href');
+    if (tag === 'a' && href) attrs.href = href;
+    if (tag === 'img') {
+      const img = el as HTMLImageElement;
+      attrs.src = img.currentSrc || img.getAttribute('src') || '';
+      if (img.alt) attrs.alt = img.alt;
+    }
+    if (tag === 'svg') { const icon = iconOf(el); if (icon) attrs.icon = icon; }
+    if (tag === 'select') {
+      const sel = el as HTMLSelectElement;
+      const label = (o: HTMLOptionElement) => o.text.replace(/\s+/g, ' ').trim();
+      attrs.options = String(sel.options.length);
+      if (sel.selectedOptions[0]) attrs.selected = label(sel.selectedOptions[0]);
+      attrs.first = [...[...sel.options].slice(0, 5).map(label), ...(sel.options.length > 5 ? ['…'] : [])].join(' | ');
+    }
+    const bg = /url\(["']?([^"')]+)/.exec(s.backgroundImage)?.[1];
+    if (bg && !bg.startsWith('data:')) attrs.bg = bg;
+    if (['input', 'textarea', 'select', 'button'].includes(tag)) { const p = el.getAttribute('placeholder') ?? el.getAttribute('type'); if (p) attrs.in = p; }
+    const aria = el.getAttribute('aria-label');
+    if (aria) attrs.aria = aria;
+    const role = el.getAttribute('role');
+    if (role) attrs.role = role;
+    const only = kids.length === 1 && typeof kids[0] === 'object' ? kids[0] : null;
+    if (only && !paints(s) && !Object.keys(attrs).length && !KEEP.has(tag)
+      && Math.abs(only.b[2] - Math.round(r.width)) <= 1 && Math.abs(only.b[3] - Math.round(r.height)) <= 1) return { ...only, w: [tag, ...(only.w ?? [])] };
+    return { t: tag, b: [Math.round(r.left + scrollX), Math.round(r.top + scrollY), Math.round(r.width), Math.round(r.height)], a: attrs, k: kids };
+  };
+  const root = walk(document.body);
+  const meta = {
+    pageHeight: document.documentElement.scrollHeight, title: document.title, lang: document.documentElement.lang || null,
+    description: document.querySelector('meta[name="description"]')?.getAttribute('content') ?? null,
+  };
+  return { url: location.href, meta, root };
+}

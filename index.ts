@@ -104,6 +104,7 @@ program
   .option("--screenshot <path>", "Save a viewport screenshot of the page (not full-page)")
   // Internal, undocumented flag. Hidden from --help; not part of the product surface.
   .addOption(new Option("--teach").hideHelp())
+  .addOption(new Option("--dom").hideHelp())
   // Hidden until the role set is validated: an undocumented opt-in flag has no
   // consumers, so roles can still be cut without a breaking contract change.
   .addOption(new Option("--voice").hideHelp())
@@ -301,6 +302,7 @@ program
             acceptLanguage: opts.acceptLanguage,
             screenSize: opts.screenSize,
             teach: opts.teach,
+            dom: opts.dom,
             browser: opts.browser,
             _version: version,
           });
@@ -528,6 +530,20 @@ program
           writeFileSync(join(tDir, tFile), JSON.stringify({ url: result.url, extractedAt: new Date().toISOString(), ...teachData }, null, 2));
           if (!opts.jsonOnly) console.error(chalk.dim(`  teach → output/${tDomain}/${tFile}`));
         } catch { /* non-fatal */ }
+      }
+
+      const domYaml = (result as any)._dom;
+      delete (result as any)._dom;
+      if (domYaml) {
+        try {
+          const dDomain = new URL(url).hostname.replace("www.", "");
+          const dDir = join(process.cwd(), "output", dDomain);
+          mkdirSync(dDir, { recursive: true });
+          writeFileSync(join(dDir, "dom.yaml"), domYaml);
+          if (!opts.jsonOnly) console.error(chalk.dim(`  dom → output/${dDomain}/dom.yaml`));
+        } catch (err) {
+          console.error(color.warning(`! Could not save dom.yaml: ${err.message}`));
+        }
       }
 
       // Convert to W3C format if requested
