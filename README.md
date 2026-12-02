@@ -243,4 +243,4 @@ Open an [Issue](https://github.com/dembrandt/dembrandt/issues) or PR.
 
 @thevangelist
 
-MIT. Do whatever you want with it.
+MIT. Have fun. Be respectful.
