@@ -212,15 +212,22 @@ Dembrandt does not host, redistribute, or claim rights to any third-party brand 
 
 ## Sponsors
 
-The CLI is MIT-licensed and free. Sponsorship funds the enforcement layer: a committed project-level token baseline, `--compare` and the ingest API for CI/CD drift gates, and the App platform (snapshot history, team drift dashboard, alerts to Slack, Linear, and GitHub).
-
-[![GitHub Sponsors](https://img.shields.io/badge/Sponsor-me-pink?style=flat&logo=github-sponsors)](https://github.com/sponsors/dembrandt)
+Dembrandt is MIT-licensed and free. Sponsors keep it moving: [sponsor on GitHub](https://github.com/sponsors/dembrandt).
 
 <!-- sponsors -->
 <!-- Backer ($25+) names, Partner ($150+) and Lead sponsor ($500+) logos appear here. -->
+
+**Lead sponsor**
+
+<a href="https://byteful.com/?utm_source=github&utm_medium=github-sponsor&utm_campaign=dembrandt">
+  <img src="https://raw.githubusercontent.com/dembrandt/dembrandt/main/docs/images/sponsors/byteful.svg" alt="Byteful" height="48">
+</a>
+
+Byteful supplies ethical residential, mobile, ISP, and datacenter proxies, plus scraping and AI automation tools.<br>
+Use code `DEMBRANDT10` for 10% off residential proxies.
 <!-- sponsors -->
 
-<sub>Want your logo here? See the [Lead sponsor tier](https://github.com/sponsors/dembrandt/sponsorships?tier_id=625365).</sub>
+<sub>Your logo here: see the [Lead sponsor tier](https://github.com/sponsors/dembrandt/sponsorships?tier_id=625365).</sub>
 
 ## Documentation
 
