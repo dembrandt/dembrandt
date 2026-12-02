@@ -227,7 +227,7 @@ Byteful supplies ethical residential, mobile, ISP, and datacenter proxies, plus 
 Use code `DEMBRANDT10` for 10% off residential proxies.
 <!-- sponsors -->
 
-<sub>Your logo here: see the [Lead sponsor tier](https://github.com/sponsors/dembrandt/sponsorships?tier_id=625365).</sub>
+<sub>Your logo here: [Lead sponsor](https://github.com/sponsors/dembrandt/sponsorships?tier_id=625365) puts your logo and one line first in this section, and your logo on dembrandt.com.</sub>
 
 ## Documentation
 
