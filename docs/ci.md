@@ -166,3 +166,9 @@ The group that applies is the one matching the User-Agent actually sent. A run t
 **Rate limiting is not a sync failure.** Exceeding the account quota (20/hour, 200/day, 500/week) still warns and exits `0`, because hitting a quota is the system working as designed rather than a fault to fix, and a snapshot job should not turn a deploy pipeline red for it. A rejected key, an oversized payload or an unreachable API are the opposite: they need someone to act, and nobody acts on what nobody sees.
 
 Drift (`1`) takes precedence when both apply, since drift is the more actionable signal and the sync failure is printed regardless.
+
+## Intranet pages: `DEMBRANDT_ALLOW_PRIVATE_FETCH=1`
+
+Logo, favicon, PDF logo and sitemap files are fetched from Node, outside the browser. A public page may only send those fetches to public addresses, so it cannot point them at your machine or your network. A page on a local IP, `localhost` or a `.localhost` name may name private hosts. A page reached by any other name counts as public, whatever it resolves to: a DNS answer can be changed by whoever owns the name, and a proxy hides where the page came from.
+
+For an intranet or staging site reached by name, set `DEMBRANDT_ALLOW_PRIVATE_FETCH=1` for that run; for the MCP server, in the client's `env` block. Without it the extraction still completes, but it may lose inlined logo bytes and the sitemap.
