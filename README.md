@@ -212,8 +212,6 @@ Dembrandt does not host, redistribute, or claim rights to any third-party brand 
 
 ## Sponsors
 
-Dembrandt is MIT-licensed and free. Sponsors keep it moving: [sponsor on GitHub](https://github.com/sponsors/dembrandt).
-
 <!-- sponsors -->
 <!-- Backer ($25+) names, Partner ($150+) and Lead sponsor ($500+) logos appear here. -->
 
