@@ -63,7 +63,7 @@ export async function fetchFromPage(
   init: RequestInit = {},
   { fetchImpl = fetch, resolve = resolveAll }: { fetchImpl?: typeof fetch; resolve?: Resolve } = {},
 ): Promise<Response> {
-  const local = pageIsLocal(pageUrl);
+  const local = pageIsLocal(pageUrl) || process.env.DEMBRANDT_ALLOW_PRIVATE_FETCH === '1';
   let target = new URL(url).href;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     if (!/^https?:/.test(target)) throw new Error('only http and https are fetched');

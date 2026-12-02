@@ -86,6 +86,16 @@ test('any other name counts as public, whatever its DNS answers', async () => {
   }
 });
 
+test('DEMBRANDT_ALLOW_PRIVATE_FETCH=1 lets a named intranet page reach private hosts', async () => {
+  process.env.DEMBRANDT_ALLOW_PRIVATE_FETCH = '1';
+  try {
+    assert.equal((await attempt('http://10.0.0.5/a.png', 'http://inside.test/')).error, null);
+  } finally {
+    delete process.env.DEMBRANDT_ALLOW_PRIVATE_FETCH;
+  }
+  assert.match((await attempt('http://10.0.0.5/a.png', 'http://inside.test/')).error ?? '', /private address/);
+});
+
 test('names behind DNS64 and fake-ip VPNs are still public', async () => {
   for (const u of ['https://nat64.test/a.png', 'https://fakeip.test/a.png']) {
     assert.equal((await attempt(u, 'https://site.test/')).error, null, u);
@@ -166,6 +176,18 @@ test('the PDF logo follows the same rule', async () => {
   assert.equal((await inlineLogoForPdf(data(PUBLIC))).logo, undefined);
   assert.deepEqual(nodeHits, []);
   assert.match((await inlineLogoForPdf(data(`${local}/`))).logo.dataUri, /^data:image\/png/);
+});
+
+test('the PDF logo needs an image type, or a generic type and an image file name in the path', async () => {
+  for (const [t, path] of [['text/plain', '/logo.png'], ['application/octet-stream', '/latest/meta-data?x.png']]) {
+    type = t;
+    const data = { url: `${local}/`, logo: { source: 'img', url: `${local}${path}` }, favicons: [] };
+    assert.equal((await inlineLogoForPdf(data)).logo, undefined, path);
+  }
+  type = 'application/octet-stream';
+  assert.match((await inlineLogoForPdf({ url: `${local}/`, logo: { source: 'img', url: `${local}/logo.png` }, favicons: [] })).logo.dataUri, /^data:image\/png/);
+  type = 'text/xml';
+  assert.match((await inlineLogoForPdf({ url: `${local}/`, logo: { source: 'img', url: `${local}/logo.svg` }, favicons: [] })).logo.dataUri, /^data:image\/svg\+xml/);
 });
 
 test('a sitemap a public site declares on a private address is not fetched', async () => {

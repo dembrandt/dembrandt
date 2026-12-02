@@ -45,9 +45,9 @@ test('fetch failure drops the logo instead of leaving a broken remote URL', asyn
   assert.ok(!html.includes('https://example.com/logo.png'));
 });
 
-test('non-image content-type falls back to extension-derived type', async () => {
+test('a generic content-type falls back to extension-derived type', async () => {
   const data = { ...base, logo: { url: 'https://example.com/logo.svg' } };
-  const out = await inlineLogoForPdf(data, fakeFetch(200, 'text/plain') as unknown as typeof fetch);
+  const out = await inlineLogoForPdf(data, fakeFetch(200, 'binary/octet-stream') as unknown as typeof fetch);
   assert.ok(out.logo.dataUri.startsWith('data:image/svg+xml;base64,'));
 });
 

@@ -14,6 +14,8 @@ import { fetchFromPage } from '../public-fetch.js';
 
 export { buildHTML };
 
+const PDF_LOGO_MAX_BYTES = 2_000_000;
+
 const EXT_CONTENT_TYPES: Record<string, string> = {
   svg: 'image/svg+xml',
   png: 'image/png',
@@ -26,7 +28,7 @@ const EXT_CONTENT_TYPES: Record<string, string> = {
 };
 
 function contentTypeFromUrl(url: string): string | null {
-  const m = /\.([a-z0-9]+)(?:[?&#]|$)/i.exec(url);
+  const m = /\.([a-z0-9]+)$/i.exec(new URL(url).pathname);
   return m ? EXT_CONTENT_TYPES[m[1].toLowerCase()] ?? null : null;
 }
 
@@ -45,11 +47,13 @@ export async function inlineLogoForPdf(data, fetchImpl: typeof fetch = (u, init)
     const res = await fetchImpl(url, { signal: AbortSignal.timeout(15000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const headerType = (res.headers.get('content-type') || '').split(';')[0].trim();
-    const contentType = headerType.startsWith('image/')
-      ? headerType
-      : contentTypeFromUrl(url) ?? 'image/png';
+    const fromPath = contentTypeFromUrl(url);
+    const generic = headerType === '' || headerType.endsWith('/octet-stream')
+      || (fromPath === 'image/svg+xml' && /^(text\/plain|text\/xml|application\/xml)$/.test(headerType));
+    const contentType = headerType.startsWith('image/') ? headerType : generic ? fromPath : null;
+    if (!contentType) throw new Error(`not an image: ${headerType}`);
     const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length === 0) throw new Error('empty body');
+    if (buf.length === 0 || buf.length > PDF_LOGO_MAX_BYTES) throw new Error('empty or oversized body');
     const dataUri = `data:${contentType};base64,${buf.toString('base64')}`;
     return { ...data, logo: { ...(data.logo || {}), inline: true, dataUri } };
   } catch {
