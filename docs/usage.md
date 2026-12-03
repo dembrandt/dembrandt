@@ -100,6 +100,14 @@ Skip the bundled browser entirely and drive an already-running Chromium over the
 BROWSER_CDP_ENDPOINT=http://localhost:9222 dembrandt dembrandt.com --browser chromium
 ```
 
+Hosted services can issue a complete authenticated `wss://` browser URL instead of an HTTP debugging origin. Pass that URL directly, and keep it in an environment variable so credentials do not appear in shell history. For example, Cloudbrowser documents how to create and connect this kind of endpoint:
+
+```bash
+BROWSER_CDP_ENDPOINT="$CLOUDBROWSER_CDP_URL" dembrandt example.com --browser chromium
+```
+
+See [Cloudbrowser's CDP connection guide](https://cloudbrowser.tv/docs/connections) for provider setup.
+
 CDP is supported only with `--browser chromium`.
 
 ## W3C Design Tokens (DTCG) Format
