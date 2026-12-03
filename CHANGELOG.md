@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.44.0] - 2026-12-03
+
+A page can no longer reach your machine or network through the files it names.
+
+### Fixed
+- Logo, favicon, PDF logo and sitemap files a public page names are fetched from public addresses only, checked on every redirect. Before, a page could point them at localhost, the local network or a cloud metadata address, and the bytes reached the output. A page on a local IP, `localhost` or a `.localhost` name may still name private hosts; an intranet page reached by name needs `DEMBRANDT_ALLOW_PRIVATE_FETCH=1` (#307)
+- The PDF logo is inlined only when the response is an image, or a generic type with an image file name, up to 2 MB. Before, any body was inlined as PNG (#307)
+- Logo bytes served without an image content type are no longer inlined (#307)
+- The session file `--save-storage-state` writes is readable by its owner only (#307)
+
+### Upgrading
+Schema 1.24.0, no field changes. dembrandt.com and stripe.com drift 0 against 0.43.0. A logo served without an image type, or from a private address named by a public page, can be missing where 0.43.0 had one.
+
 ## [0.43.0] - 2026-11-28
 
 Agents get the button and the headline face a page leads with.
