@@ -19,7 +19,7 @@ export function scoreUrl(pathname) {
     /\/(login|signin|sign-in|signup|sign-up|register|auth)/,
     /\/(terms|privacy|legal|cookie|gdpr|tos)/,
     /\/(cdn-cgi|wp-admin|wp-content|wp-json)/,
-    /\.(pdf|jpg|jpeg|png|gif|svg|webp|zip|tar|gz|mp4|mp3)$/,
+    /\.(pdf|jpg|jpeg|png|gif|svg|webp|avif|ico|zip|tar|gz|mp4|mp3|webm|txt|md|xml|json|csv|rss|atom|css|js)$/,
     /\/tag\//,
     /\/author\//,
     /\/page\/\d+/,
