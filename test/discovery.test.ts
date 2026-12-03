@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { computePagesRequested } from '../lib/discovery.js';
+import { computePagesRequested, scoreUrl } from '../lib/discovery.js';
 
 test('computePagesRequested: explicit paths count the homepage plus each path', () => {
   assert.equal(
@@ -35,4 +35,12 @@ test('computePagesRequested: no technique matched falls back to null', () => {
     computePagesRequested({ hasExplicitPaths: false, explicitPathCount: 0, isSitemap: false, sitemapMax: null, crawlN: null }),
     null,
   );
+});
+
+test('scoreUrl: files that are not pages are excluded', () => {
+  for (const p of ['/llms.txt', '/feed.xml', '/manifest.json', '/README.md', '/logo.svg']) {
+    assert.equal(scoreUrl(p), -1, p);
+  }
+  assert.ok(scoreUrl('/about') > 0);
+  assert.ok(scoreUrl('/index.html') > 0);
 });
