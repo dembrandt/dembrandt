@@ -42,3 +42,8 @@ test('a page of many thousand elements is read up to a cap', async () => {
   const count = (n: DomNode | string): number => (typeof n === 'string' ? 0 : 1 + n.k.reduce((sum, c) => sum + count(c), 0));
   assert.ok(root && count(root) <= 6000 && count(root) > 5000, String(root && count(root)));
 });
+
+test('aside, article, form and figure around a single block are kept', async () => {
+  const yaml = await snapshot(['aside', 'article', 'form', 'figure'].map((t) => `<${t}><div><p>${t} text</p><p>more</p></div></${t}>`).join(''));
+  for (const t of ['aside', 'article', 'form', 'figure']) assert.match(yaml, new RegExp(`- ${t}:`), t);
+});

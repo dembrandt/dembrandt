@@ -15,7 +15,7 @@ export interface DomRead {
 export function readDom(): DomRead {
   const MAX_NODES = 6000;
   const SKIP = new Set(['script', 'style', 'noscript', 'template', 'link', 'meta', 'head', 'br', 'wbr']);
-  const KEEP = new Set(['a', 'button', 'img', 'svg', 'input', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'nav', 'main', 'footer', 'section']);
+  const KEEP = new Set(['a', 'button', 'img', 'svg', 'input', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'nav', 'main', 'footer', 'section', 'aside', 'article', 'form', 'figure']);
   const SIDES = ['Top', 'Right', 'Bottom', 'Left'] as const;
   const paints = (s: CSSStyleDeclaration) => s.backgroundColor !== 'rgba(0, 0, 0, 0)' || s.backgroundImage !== 'none' || s.boxShadow !== 'none'
     || SIDES.some((k) => s[`border${k}Width`] !== '0px' && s[`border${k}Style`] !== 'none');
