@@ -7,6 +7,7 @@ import {
   guardWarnings,
   ignoredDiscoveryWarning,
   loginMultiPageWarning,
+  domMultiPageWarning,
   loginNeedsTtyError,
   saveStorageStateWarning,
   voiceNeedsOutputFile,
@@ -107,4 +108,11 @@ test('a --key that cannot be sent as a header stops the run and is never echoed'
   assert.equal(apiKeyError('dmb_MzQ_0123abcdef'), null);
   assert.equal(apiKeyError(undefined), null);
   assert.equal(apiKeyError(''), null);
+});
+
+test('--dom warns that only the first page of a crawl, a sitemap or extra paths gets a snapshot', () => {
+  assert.match(domMultiPageWarning({ dom: true, crawl: 3 }, undefined) ?? '', /first page only/);
+  assert.match(domMultiPageWarning({ dom: true }, ['/pricing']) ?? '', /extra paths/);
+  assert.equal(domMultiPageWarning({ dom: true }, undefined), null);
+  assert.equal(domMultiPageWarning({ crawl: 3 }, undefined), null);
 });

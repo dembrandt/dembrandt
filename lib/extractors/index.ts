@@ -11,6 +11,9 @@ import { extractButtonStyles, extractInputStyles, extractLinkStyles, extractBadg
 import { detectFrameworks, detectIconSystem, watchTechSources } from '../tech/index.js';
 import { extractBreakpoints, extractGradients, extractMotion, extractMotionStatic, FREEZE_STYLE_ID } from './breakpoints.js';
 import { extractTeach } from './teach.js';
+import { readDom } from '../dom/read.js';
+import { toDomYaml } from '../dom/snapshot.js';
+import { attachDom } from '../dom/sidecar.js';
 import { extractWcagPairs, bindContrastToPalette } from './colors.js';
 import { SCHEMA_VERSION } from '../version.js';
 import { hslChroma } from '../colors.js';
@@ -847,6 +850,10 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     } catch { /* best-effort; absence of the stamp must never abort extraction */ }
 
     spinner.start("Analyzing design system (17 parallel tasks)...");
+    const domRead = options.dom ? await page.evaluate(readDom).catch((err) => {
+      extractorErrors.push({ stage: 'dom', reason: err instanceof Error ? err.message : String(err) });
+      return null;
+    }) : null;
     const [
       logoResult,
       colors,
@@ -1554,6 +1561,10 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     if (options.teach) {
       try { (result as any)._teach = await extractTeach(page); }
       catch { (result as any)._teach = null; }
+    }
+    if (domRead) {
+      const { snapshotId, dembrandtVersion, viewport } = result.meta;
+      attachDom(result, toDomYaml(domRead, { snapshotId, dembrandtVersion, viewport }));
     }
 
     if (options.includeRawColors) {

@@ -19,6 +19,7 @@ export interface GuardOptions {
   html?: string | boolean;
   brandGuide?: boolean;
   login?: boolean;
+  dom?: boolean;
   saveStorageState?: string;
 }
 
@@ -71,6 +72,12 @@ export function loginMultiPageWarning(opts: GuardOptions, paths: string[] | unde
   return "! --login applies to the first page only; for a crawl, --save-storage-state then re-run with --cookie-file.";
 }
 
+export function domMultiPageWarning(opts: GuardOptions, paths: string[] | undefined): string | null {
+  if (!opts.dom) return null;
+  const multi = !!opts.crawl || !!opts.sitemap || (paths?.length ?? 0) > 0;
+  return multi ? "! --dom saves the first page only; the other pages of a crawl, a sitemap or extra paths get no snapshot." : null;
+}
+
 /** --login waits for Enter on stdin; without a terminal it can only ever time out on the sign-in page. */
 export function loginNeedsTtyError(opts: GuardOptions, stdinIsTty: boolean): string | null {
   if (!opts.login || stdinIsTty) return null;
@@ -91,5 +98,6 @@ export function guardWarnings(opts: GuardOptions, paths: string[] | undefined): 
     colorFormatWarning(opts),
     saveStorageStateWarning(opts),
     loginMultiPageWarning(opts, paths),
+    domMultiPageWarning(opts, paths),
   ].filter((w): w is string => w !== null);
 }

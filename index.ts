@@ -35,6 +35,7 @@ import { EXIT, classifyError } from "./lib/exit-codes.js";
 import { activeFlags, pathSummary } from "./lib/run-summary.js";
 import { consumeCloudHint } from "./lib/cli-state.js";
 import { installBrowsers, bundledPlaywrightVersion } from "./lib/install-browser.js";
+import { takeDom } from "./lib/dom/sidecar.js";
 import { apiKeyError, guardWarnings, loginNeedsTtyError, voiceNeedsOutputFile } from "./lib/cli-guards.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -60,6 +61,8 @@ function spinnerOptions(useStderr = false) {
   const stream = useStderr ? process.stderr : process.stdout;
   return { stream, isEnabled: Boolean(stream.isTTY) && !process.env.CI };
 }
+
+const outputDomain = (u: string) => new URL(u).hostname.replace("www.", "");
 
 program
   .name("dembrandt")
@@ -104,6 +107,7 @@ program
   .option("--screenshot <path>", "Save a viewport screenshot of the page (not full-page)")
   // Internal, undocumented flag. Hidden from --help; not part of the product surface.
   .addOption(new Option("--teach").hideHelp())
+  .addOption(new Option("--dom").hideHelp())
   // Hidden until the role set is validated: an undocumented opt-in flag has no
   // consumers, so roles can still be cut without a breaking contract change.
   .addOption(new Option("--voice").hideHelp())
@@ -210,6 +214,7 @@ program
     try {
       let useHeaded = !!opts.login;
       let result;
+      let domYaml: string | undefined;
       // The browser is installed at most once per run. Without this a install
       // that succeeds but still cannot launch would loop on the same download.
       let browserInstallTried = false;
@@ -301,9 +306,11 @@ program
             acceptLanguage: opts.acceptLanguage,
             screenSize: opts.screenSize,
             teach: opts.teach,
+            dom: opts.dom,
             browser: opts.browser,
             _version: version,
           });
+          domYaml = takeDom(result);
 
           // A redirect can land on another origin, whose robots.txt is a
           // different file and has not been consulted for this page yet.
@@ -520,7 +527,7 @@ program
       delete (result as any)._teach;
       if (opts.teach && teachData) {
         try {
-          const tDomain = new URL(url).hostname.replace("www.", "");
+          const tDomain = outputDomain(url);
           const tStamp = new Date().toISOString().replace(/[:.]/g, "-").split(".")[0];
           const tDir = join(process.cwd(), "output", tDomain);
           mkdirSync(tDir, { recursive: true });
@@ -528,6 +535,18 @@ program
           writeFileSync(join(tDir, tFile), JSON.stringify({ url: result.url, extractedAt: new Date().toISOString(), ...teachData }, null, 2));
           if (!opts.jsonOnly) console.error(chalk.dim(`  teach → output/${tDomain}/${tFile}`));
         } catch { /* non-fatal */ }
+      }
+
+      if (domYaml) {
+        try {
+          const dDomain = outputDomain(url);
+          const dDir = join(process.cwd(), "output", dDomain);
+          mkdirSync(dDir, { recursive: true });
+          writeFileSync(join(dDir, "dom.yaml"), domYaml);
+          if (!opts.jsonOnly) console.error(chalk.dim(`  dom → output/${dDomain}/dom.yaml`));
+        } catch (err) {
+          console.error(color.warning(`! Could not save dom.yaml: ${String(err?.message || err)}`));
+        }
       }
 
       // Convert to W3C format if requested
@@ -539,7 +558,7 @@ program
 
       if (opts.saveOutput || opts.dtcg || voiceWritesOutput) {
         try {
-          const domain = new URL(url).hostname.replace("www.", "");
+          const domain = outputDomain(url);
           const timestamp = new Date()
             .toISOString()
             .replace(/[:.]/g, "-")
@@ -575,7 +594,7 @@ program
       // Generate PDF brand guide
       if (opts.brandGuide) {
         try {
-          const pdfDomain = new URL(url).hostname.replace("www.", "");
+          const pdfDomain = outputDomain(url);
           const now = new Date();
           const pdfDate = now.toISOString().slice(0, 10);
           const pdfTime = `${String(now.getHours()).padStart(2, '0')}-${String(now.getMinutes()).padStart(2, '0')}`;
@@ -604,7 +623,7 @@ program
       // Generate DESIGN.md
       if (opts.designMd) {
         try {
-          const mdDomain = new URL(url).hostname.replace("www.", "");
+          const mdDomain = outputDomain(url);
           const mdDir = join(process.cwd(), "output", mdDomain);
           mkdirSync(mdDir, { recursive: true });
           const mdPath = join(mdDir, "DESIGN.md");
@@ -632,7 +651,7 @@ program
       ) => {
         if (flag === undefined) return;
         try {
-          const domain = new URL(url).hostname.replace("www.", "");
+          const domain = outputDomain(url);
           let target: string;
           if (typeof flag === "string") {
             target = resolve(process.cwd(), flag);
@@ -752,7 +771,7 @@ program
       // Generate self-contained HTML report
       if (opts.html !== undefined) {
         try {
-          const htmlDomain = new URL(url).hostname.replace("www.", "");
+          const htmlDomain = outputDomain(url);
           let htmlPath;
           if (typeof opts.html === "string") {
             htmlPath = resolve(process.cwd(), opts.html);
