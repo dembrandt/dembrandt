@@ -22,6 +22,29 @@ export function unwrap(n: DomNode): DomNode {
   return only && bare(n) ? { ...only, w: [...(n.w ?? []), n.t, ...(only.w ?? [])] } : { ...n, k };
 }
 
+const flat = (n: DomNode | string): string => (typeof n === 'string' ? n : n.k.map(flat).join(''));
+const isGlyph = (c: DomNode | string) => typeof c !== 'string' && bare(c) && c.k.every((g) => typeof g === 'string' && Array.from(g).length <= 2);
+
+/** Text cut into one span per character, as a counter or a letter animation does, reads as the text. */
+export function joinGlyphs(n: DomNode): DomNode {
+  const k = n.k.map((c) => (typeof c === 'string' ? c : joinGlyphs(c)));
+  return k.length >= 3 && k.every(isGlyph) ? { ...n, k: [k.map(flat).join('')] } : { ...n, k };
+}
+
+/** Copies drawn over one another, for a blend or a transition, are one element in so many layers. */
+export function stackLayers(n: DomNode): DomNode {
+  const k: (DomNode | string)[] = [];
+  for (const c of n.k.map((x) => (typeof x === 'string' ? x : stackLayers(x)))) {
+    const prev = k.at(-1);
+    if (typeof c !== 'string' && prev && typeof prev !== 'string' && prev.t === c.t && prev.b.join() === c.b.join() && flat(prev) === flat(c)) {
+      prev.a = { ...prev.a, layers: String(Number(prev.a.layers ?? 1) + 1) };
+      continue;
+    }
+    k.push(c);
+  }
+  return { ...n, k };
+}
+
 export function groupRepeats(n: DomNode): DomNode {
   const k: (DomNode | string)[] = [];
   let run: { shape: string; items: (DomNode | string)[]; members: DomNode[]; between?: string } | null = null;
@@ -83,6 +106,6 @@ export function toDomYaml(snap: DomRead, run: RunMeta = {}): string {
     if (v !== null && v !== '') out.push(`  ${k}: ${typeof v === 'number' ? v : q(String(v))}`);
   }
   out.push('dom:');
-  if (snap.root) lines(groupRepeats(unwrap(snap.root)), '  ', out);
+  if (snap.root) lines(groupRepeats(stackLayers(joinGlyphs(unwrap(snap.root)))), '  ', out);
   return `${out.join('\n')}\n`;
 }

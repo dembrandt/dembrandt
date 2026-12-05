@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupRepeats, toDomYaml, unwrap } from '../lib/dom/snapshot.js';
+import { groupRepeats, joinGlyphs, stackLayers, toDomYaml, unwrap } from '../lib/dom/snapshot.js';
 import type { DomNode } from '../lib/dom/read.js';
 
 const node = (t: string, over: Partial<DomNode> = {}): DomNode => ({ t, b: [0, 0, 10, 10], a: {}, k: [], ...over });
@@ -108,4 +108,34 @@ test('YAML infinity and not-a-number spellings and cut emoji stay text', () => {
   assert.match(yaml, /- ".NaN"\n.*- "-.Inf"\n/s);
   assert.doesNotMatch(yaml, /\uFFFD/);
   assert.ok(yaml.includes(`aria=${'😀'.repeat(120)}:`));
+});
+
+test('text cut into one span per character reads as the text', () => {
+  const glyph = (c: string) => node('span', { k: [c] });
+  const value = joinGlyphs(node('span', { k: [...'1.76%'].map(glyph) }));
+  assert.deepEqual(value.k, ['1.76%']);
+});
+
+test('spans holding words are not joined', () => {
+  const words = joinGlyphs(node('p', { k: ['Get', 'paid', 'now'].map((w) => node('span', { k: [w] })) }));
+  assert.equal(words.k.length, 3);
+});
+
+test('a copy drawn over the same box with the same text is one element in two layers', () => {
+  const h1 = (aria?: string) => node('h1', { b: [448, 319, 959, 221], a: aria ? { aria } : {}, k: ['Grow your revenue.'] });
+  const hero = stackLayers(node('section', { k: [h1(), h1()] }));
+  assert.equal(hero.k.length, 1);
+  assert.equal((hero.k[0] as DomNode).a.layers, '2');
+});
+
+test('alike elements in different boxes stay apart', () => {
+  const two = stackLayers(node('ul', { k: [link('A', 0), link('A', 20)] }));
+  assert.equal(two.k.length, 2);
+});
+
+test('the snapshot writes layers once and per-character text whole', () => {
+  const h1 = () => node('h1', { b: [0, 0, 900, 200], k: ['Grow.'] });
+  const yaml = toDomYaml({ url: 'https://example.test/', meta: { pageHeight: 900, title: 't', lang: null, description: null },
+    root: node('main', { b: [0, 0, 1440, 900], k: [h1(), h1(), node('span', { k: [...'42%'].map((c) => node('span', { k: [c] })) })] }) });
+  assert.match(yaml, /\n {4}- h1 layers=2: Grow\.\n {4}- span: 42%\n$/);
 });
