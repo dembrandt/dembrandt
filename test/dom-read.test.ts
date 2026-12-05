@@ -43,6 +43,14 @@ test('a page of many thousand elements is read up to a cap', async () => {
   assert.ok(root && count(root) <= 6000 && count(root) > 5000, String(root && count(root)));
 });
 
+test('a link wrapping a whole card says so; a card with only an inner link does not', async () => {
+  const yaml = await snapshot(`<a href="/card"><img src="/c.png" width="200" height="100"><h3>Card</h3><p>Body</p></a>
+    <div><h3>Help</h3><span>Text</span><a href="/more">More</a></div><button><h4>Plan</h4></button>`);
+  assert.match(yaml, /- a href=\/card click=card:/);
+  assert.match(yaml, /- button click=card:/);
+  assert.match(yaml, /- a href=\/more: More/);
+});
+
 test('aside, article, form and figure around a single block are kept', async () => {
   const yaml = await snapshot(['aside', 'article', 'form', 'figure'].map((t) => `<${t}><div><p>${t} text</p><p>more</p></div></${t}>`).join(''));
   for (const t of ['aside', 'article', 'form', 'figure']) assert.match(yaml, new RegExp(`- ${t}:`), t);

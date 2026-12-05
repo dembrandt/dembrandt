@@ -47,6 +47,7 @@ export function readDom(): DomRead {
     if (aria) attrs.aria = aria;
     const role = el.getAttribute('role');
     if (role) attrs.role = role;
+    if ((tag === 'a' || tag === 'button' || role === 'button') && el.querySelector('h1, h2, h3, h4, h5, h6, p')) attrs.click = 'card';
     return attrs;
   };
 
