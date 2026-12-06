@@ -1564,7 +1564,8 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     }
     if (domRead) {
       const { snapshotId, dembrandtVersion, viewport } = result.meta;
-      attachDom(result, toDomYaml(domRead, { snapshotId, dembrandtVersion, viewport }));
+      try { attachDom(result, toDomYaml(domRead, { snapshotId, dembrandtVersion, viewport })); }
+      catch (err) { extractorErrors.push({ stage: 'dom', reason: err instanceof Error ? err.message : String(err) }); }
     }
 
     if (options.includeRawColors) {

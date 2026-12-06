@@ -3,7 +3,7 @@ import type { DomNode, DomRead } from './read.js';
 const MAX_OTHERS = 4;
 const MIN_RUN = 3;
 const needsQuotes = (s: string) => s === '' || /^[\s\-?:,[\]{}#&*!|>'"%@`~]|[\s:]$|: | #|[\u0000-\u001f]/.test(s)
-  || /^(true|false|null|yes|no|on|off|y|n|~|[-+]?\.(inf|nan))$/i.test(s) || /^[-+.\d][\d._eE+-]*$/.test(s) || /^0[xo]/i.test(s);
+  || /^(true|false|null|yes|no|on|off|y|n|~|<<|[-+]?\.(inf|nan))$/i.test(s) || /^[-+]?\d[\d_]*(:[0-5]?\d)+(\.\d*)?$/.test(s) || /^\d{4}-\d\d?-\d\d?([Tt\s]|$)/.test(s) || /^0b/i.test(s) || /^[-+.\d][\d._eE+-]*$/.test(s) || /^0[xo]/i.test(s);
 const cut = (s: string, n: number) => Array.from(s).slice(0, n).join('');
 const q = (s: string) => (needsQuotes(s) ? JSON.stringify(s) : s);
 
@@ -24,11 +24,13 @@ export function unwrap(n: DomNode): DomNode {
 
 const flat = (n: DomNode | string): string => (typeof n === 'string' ? n : n.k.map(flat).join(''));
 const isGlyph = (c: DomNode | string) => typeof c !== 'string' && bare(c) && c.k.every((g) => typeof g === 'string' && Array.from(g).length <= 2);
+const attrs = (n: DomNode) => JSON.stringify({ ...n.a, layers: undefined });
 
 /** Text cut into one span per character, as a counter or a letter animation does, reads as the text. */
 export function joinGlyphs(n: DomNode): DomNode {
   const k = n.k.map((c) => (typeof c === 'string' ? c : joinGlyphs(c)));
-  return k.length >= 3 && k.every(isGlyph) ? { ...n, k: [k.map(flat).join('')] } : { ...n, k };
+  if (k.length >= 3 && k.every(isGlyph)) return { ...n, k: [k.map(flat).join('').replace(/\s+/g, ' ').trim()] };
+  return { ...n, k: k.filter((c) => typeof c === 'string' || !bare(c) || flat(c).trim()) };
 }
 
 /** Copies drawn over one another, for a blend or a transition, are one element in so many layers. */
@@ -36,7 +38,7 @@ export function stackLayers(n: DomNode): DomNode {
   const k: (DomNode | string)[] = [];
   for (const c of n.k.map((x) => (typeof x === 'string' ? x : stackLayers(x)))) {
     const prev = k.at(-1);
-    if (typeof c !== 'string' && prev && typeof prev !== 'string' && prev.t === c.t && prev.b.join() === c.b.join() && flat(prev) === flat(c)) {
+    if (typeof c !== 'string' && prev && typeof prev !== 'string' && prev.t === c.t && prev.b.join() === c.b.join() && flat(prev) === flat(c) && attrs(prev) === attrs(c)) {
       prev.a = { ...prev.a, layers: String(Number(prev.a.layers ?? 1) + 1) };
       continue;
     }
@@ -103,7 +105,7 @@ export function toDomYaml(snap: DomRead, run: RunMeta = {}): string {
   if (run.dembrandtVersion) out.push(`  dembrandtVersion: ${q(run.dembrandtVersion)}`);
   if (run.viewport) out.push(`  viewport: { width: ${run.viewport.width}, height: ${run.viewport.height} }`);
   for (const [k, v] of Object.entries(snap.meta)) {
-    if (v !== null && v !== '') out.push(`  ${k}: ${typeof v === 'number' ? v : q(String(v))}`);
+    if (v !== null && v !== '') out.push(`  ${k}: ${typeof v === 'number' || typeof v === 'boolean' ? v : q(String(v))}`);
   }
   out.push('dom:');
   if (snap.root) lines(groupRepeats(stackLayers(joinGlyphs(unwrap(snap.root)))), '  ', out);

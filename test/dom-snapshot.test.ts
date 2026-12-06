@@ -139,3 +139,28 @@ test('the snapshot writes layers once and per-character text whole', () => {
     root: node('main', { b: [0, 0, 1440, 900], k: [h1(), h1(), node('span', { k: [...'42%'].map((c) => node('span', { k: [c] })) })] }) });
   assert.match(yaml, /\n {4}- h1 layers=2: Grow\.\n {4}- span: 42%\n$/);
 });
+
+test('glyph spans keep the spaces between words', () => {
+  const glyph = (c: string) => node('span', { k: [c] });
+  assert.deepEqual(joinGlyphs(node('span', { k: [...'Hi you'].map(glyph) })).k, ['Hi you']);
+});
+
+test('copies in one box with different attributes are kept apart', () => {
+  const img = (src: string) => node('img', { b: [0, 0, 200, 100], a: { src } });
+  assert.equal(stackLayers(node('div', { k: [img('a.png'), img('b.png')] })).k.length, 2);
+});
+
+test('times, dates and merge keys are quoted for every YAML reader', () => {
+  const yaml = toDomYaml({ url: 'https://example.test/', meta: { pageHeight: 1, title: '12:30', lang: null, description: '2024-01-01T10:00:00Z' },
+    root: node('p', { k: ['<<'] }) });
+  assert.match(yaml, /title: "12:30"/);
+  assert.match(yaml, /description: "2024-01-01T10:00:00Z"/);
+  assert.match(yaml, /- p: "<<"/);
+});
+
+test('a cut snapshot says so, and the page viewport tag does not clash with the run viewport', () => {
+  const yaml = toDomYaml({ url: 'https://example.test/', meta: { pageHeight: 1, title: '', lang: null, description: null, metaViewport: 'width=device-width', truncated: true }, root: null },
+    { viewport: { width: 1920, height: 1080 } });
+  assert.equal(yaml.match(/^ {2}viewport:/gm)?.length, 1);
+  assert.match(yaml, /metaViewport: width=device-width\n {2}truncated: true\n/);
+});

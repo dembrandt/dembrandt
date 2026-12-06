@@ -8,7 +8,7 @@ export interface DomNode {
 
 export interface DomRead {
   url: string;
-  meta: { pageHeight: number; title: string; lang: string | null; description: string | null; viewport?: string | null; colorScheme?: string | null; canonical?: string | null; languages?: string | null; schema?: string | null };
+  meta: { pageHeight: number; title: string; lang: string | null; description: string | null; metaViewport?: string | null; colorScheme?: string | null; canonical?: string | null; languages?: string | null; schema?: string | null; truncated?: true | null };
   root: DomNode | null;
 }
 
@@ -43,7 +43,7 @@ export function readDom(): DomRead {
     if (bg && !bg.startsWith('data:')) attrs.bg = bg;
     const kind = el.getAttribute('placeholder') ?? el.getAttribute('type');
     if (['input', 'textarea', 'select', 'button'].includes(tag) && kind && !(tag === 'button' && kind === 'button')) attrs.in = kind;
-    const aria = el.getAttribute('aria-label') ?? (el.textContent?.trim() ? null : el.getAttribute('title'));
+    const aria = el.getAttribute('aria-label') || (el.textContent?.trim() ? null : el.getAttribute('title'));
     if (aria) attrs.aria = aria;
     const role = el.getAttribute('role');
     if (role) attrs.role = role;
@@ -73,6 +73,7 @@ export function readDom(): DomRead {
         else if (n.nodeType === 1 && !SKIP.has((n as Element).localName)) { const k = walk(n as Element); if (k) kids.push(k); }
       }
     }
+    if (tag === 'span' && !kids.length && /^\s+$/.test(el.textContent ?? '')) kids.push(' ');
     const holdsElements = kids.some((c) => typeof c !== 'string');
     if (el !== document.body && !holdsElements && (r.width < 1 || r.height < 1 || (r.width <= 1 && r.height <= 1))) return null;
     const attrs = attrsOf(el, tag, s);
@@ -85,7 +86,7 @@ export function readDom(): DomRead {
   const meta = {
     pageHeight: document.documentElement.scrollHeight, title: document.title, lang: document.documentElement.lang || null,
     description: document.querySelector('meta[name="description"]')?.getAttribute('content') ?? null,
-    viewport: document.querySelector('meta[name="viewport"]')?.getAttribute('content') ?? null,
+    metaViewport: document.querySelector('meta[name="viewport"]')?.getAttribute('content') ?? null,
     colorScheme: document.querySelector('meta[name="color-scheme"]')?.getAttribute('content') ?? null,
     canonical: document.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? null,
     languages: [...new Set([...document.querySelectorAll('link[rel="alternate"][hreflang]')].map((l) => l.getAttribute('hreflang')))].join(', ') || null,
@@ -94,6 +95,7 @@ export function readDom(): DomRead {
         ? [...[(v as Record<string, unknown>)['@type']].flat().filter((t): t is string => typeof t === 'string'), ...types((v as Record<string, unknown>)['@graph'])] : []);
       try { return types(JSON.parse(s.textContent ?? '')); } catch { return []; }
     }))].join(', ') || null,
+    truncated: nodes > MAX_NODES ? true as const : null,
   };
   return { url: location.href, meta, root };
 }

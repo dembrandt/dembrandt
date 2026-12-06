@@ -63,9 +63,18 @@ test('an icon button named only by its title keeps that name', async () => {
   assert.doesNotMatch(yaml, /Ctrl\+Z/);
 });
 
-test('the head gives what shapes the page: viewport, colour schemes, canonical, languages and schema types', async () => {
+test('the head gives what shapes the page: meta viewport, colour schemes, canonical, languages and schema types', async () => {
   const yaml = await snapshot(`<head><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark">
     <link rel="canonical" href="https://example.test/"><link rel="alternate" hreflang="fi" href="/fi"><link rel="alternate" hreflang="sv" href="/sv"><link rel="alternate" hreflang="fi" href="/fi2">
     <script type="application/ld+json">{"@graph":[{"@type":"Organization"},{"@type":["WebSite","Thing"]}]}</script><script type="application/ld+json">{broken</script></head><body><p>x</p></body>`);
-  assert.match(yaml, /\n {2}viewport: width=device-width, initial-scale=1\n {2}colorScheme: light dark\n {2}canonical: https:\/\/example.test\/\n {2}languages: fi, sv\n {2}schema: Organization, WebSite, Thing\n/);
+  assert.match(yaml, /\n {2}metaViewport: width=device-width, initial-scale=1\n {2}colorScheme: light dark\n {2}canonical: https:\/\/example.test\/\n {2}languages: fi, sv\n {2}schema: Organization, WebSite, Thing\n/);
+});
+
+test('a space between letter spans survives the read', async () => {
+  const yaml = await snapshot('<h2>' + [...'Hi you'].map((c) => `<span>${c}</span>`).join('') + '</h2>');
+  assert.match(yaml, /- h2: Hi you\n/);
+});
+
+test('an empty aria-label gives way to the title', async () => {
+  assert.match(await snapshot('<button aria-label="" title="More tools"><svg width="20" height="20"></svg></button>'), /- button aria=More tools/);
 });
