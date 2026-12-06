@@ -100,7 +100,7 @@ function lines(n: DomNode | string, pad: string, out: string[]): void {
 export interface RunMeta { snapshotId?: string; dembrandtVersion?: string; viewport?: { width: number; height: number } }
 
 export function toDomYaml(snap: DomRead, run: RunMeta = {}): string {
-  const out = [`url: ${q(snap.url)}`, 'meta:'];
+  const out = ['format: 1', `url: ${q(snap.url)}`, 'meta:'];
   if (run.snapshotId) out.push(`  snapshotId: ${q(run.snapshotId)}`);
   if (run.dembrandtVersion) out.push(`  dembrandtVersion: ${q(run.dembrandtVersion)}`);
   if (run.viewport) out.push(`  viewport: { width: ${run.viewport.width}, height: ${run.viewport.height} }`);

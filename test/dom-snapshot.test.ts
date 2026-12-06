@@ -29,6 +29,7 @@ test('one element per line, children two spaces in, no sizes', () => {
     root: node('body', { b: [0, 0, 1440, 900], k: [node('h1', { b: [10, 20, 300, 40], k: ['Hi'] }), node('img', { b: [0, 0, 120, 40], a: { src: '/logo.svg' } }), link('Docs', 80)] }),
   });
   assert.equal(yaml, [
+    'format: 1',
     'url: https://example.test/',
     'meta:',
     '  pageHeight: 900',
@@ -59,7 +60,7 @@ test('the label of a repeat is its longest text with a letter or digit in it', (
 test('the snapshot names the run and version that wrote it, as the JSON does', () => {
   const yaml = toDomYaml({ url: 'https://example.test/', meta: { pageHeight: 900, title: '', lang: null, description: null }, root: null },
     { snapshotId: 'abc', dembrandtVersion: '0.43.0', viewport: { width: 1920, height: 1080 } });
-  assert.match(yaml, /^url: https:\/\/example.test\/\nmeta:\n {2}snapshotId: abc\n {2}dembrandtVersion: "0.43.0"\n {2}viewport: \{ width: 1920, height: 1080 \}\n/);
+  assert.match(yaml, /^format: 1\nurl: https:\/\/example.test\/\nmeta:\n {2}snapshotId: abc\n {2}dembrandtVersion: "0.43.0"\n {2}viewport: \{ width: 1920, height: 1080 \}\n/);
 });
 
 test('two alike siblings are both listed, in order', () => {
