@@ -8,7 +8,7 @@ export interface DomNode {
 
 export interface DomRead {
   url: string;
-  meta: { pageHeight: number; title: string; lang: string | null; description: string | null };
+  meta: { pageHeight: number; title: string; lang: string | null; description: string | null; viewport?: string | null; colorScheme?: string | null; canonical?: string | null; languages?: string | null; schema?: string | null };
   root: DomNode | null;
 }
 
@@ -85,6 +85,15 @@ export function readDom(): DomRead {
   const meta = {
     pageHeight: document.documentElement.scrollHeight, title: document.title, lang: document.documentElement.lang || null,
     description: document.querySelector('meta[name="description"]')?.getAttribute('content') ?? null,
+    viewport: document.querySelector('meta[name="viewport"]')?.getAttribute('content') ?? null,
+    colorScheme: document.querySelector('meta[name="color-scheme"]')?.getAttribute('content') ?? null,
+    canonical: document.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? null,
+    languages: [...new Set([...document.querySelectorAll('link[rel="alternate"][hreflang]')].map((l) => l.getAttribute('hreflang')))].join(', ') || null,
+    schema: [...new Set([...document.querySelectorAll('script[type="application/ld+json"]')].flatMap((s) => {
+      const types = (v: unknown): string[] => (Array.isArray(v) ? v.flatMap(types) : v && typeof v === 'object'
+        ? [...[(v as Record<string, unknown>)['@type']].flat().filter((t): t is string => typeof t === 'string'), ...types((v as Record<string, unknown>)['@graph'])] : []);
+      try { return types(JSON.parse(s.textContent ?? '')); } catch { return []; }
+    }))].join(', ') || null,
   };
   return { url: location.href, meta, root };
 }

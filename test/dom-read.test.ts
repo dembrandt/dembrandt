@@ -62,3 +62,10 @@ test('an icon button named only by its title keeps that name', async () => {
   assert.match(yaml, /- button aria=Undo\b/);
   assert.doesNotMatch(yaml, /Ctrl\+Z/);
 });
+
+test('the head gives what shapes the page: viewport, colour schemes, canonical, languages and schema types', async () => {
+  const yaml = await snapshot(`<head><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark">
+    <link rel="canonical" href="https://example.test/"><link rel="alternate" hreflang="fi" href="/fi"><link rel="alternate" hreflang="sv" href="/sv"><link rel="alternate" hreflang="fi" href="/fi2">
+    <script type="application/ld+json">{"@graph":[{"@type":"Organization"},{"@type":["WebSite","Thing"]}]}</script><script type="application/ld+json">{broken</script></head><body><p>x</p></body>`);
+  assert.match(yaml, /\n {2}viewport: width=device-width, initial-scale=1\n {2}colorScheme: light dark\n {2}canonical: https:\/\/example.test\/\n {2}languages: fi, sv\n {2}schema: Organization, WebSite, Thing\n/);
+});
