@@ -55,3 +55,10 @@ test('aside, article, form and figure around a single block are kept', async () 
   const yaml = await snapshot(['aside', 'article', 'form', 'figure'].map((t) => `<${t}><div><p>${t} text</p><p>more</p></div></${t}>`).join(''));
   for (const t of ['aside', 'article', 'form', 'figure']) assert.match(yaml, new RegExp(`- ${t}:`), t);
 });
+
+test('an icon button named only by its title keeps that name', async () => {
+  const yaml = await snapshot('<button title="More tools"><svg width="20" height="20"></svg></button><button aria-label="Undo" title="Undo (Ctrl+Z)"><svg width="20" height="20"></svg></button>');
+  assert.match(yaml, /- button aria=More tools/);
+  assert.match(yaml, /- button aria=Undo\b/);
+  assert.doesNotMatch(yaml, /Ctrl\+Z/);
+});

@@ -43,7 +43,7 @@ export function readDom(): DomRead {
     if (bg && !bg.startsWith('data:')) attrs.bg = bg;
     const kind = el.getAttribute('placeholder') ?? el.getAttribute('type');
     if (['input', 'textarea', 'select', 'button'].includes(tag) && kind && !(tag === 'button' && kind === 'button')) attrs.in = kind;
-    const aria = el.getAttribute('aria-label');
+    const aria = el.getAttribute('aria-label') ?? (el.textContent?.trim() ? null : el.getAttribute('title'));
     if (aria) attrs.aria = aria;
     const role = el.getAttribute('role');
     if (role) attrs.role = role;
