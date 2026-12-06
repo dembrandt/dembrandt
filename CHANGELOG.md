@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.45.0] - 2026-12-06
+
+The page itself, not just its look.
+
+### Added
+- `--dom` writes `output/<domain>/dom.yaml` beside the run: the page as one element per line, in order, with links, images, icons, labels and roles. Wrappers fold away, alike siblings become one line with their count, a link that wraps a whole card says `click=card`, and the head adds viewport, colour schemes, canonical, languages and schema types. The file opens with `format: 1`; a page past 6,000 elements says `truncated: true` (#324)
+
+Runs without `--dom` do not change: drift 0 against 0.44.0.
+
 ## [0.44.0] - 2026-12-03
 
 A page can no longer reach your machine or network through the files it names.
