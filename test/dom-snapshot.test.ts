@@ -164,3 +164,14 @@ test('a cut snapshot says so, and the page viewport tag does not clash with the 
   assert.equal(yaml.match(/^ {2}viewport:/gm)?.length, 1);
   assert.match(yaml, /metaViewport: width=device-width\n {2}truncated: true\n/);
 });
+
+test('a bare wrapper of images or controls is kept, only a whitespace-only one goes', () => {
+  const row = node('div', { k: [node('img', { a: { src: 'a.png' } }), node('img', { b: [20, 0, 10, 10], a: { src: 'b.png' } })] });
+  const out = joinGlyphs(node('section', { k: [node('h2', { k: ['Trusted by'] }), row, node('span', { k: [' '] })] }));
+  assert.equal(out.k.length, 2);
+  assert.equal((out.k[1] as DomNode).k.length, 2);
+});
+
+test('glyph spans of only spaces leave nothing behind', () => {
+  assert.deepEqual(joinGlyphs(node('p', { k: [' ', ' ', ' '].map((c) => node('span', { k: [c] })) })).k, []);
+});

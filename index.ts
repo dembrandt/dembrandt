@@ -107,7 +107,7 @@ program
   .option("--screenshot <path>", "Save a viewport screenshot of the page (not full-page)")
   // Internal, undocumented flag. Hidden from --help; not part of the product surface.
   .addOption(new Option("--teach").hideHelp())
-  .addOption(new Option("--dom").hideHelp())
+  .option("--dom", "Page structure as YAML for agents to rebuild from (output/<domain>/dom.yaml)")
   // Hidden until the role set is validated: an undocumented opt-in flag has no
   // consumers, so roles can still be cut without a breaking contract change.
   .addOption(new Option("--voice").hideHelp())

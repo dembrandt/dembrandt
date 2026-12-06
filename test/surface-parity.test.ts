@@ -47,6 +47,7 @@ const CLI_ONLY: Record<string, string> = {
   '--annotations': 'CI log commands, read only by a CI runner.',
   '--json-only': 'Output shaping for a terminal. MCP returns structured content already.',
   '--save-output': 'Writes to the caller\'s disk. An agent writes the file itself.',
+  '--dom': 'Writes a YAML file beside the JSON on the caller\'s disk. An MCP tool for the structure is its own decision.',
   '--raw-colors': 'Pre-filter debugging aid, not a product surface.',
   '--color-format': 'Changes what the terminal prints. JSON carries every notation regardless.',
   '--screenshot': 'Binary image to a path. Revisit if agents start asking for the viewport.',

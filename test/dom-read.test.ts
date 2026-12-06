@@ -78,3 +78,12 @@ test('a space between letter spans survives the read', async () => {
 test('an empty aria-label gives way to the title', async () => {
   assert.match(await snapshot('<button aria-label="" title="More tools"><svg width="20" height="20"></svg></button>'), /- button aria=More tools/);
 });
+
+test('a labelled icon span of one space stays without a blank text', async () => {
+  const yaml = await snapshot('<p>Rated <span role="img" aria-label="star" style="display:inline-block;width:10px;height:10px;background:red"> </span></p>');
+  assert.match(yaml, /- span aria=star role=img\n/);
+});
+
+test('an empty hreflang is not a language', async () => {
+  assert.match(await snapshot('<head><link rel="alternate" hreflang="" href="/x"><link rel="alternate" hreflang="en" href="/en"></head><body><p>x</p></body>'), /\n {2}languages: en\n/);
+});

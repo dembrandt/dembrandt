@@ -73,10 +73,10 @@ export function readDom(): DomRead {
         else if (n.nodeType === 1 && !SKIP.has((n as Element).localName)) { const k = walk(n as Element); if (k) kids.push(k); }
       }
     }
-    if (tag === 'span' && !kids.length && /^\s+$/.test(el.textContent ?? '')) kids.push(' ');
     const holdsElements = kids.some((c) => typeof c !== 'string');
     if (el !== document.body && !holdsElements && (r.width < 1 || r.height < 1 || (r.width <= 1 && r.height <= 1))) return null;
     const attrs = attrsOf(el, tag, s);
+    if (tag === 'span' && !kids.length && !Object.keys(attrs).length && /^\s+$/.test(el.textContent ?? '')) kids.push(' ');
     const only = kids.length === 1 && typeof kids[0] === 'object' ? kids[0] : null;
     if (only && !paints(s) && !Object.keys(attrs).length && !KEEP.has(tag)
       && Math.abs(only.b[2] - Math.round(r.width)) <= 1 && Math.abs(only.b[3] - Math.round(r.height)) <= 1) return { ...only, w: [tag, ...(only.w ?? [])] };
@@ -89,7 +89,7 @@ export function readDom(): DomRead {
     metaViewport: document.querySelector('meta[name="viewport"]')?.getAttribute('content') ?? null,
     colorScheme: document.querySelector('meta[name="color-scheme"]')?.getAttribute('content') ?? null,
     canonical: document.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? null,
-    languages: [...new Set([...document.querySelectorAll('link[rel="alternate"][hreflang]')].map((l) => l.getAttribute('hreflang')))].join(', ') || null,
+    languages: [...new Set([...document.querySelectorAll('link[rel="alternate"][hreflang]')].map((l) => l.getAttribute('hreflang')).filter(Boolean))].join(', ') || null,
     schema: [...new Set([...document.querySelectorAll('script[type="application/ld+json"]')].flatMap((s) => {
       const types = (v: unknown): string[] => (Array.isArray(v) ? v.flatMap(types) : v && typeof v === 'object'
         ? [...[(v as Record<string, unknown>)['@type']].flat().filter((t): t is string => typeof t === 'string'), ...types((v as Record<string, unknown>)['@graph'])] : []);

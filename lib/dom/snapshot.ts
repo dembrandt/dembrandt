@@ -29,8 +29,8 @@ const attrs = (n: DomNode) => JSON.stringify({ ...n.a, layers: undefined });
 /** Text cut into one span per character, as a counter or a letter animation does, reads as the text. */
 export function joinGlyphs(n: DomNode): DomNode {
   const k = n.k.map((c) => (typeof c === 'string' ? c : joinGlyphs(c)));
-  if (k.length >= 3 && k.every(isGlyph)) return { ...n, k: [k.map(flat).join('').replace(/\s+/g, ' ').trim()] };
-  return { ...n, k: k.filter((c) => typeof c === 'string' || !bare(c) || flat(c).trim()) };
+  if (k.length >= 3 && k.every(isGlyph)) { const t = k.map(flat).join('').replace(/\s+/g, ' ').trim(); return { ...n, k: t ? [t] : [] }; }
+  return { ...n, k: k.filter((c) => typeof c === 'string' || !bare(c) || !c.k.every((s) => typeof s === 'string' && !s.trim())) };
 }
 
 /** Copies drawn over one another, for a blend or a transition, are one element in so many layers. */
