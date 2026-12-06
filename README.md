@@ -63,6 +63,7 @@ reference is **[docs/usage.md](docs/usage.md)**.
 |---|---|
 | `--dtcg` | W3C design tokens (DTCG) |
 | `--design-md` | DESIGN.md for AI agents |
+| `--dom` | Page structure as YAML for agents to rebuild from |
 | `--tailwind [path]` | Tailwind v4 `@theme` CSS |
 | `--shadcn [path]` | shadcn/ui theme, observed slots only |
 | `--html [path]` | Self-contained HTML report |
