@@ -59,7 +59,7 @@
           "name": "BROWSER_CDP_ENDPOINT",
           "description": "Connect to an already running Chromium over CDP instead of launching one, e.g. http://localhost:9222, or a hosted service's wss:// URL. Errors show <BROWSER_CDP_ENDPOINT> in its place.",
           "isRequired": false,
-          "isSecret": false
+          "isSecret": true
         }
       ]
     }
