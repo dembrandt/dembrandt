@@ -223,7 +223,9 @@ function mergeComponentArray(arrays) {
     if (!map.has(key)) {
       map.set(key, { ...item, count: item.count || 1 });
     } else {
-      map.get(key).count += (item.count || 1);
+      const kept = map.get(key);
+      kept.count += (item.count || 1);
+      if (item.types) kept.types = [...new Set([...(kept.types ?? [kept.specificType].filter(Boolean)), ...item.types])];
     }
   });
   return [...map.values()].sort((a, b) => b.count - a.count);

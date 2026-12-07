@@ -301,6 +301,14 @@ test('buttons that differ only in padding stay separate size variants', () => {
   assert.deepEqual(merged.components.buttons.map((x) => x.box.height).sort(), [36, 48]);
 });
 
+test('inputs that share a style keep the types of every page', () => {
+  const input = (specificType) => ({ specificType, types: [specificType], backgroundColor: '#fff', border: '1px solid #ddd' });
+  const a = page('https://a.com/', { components: { buttons: [], links: [], inputs: { text: [input('email')] }, badges: {} } });
+  const b = page('https://a.com/x', { components: { buttons: [], links: [], inputs: { text: [input('search')] }, badges: {} } });
+  const merged = mergeResults([a, b]);
+  assert.deepEqual(merged.components.inputs.text[0].types, ['email', 'search']);
+});
+
 test('grouped components keep their grouping keys through the merge', () => {
   const inputs = { text: [{ backgroundColor: '#fff', borderColor: '#ddd' }], checkbox: [{ backgroundColor: '#fff' }] };
   const badges = { all: [{ backgroundColor: '#ffd230' }], byVariant: { error: [{ backgroundColor: '#ff0000' }] } };

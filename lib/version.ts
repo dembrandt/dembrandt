@@ -36,9 +36,12 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
- *  1.25.0 — no field changes. BEHAVIOR: a crawl, from a sitemap or from
- *          the page's own links (--crawl, and the MCP tools), also skips avif,
- *          ico, webm, txt, md, xml, json, csv, rss, atom and css files. The page
+ *  1.25.0 — components.inputs.*[] gain `types`: every input type that shares
+ *          the entry's style, specificType first, merged across a crawl's pages.
+ *          specificType is unchanged. DESIGN.md lists the types when one style
+ *          covers more than one. BEHAVIOR: a crawl, from a sitemap or from the
+ *          page's own links (--crawl, and the MCP tools), also skips avif, ico,
+ *          webm, txt, md, xml, json, csv, rss, atom and css files. The page
  *          slots they used go to real pages, so merged tokens and
  *          meta.crawl.pages can differ from 1.24.0.
  *  1.24.0 — no field changes. BEHAVIOR: a logo, favicon, sitemap or PDF
