@@ -14,6 +14,8 @@
  * surfaces a clear instruction; dynamic `import()` defers resolution to use.
  */
 
+import type { Browser, BrowserType } from 'playwright-core';
+
 export class PlaywrightMissingError extends Error {
   /**
    * Names the engine in the recovery command. `install-browser` defaults to
@@ -36,6 +38,32 @@ export class PlaywrightMissingError extends Error {
 export function isMissingBrowserBinary(err: unknown): boolean {
   const message = (err as { message?: string } | null)?.message ?? '';
   return /Executable doesn't exist/i.test(message);
+}
+
+const CDP_PLACEHOLDER = '<BROWSER_CDP_ENDPOINT>';
+
+export function redactCdpEndpoint(message: string, endpoint: string): string {
+  const literal = message.split(endpoint).join(CDP_PLACEHOLDER);
+  let hostname: string;
+  try {
+    hostname = new URL(endpoint).hostname;
+  } catch {
+    return literal;
+  }
+  if (!hostname) return literal;
+  const host = hostname.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return literal.replace(new RegExp(`[a-z][a-z0-9+.-]*://[^\\s/]*?${host}[^\\s'"\\x1b]*`, 'gi'), CDP_PLACEHOLDER);
+}
+
+export async function connectCdp(chromium: BrowserType, endpoint: string): Promise<Browser> {
+  try {
+    return await chromium.connectOverCDP(endpoint);
+  } catch (err) {
+    const error = err instanceof Error ? err : new Error(String(err));
+    error.message = redactCdpEndpoint(error.message, endpoint);
+    if (error.stack) error.stack = redactCdpEndpoint(error.stack, endpoint);
+    throw error;
+  }
 }
 
 export async function loadBrowserEngines(): Promise<typeof import('playwright-core')> {

@@ -12,7 +12,7 @@
 
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { loadBrowserEngines, PlaywrightMissingError } from "./lib/browser.js";
+import { loadBrowserEngines, PlaywrightMissingError, connectCdp } from "./lib/browser.js";
 import { extractBranding } from "./lib/extractors/index.js";
 import { computeDrift } from "./lib/drift.js";
 import { computeFindings } from "./lib/findings.js";
@@ -101,9 +101,13 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
     throw err;
   }
   const pwVersion = createRequire(import.meta.url)("playwright-core/package.json").version;
+  const cdpEndpoint = process.env.BROWSER_CDP_ENDPOINT;
   try {
-    browser = await chromium.launch({ headless: true, args: launchArgs(options.noSandbox) });
+    browser = cdpEndpoint
+      ? await connectCdp(chromium, cdpEndpoint)
+      : await chromium.launch({ headless: true, args: launchArgs(options.noSandbox) });
   } catch (err) {
+    if (cdpEndpoint) return { ok: false, error: `Could not connect to BROWSER_CDP_ENDPOINT.\n\n${err.message}` };
     const sandboxHint = options.noSandbox
       ? ""
       : "\n\nIn a container or CI sandbox, retry with noSandbox: true.";
