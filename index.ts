@@ -450,7 +450,7 @@ program
                 });
                 delete pageResult._discoveredLinks;
                 if (redirectedOffSite(pageResult.url, pageUrl, result.url)) {
-                  if (!opts.jsonOnly) spinner.warn(`Skipping ${new URL(pageUrl).pathname}: it redirected to ${new URL(pageResult.url).host}`);
+                  if (!opts.jsonOnly) spinner.warn(`Skipping ${new URL(pageUrl).pathname}: it redirected to ${new URL(pageResult.url).host || pageResult.url}`);
                   continue;
                 }
                 allResults.push(pageResult);

@@ -1,5 +1,4 @@
 import { fetchFromPage } from './public-fetch.js';
-import { isOffTarget } from './extractors/auth-session.js';
 
 /**
  * Page Discovery
@@ -272,6 +271,23 @@ export function computePagesRequested(opts: {
   return opts.crawlN || null;
 }
 
+function siteHost(url: string): string | null {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return null;
+  }
+}
+
+function sameSite(a: string, b: string): boolean {
+  return a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`);
+}
+
 export function redirectedOffSite(landedUrl: string, requestedUrl: string, homeUrl: string): boolean {
-  return isOffTarget(landedUrl, requestedUrl) && isOffTarget(landedUrl, homeUrl);
+  const landed = siteHost(landedUrl);
+  if (landed === null) return false;
+  return [requestedUrl, homeUrl].every((u) => {
+    const other = siteHost(u);
+    return other !== null && !sameSite(landed, other);
+  });
 }
