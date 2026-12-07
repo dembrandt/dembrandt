@@ -10,7 +10,7 @@
 import { program, Option, InvalidArgumentError } from "commander";
 import chalk from "chalk";
 import ora from "ora";
-import { loadBrowserEngines, PlaywrightMissingError, isMissingBrowserBinary } from "./lib/browser.js";
+import { loadBrowserEngines, PlaywrightMissingError, isMissingBrowserBinary, connectCdp } from "./lib/browser.js";
 import { extractBranding } from "./lib/extractors/index.js";
 import { displayResults, terminalLink } from "./lib/formatters/terminal.js";
 import { COLOR_FORMATS, isColorFormat } from "./lib/colors.js";
@@ -238,7 +238,7 @@ program
             throw new Error("BROWSER_CDP_ENDPOINT is only supported with --browser chromium.");
           }
           spinner.text = "Connecting over CDP...";
-          browser = await browserType.connectOverCDP(process.env.BROWSER_CDP_ENDPOINT);
+          browser = await connectCdp(browserType, process.env.BROWSER_CDP_ENDPOINT);
         } else {
           try {
             browser = await browserType.launch({

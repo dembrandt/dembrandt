@@ -100,6 +100,12 @@ Skip the bundled browser entirely and drive an already-running Chromium over the
 BROWSER_CDP_ENDPOINT=http://localhost:9222 dembrandt dembrandt.com --browser chromium
 ```
 
+A hosted browser service usually issues a complete `wss://` URL with credentials in it. Pass it as is, from a variable so it stays out of shell history; error messages show `<BROWSER_CDP_ENDPOINT>` in its place:
+
+```bash
+BROWSER_CDP_ENDPOINT="$HOSTED_CDP_URL" dembrandt dembrandt.com --browser chromium
+```
+
 CDP is supported only with `--browser chromium`.
 
 ## W3C Design Tokens (DTCG) Format

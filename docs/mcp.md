@@ -41,7 +41,7 @@ The server runs on the machine that runs the agent. Web agents without a local p
 | Variable | Effect |
 |---|---|
 | `DEMBRANDT_KEY` | API key from [dembrandt.com/app/api-keys](https://www.dembrandt.com/app/api-keys). Uploads each extraction as a snapshot and scores it against the previous one for that domain. |
-| `BROWSER_CDP_ENDPOINT` | Connect to a running Chromium over CDP instead of launching one, e.g. `http://localhost:9222`. |
+| `BROWSER_CDP_ENDPOINT` | Connect to a running Chromium over CDP instead of launching one, e.g. `http://localhost:9222`, or a hosted service's `wss://` URL. Errors show `<BROWSER_CDP_ENDPOINT>` in its place. |
 
 ## Tools
 
