@@ -56,6 +56,7 @@ test('redirectedOffSite: a page on the requested host or the home host is kept',
   assert.equal(redirectedOffSite('https://other.net/app', 'https://other.net/app', 'https://www.example.com/'), false);
   assert.equal(redirectedOffSite('https://blog.example.com/', 'https://www.example.com/blog', 'https://www.example.com/'), false);
   assert.equal(redirectedOffSite('https://docs.example.com/', 'https://example.com/docs', 'https://www.example.com/'), false);
+  assert.equal(redirectedOffSite('https://www.example.com./a', 'https://example.com/a', 'https://example.com/'), false);
 });
 
 test('redirectedOffSite: a lookalike host is not the same site', () => {

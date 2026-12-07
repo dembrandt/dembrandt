@@ -273,7 +273,7 @@ export function computePagesRequested(opts: {
 
 function siteHost(url: string): string | null {
   try {
-    return new URL(url).hostname.replace(/^www\./, '');
+    return new URL(url).hostname.replace(/\.$/, '').replace(/^www\./, '');
   } catch {
     return null;
   }

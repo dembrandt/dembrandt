@@ -45,8 +45,8 @@
  *          slots they used go to real pages, so merged tokens and
  *          meta.crawl.pages can differ from 1.24.0. A crawled page that
  *          redirects off the site, to a host that is neither the one asked
- *          for, the first page's, nor a subdomain of either, such as a
- *          sign-in provider, is left out of the merge.
+ *          for, the first page's, nor a subdomain or parent domain of either,
+ *          such as a sign-in provider, is left out of the merge.
  *  1.24.0 — no field changes. BEHAVIOR: a logo, favicon, sitemap or PDF
  *          logo URL that a public page names is fetched only from public
  *          addresses, checked on every redirect. Only a page on a local IP
