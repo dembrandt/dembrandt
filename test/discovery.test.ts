@@ -43,4 +43,5 @@ test('scoreUrl: files that are not pages are excluded', () => {
   }
   assert.ok(scoreUrl('/about') > 0);
   assert.ok(scoreUrl('/index.html') > 0);
+  assert.ok(scoreUrl('/learn/vue.js') > 0);
 });
