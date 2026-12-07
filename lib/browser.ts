@@ -62,6 +62,7 @@ export async function connectCdp(chromium: BrowserType, endpoint: string): Promi
     const error = err instanceof Error ? err : new Error(String(err));
     error.message = redactCdpEndpoint(error.message, endpoint);
     if (error.stack) error.stack = redactCdpEndpoint(error.stack, endpoint);
+    if ('log' in error) delete error.log;
     throw error;
   }
 }

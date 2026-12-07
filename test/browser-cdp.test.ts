@@ -17,7 +17,7 @@ async function playwrightMessage(endpoint: string): Promise<string> {
 test('connectCdp throws the refusal with the endpoint already removed', async () => {
   const endpoint = 'wss://user:pw@127.0.0.1:1/devtools/browser/PATHSECRET?token=QSECRET';
   await assert.rejects(connectCdp(chromium, endpoint), (err: Error) =>
-    !SECRETS.test(err.message) && !SECRETS.test(err.stack ?? '') && err.message.includes('<BROWSER_CDP_ENDPOINT>'));
+    !SECRETS.test(err.message) && !SECRETS.test(err.stack ?? '') && !('log' in err) && err.message.includes('<BROWSER_CDP_ENDPOINT>'));
 });
 
 test('a refused wss endpoint is reported without its credentials or path', async () => {
