@@ -537,18 +537,6 @@ program
         } catch { /* non-fatal */ }
       }
 
-      if (domYaml) {
-        try {
-          const dDomain = outputDomain(url);
-          const dDir = join(process.cwd(), "output", dDomain);
-          mkdirSync(dDir, { recursive: true });
-          writeFileSync(join(dDir, "dom.yaml"), domYaml);
-          if (!opts.jsonOnly) console.error(chalk.dim(`  dom → output/${dDomain}/dom.yaml`));
-        } catch (err) {
-          console.error(color.warning(`! Could not save dom.yaml: ${String(err?.message || err)}`));
-        }
-      }
-
       // Convert to W3C format if requested
       const outputData = opts.dtcg ? toDtcgTokens(result) : result;
 
@@ -674,6 +662,8 @@ program
 
       writeEmitter(opts.tailwind, "theme.css", "Tailwind theme", "--tailwind", () =>
         generateTailwindTheme(result, { version }));
+
+      if (domYaml) writeEmitter(opts.dom, "dom.yaml", "DOM", "--dom", () => domYaml);
 
       // Compare against a baseline: a local file (free, offline) or an App
       // baseline id (platform). resolveCompare dispatches on file-vs-id.

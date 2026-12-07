@@ -116,3 +116,11 @@ test('bare --tailwind writes to the documented default path', { timeout: 180_000
   const expected = join(workdir, 'output', '127.0.0.1', 'theme.css');
   assert.ok(existsSync(expected), `expected ${expected}\n${stdout}`);
 });
+
+test('--dom names the saved file after the results, where the other saved files are', { timeout: 180_000 }, async () => {
+  const stdout = await dembrandt([origin, '--dom'], workdir);
+
+  assert.ok(existsSync(join(workdir, 'output', '127.0.0.1', 'dom.yaml')), stdout);
+  const notice = stdout.search(/💾 DOM saved \(--dom\): output\/127\.0\.0\.1\/dom\.yaml/);
+  assert.ok(notice > stdout.indexOf('Analysis summary'), stdout);
+});
