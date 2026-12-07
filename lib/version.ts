@@ -43,7 +43,9 @@
  *          page's own links (--crawl, and the MCP tools), also skips avif, ico,
  *          webm, txt, md, xml, json, csv, rss, atom and css files. The page
  *          slots they used go to real pages, so merged tokens and
- *          meta.crawl.pages can differ from 1.24.0.
+ *          meta.crawl.pages can differ from 1.24.0. A crawled page that
+ *          redirects to a host other than the one asked for or the first
+ *          page's, such as a sign-in provider, is left out of the merge.
  *  1.24.0 — no field changes. BEHAVIOR: a logo, favicon, sitemap or PDF
  *          logo URL that a public page names is fetched only from public
  *          addresses, checked on every redirect. Only a page on a local IP

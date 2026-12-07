@@ -1,4 +1,5 @@
 import { fetchFromPage } from './public-fetch.js';
+import { isOffTarget } from './extractors/auth-session.js';
 
 /**
  * Page Discovery
@@ -269,4 +270,8 @@ export function computePagesRequested(opts: {
   if (opts.hasExplicitPaths) return opts.explicitPathCount + 1;
   if (opts.isSitemap) return opts.sitemapMax !== null ? opts.sitemapMax + 1 : null;
   return opts.crawlN || null;
+}
+
+export function redirectedOffSite(landedUrl: string, requestedUrl: string, homeUrl: string): boolean {
+  return isOffTarget(landedUrl, requestedUrl) && isOffTarget(landedUrl, homeUrl);
 }

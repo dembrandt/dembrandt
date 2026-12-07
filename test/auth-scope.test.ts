@@ -203,6 +203,14 @@ test('a CLI crawl to another site carries no credential there', async () => {
   assert.match(JSON.parse(stdout).meta.sessionWarnings?.[0] ?? '', /requested site only/);
 });
 
+test('a CLI crawl leaves out a page that redirected to another host', async () => {
+  const cli = fileURLToPath(new URL('../index.js', import.meta.url));
+  const { stdout } = await promisify(execFile)(process.execPath, [cli, `${siteUrl}/app`, `${siteUrl}/to-other`, `${siteUrl}/to-app`,
+    '--json-only', '--no-headed-fallback'], { maxBuffer: 1 << 26 });
+  const pages: string[] = JSON.parse(stdout).meta.crawl.pages;
+  assert.deepEqual(pages.map((u) => new URL(u).host), [new URL(siteUrl).host, new URL(siteUrl).host]);
+});
+
 test('basic auth given to an extraction opens the site', async () => {
   const { at } = await extract(`${siteUrl}/basic-app`, { basicAuth: 'u:p' });
   assert.ok(at('site').some((r) => r.path === '/basic-app' && r.auth?.startsWith('Basic ')));
@@ -377,4 +385,18 @@ test('an MCP crawl to another site carries no credential there', async () => {
   assert.equal(seen.find((r) => r.at === 'site' && r.path === '/app')?.secret, 's');
   assert.ok(seen.some((r) => r.at === 'other' && r.path === '/app'));
   assert.deepEqual(seen.filter((r) => r.at === 'other' && (r.secret || r.cookie)), []);
+});
+
+test('an MCP crawl leaves out a page that redirected to another host', async () => {
+  const server = fileURLToPath(new URL('../mcp-server.js', import.meta.url));
+  const client = new Client({ name: 'auth-scope', version: '1' });
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [server] }));
+  try {
+    const reply = await client.callTool({ name: 'get_design_tokens', arguments: {
+      url: `${siteUrl}/app`, paths: [`${siteUrl}/to-other`, `${siteUrl}/to-app`], sync: true } }) as { content: Array<{ text: string }> };
+    const pages: Array<{ url: string }> = JSON.parse(reply.content[0].text).pages;
+    assert.deepEqual(pages.map((p) => new URL(p.url).host), [new URL(siteUrl).host, new URL(siteUrl).host]);
+  } finally {
+    await client.close();
+  }
 });

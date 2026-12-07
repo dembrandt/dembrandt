@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { computePagesRequested, scoreUrl } from '../lib/discovery.js';
+import { computePagesRequested, redirectedOffSite, scoreUrl } from '../lib/discovery.js';
 
 test('computePagesRequested: explicit paths count the homepage plus each path', () => {
   assert.equal(
@@ -44,4 +44,14 @@ test('scoreUrl: files that are not pages are excluded', () => {
   assert.ok(scoreUrl('/about') > 0);
   assert.ok(scoreUrl('/index.html') > 0);
   assert.ok(scoreUrl('/learn/vue.js') > 0);
+});
+
+test('redirectedOffSite: a crawled link that lands on a sign-in host is off site', () => {
+  assert.equal(redirectedOffSite('https://github.com/login?client_id=a', 'https://www.example.com/app', 'https://www.example.com/'), true);
+});
+
+test('redirectedOffSite: a page on the requested host or the home host is kept', () => {
+  assert.equal(redirectedOffSite('https://www.example.com/about', 'https://www.example.com/about', 'https://www.example.com/'), false);
+  assert.equal(redirectedOffSite('https://www.example.com/docs', 'https://example.com/docs', 'https://www.example.com/'), false);
+  assert.equal(redirectedOffSite('https://other.net/app', 'https://other.net/app', 'https://www.example.com/'), false);
 });

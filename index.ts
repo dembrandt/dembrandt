@@ -25,7 +25,7 @@ import { resolveCompare } from "./lib/compare.js";
 import { emitDriftAnnotations, conformanceAnnotations, detectCiSystem } from "./lib/ci-annotations.js";
 import { checkConformance, commitFromEnv, parseTokenFile } from "./lib/token-conformance.js";
 import { generateConformanceMd } from "./lib/formatters/conformance-md.js";
-import { parseSitemap, computePagesRequested } from "./lib/discovery.js";
+import { parseSitemap, computePagesRequested, redirectedOffSite } from "./lib/discovery.js";
 import { mergeResults } from "./lib/merger.js";
 import { writeFileSync, mkdirSync, readFileSync } from "fs";
 import { join, dirname, resolve } from "path";
@@ -449,6 +449,10 @@ program
                   browser: opts.browser,
                 });
                 delete pageResult._discoveredLinks;
+                if (redirectedOffSite(pageResult.url, pageUrl, result.url)) {
+                  if (!opts.jsonOnly) spinner.warn(`Skipping ${new URL(pageUrl).pathname}: it redirected to ${new URL(pageResult.url).host}`);
+                  continue;
+                }
                 allResults.push(pageResult);
               } catch (err) {
                 if (!opts.jsonOnly) spinner.warn(`Skipping ${pageUrl}: ${String(err?.message || err).slice(0, 80)}`);
