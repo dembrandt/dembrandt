@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.1] - 2026-12-07
+
+`--dom` tells you where it saved, at the end of the run.
+
+### Fixed
+- `--dom` names `output/<domain>/dom.yaml` at the end of the run with the other saved files. Before, the path printed first and scrolled away behind the results (#326)
+
 ## [0.45.0] - 2026-12-06
 
 The page itself, not just its look.
