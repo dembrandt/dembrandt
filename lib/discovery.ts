@@ -270,3 +270,24 @@ export function computePagesRequested(opts: {
   if (opts.isSitemap) return opts.sitemapMax !== null ? opts.sitemapMax + 1 : null;
   return opts.crawlN || null;
 }
+
+function siteHost(url: string): string | null {
+  try {
+    return new URL(url).hostname.replace(/\.$/, '').replace(/^www\./, '');
+  } catch {
+    return null;
+  }
+}
+
+function sameSite(a: string, b: string): boolean {
+  return a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`);
+}
+
+export function redirectedOffSite(landedUrl: string, requestedUrl: string, homeUrl: string): boolean {
+  const landed = siteHost(landedUrl);
+  if (landed === null) return false;
+  return [requestedUrl, homeUrl].every((u) => {
+    const other = siteHost(u);
+    return other !== null && !sameSite(landed, other);
+  });
+}

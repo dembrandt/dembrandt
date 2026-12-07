@@ -14,6 +14,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { loadBrowserEngines, PlaywrightMissingError, connectCdp } from "./lib/browser.js";
 import { extractBranding } from "./lib/extractors/index.js";
+import { redirectedOffSite } from "./lib/discovery.js";
 import { computeDrift } from "./lib/drift.js";
 import { computeFindings } from "./lib/findings.js";
 import { stripAssetBytes } from "./lib/mcp/assets.js";
@@ -155,6 +156,7 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
       try {
         const pageResult: Extraction = await extractBranding(pageUrl, nullSpinner, browser, { ...extractOptions(options, version), authUrl: url });
         delete pageResult._discoveredLinks;
+        if (redirectedOffSite(pageResult.url, pageUrl, first.url)) continue;
         results.push(pageResult);
       } catch {
         // A page that fails to load is dropped; the merge still carries the rest.
