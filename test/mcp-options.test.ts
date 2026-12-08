@@ -60,6 +60,11 @@ test('extractOptions omits auth fields entirely when unset, so no empty header i
   assert.ok(!('userAgent' in opts));
 });
 
+test('extractOptions asks for the page structure only when the request does', () => {
+  assert.ok(!('dom' in extractOptions({}, '1.0.0')));
+  assert.equal(extractOptions({ dom: true }, '1.0.0').dom, true);
+});
+
 test('extractOptions forwards auth fields when set', () => {
   const opts = extractOptions({
     cookie: 'a=b',

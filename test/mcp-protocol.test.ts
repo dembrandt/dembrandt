@@ -58,7 +58,7 @@ test('every tool compiles to a valid schema', () => {
   // zod 4 rejects some zod 3 spellings at schema-build time, and the failure
   // takes down tools/list for every tool at once: one bad parameter breaks the
   // whole server, which is how #158 shipped a compute_drift nobody could call.
-  assert.equal(tools.length, 21, `the tool set changed: ${tools.map(t => t.name).join(', ')}`);
+  assert.equal(tools.length, 22, `the tool set changed: ${tools.map(t => t.name).join(', ')}`);
   for (const tool of tools) {
     assert.equal(tool.inputSchema.type, 'object', `${tool.name} has no object schema`);
     assert.ok(tool.description.length > 40, `${tool.name} needs a usable description`);
@@ -67,7 +67,7 @@ test('every tool compiles to a valid schema', () => {
 
 test('extraction tools expose the crawl and auth surface', () => {
   const extraction = ['get_design_tokens', 'get_color_palette', 'get_typography',
-    'get_component_styles', 'get_surfaces', 'get_spacing', 'get_brand_identity'];
+    'get_component_styles', 'get_surfaces', 'get_spacing', 'get_brand_identity', 'get_page_structure'];
   for (const name of extraction) {
     const tool = tools.find(t => t.name === name);
     assert.ok(tool, `${name} is missing`);

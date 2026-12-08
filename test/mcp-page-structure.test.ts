@@ -1,0 +1,94 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer, type Server } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { attachDom } from '../lib/dom/sidecar.js';
+import { pageStructure } from '../lib/mcp/page-structure.js';
+import type { Extraction } from '../lib/mcp/options.js';
+
+test('pageStructure returns the snapshot and the run it belongs to', () => {
+  const data = { url: 'https://example.test/', meta: { snapshotId: 'abc' } } as Extraction;
+  attachDom(data, 'format: 1\n');
+  assert.deepEqual(pageStructure(data), { url: 'https://example.test/', snapshotId: 'abc', dom: 'format: 1\n' });
+});
+
+test('pageStructure says why when the page gave no snapshot', () => {
+  const failed = { url: 'https://example.test/', meta: { errors: [{ stage: 'dom', reason: 'boom' }] } } as Extraction;
+  assert.deepEqual(pageStructure(failed), {
+    url: 'https://example.test/',
+    dom: null,
+    error: 'The page structure could not be read: boom',
+  });
+  assert.equal(pageStructure({ url: 'u' }).error, 'The page structure could not be read.');
+});
+
+const SERVER = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'mcp-server.js');
+
+const PAGE = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Structure fixture</title></head>
+<body>
+  <header><a href="/">Home</a><nav><a href="/pricing">Pricing</a></nav></header>
+  <main><h1>Structure fixture</h1><p>Body copy.</p><button>Primary action</button></main>
+  <footer><a href="/privacy">Privacy</a></footer>
+</body></html>`;
+
+let server: Server;
+let origin: string;
+let client: Client;
+
+const call = async (name: string, args: Record<string, unknown>) => {
+  const result = (await client.callTool({ name, arguments: args })) as { content: Array<{ text: string }> };
+  return JSON.parse(result.content.map((c) => c.text).join('\n'));
+};
+
+before(async () => {
+  server = createServer((req, res) => {
+    if (req.url === '/robots.txt') { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(PAGE);
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const address = server.address();
+  assert.ok(address && typeof address === 'object', 'server did not bind a port');
+  origin = `http://127.0.0.1:${address.port}`;
+
+  client = new Client({ name: 'page-structure-smoke', version: '1' });
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [SERVER] }));
+});
+
+after(async () => {
+  await client?.close();
+  server?.close();
+});
+
+test('get_page_structure returns the dom.yaml of a live page', { timeout: 180_000 }, async () => {
+  const result = await call('get_page_structure', { url: origin, sync: true });
+  assert.match(result.dom, /^format: 1\n/);
+  assert.match(result.dom, /Primary action/);
+  assert.match(result.dom, /\/pricing/);
+  assert.ok(result.snapshotId, 'the snapshot is not tied to its run');
+});
+
+test('a queued run hands the structure back through its job, and the job still feeds the token tools', { timeout: 180_000 }, async () => {
+  const { job_id } = await call('get_page_structure', { url: origin });
+  const job = await call('get_job_status', { job_id, wait_seconds: 50, include_result: true });
+  assert.equal(job.status, 'completed');
+  assert.match(job.result.dom, /^format: 1\n/);
+
+  const dtcg = await call('export_dtcg', { job_id });
+  assert.ok(Object.keys(dtcg).length > 0, 'the job no longer carries its extraction');
+});
+
+test('a crawl widens the tokens and leaves the structure the requested page\'s', { timeout: 180_000 }, async () => {
+  const result = await call('get_page_structure', { url: origin, sync: true, paths: ['/pricing'] });
+  assert.match(result.dom, /^format: 1\n/);
+  assert.match(result.dom, new RegExp(`^url: ${origin}/?$`, 'm'));
+});
+
+test('the token tools still return no page structure', { timeout: 180_000 }, async () => {
+  const tokens = await call('get_design_tokens', { url: origin, sync: true });
+  assert.ok(!('dom' in tokens));
+});
