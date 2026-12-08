@@ -91,3 +91,21 @@ export function pathSummary(
   }
   return bits;
 }
+
+export interface SummaryCounts {
+  colors?: number;
+  colourVariables?: number;
+  textStyles?: number;
+  breakpoints?: number;
+}
+
+/** The counts on the closing "Analysis summary" line, each noun agreeing with its number. */
+export function analysisCounts(counts: SummaryCounts = {}): string {
+  const count = (n: number | undefined, one: string) => `${n ?? 0} ${n === 1 ? one : `${one}s`}`;
+  return [
+    count(counts.colors, 'color'),
+    count(counts.colourVariables, 'colour variable'),
+    count(counts.textStyles, 'text style'),
+    count(counts.breakpoints, 'breakpoint'),
+  ].join(', ') + '.';
+}

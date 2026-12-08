@@ -32,7 +32,7 @@ import { join, dirname, resolve } from "path";
 import { fileURLToPath } from "url";
 import { checkAgainstRules, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict, type RobotsRules } from "./lib/robots.js";
 import { EXIT, classifyError } from "./lib/exit-codes.js";
-import { activeFlags, pathSummary } from "./lib/run-summary.js";
+import { activeFlags, analysisCounts, pathSummary } from "./lib/run-summary.js";
 import { consumeCloudHint } from "./lib/cli-state.js";
 import { installBrowsers, bundledPlaywrightVersion } from "./lib/install-browser.js";
 import { takeDom } from "./lib/dom/sidecar.js";
@@ -848,12 +848,12 @@ program
       // Output to terminal
       const summaryLine =
         color.accent('✨ Analysis summary: ') +
-        chalk.dim(
-          `${result.colors?.palette?.length ?? 0} colors, ` +
-          `${Object.keys(result.colors?.cssVariables ?? {}).length} colour variables, ` +
-          `${result.typography?.styles?.length ?? 0} text styles, ` +
-          `${result.breakpoints?.length ?? 0} breakpoints.`
-        );
+        chalk.dim(analysisCounts({
+          colors: result.colors?.palette?.length,
+          colourVariables: Object.keys(result.colors?.cssVariables ?? {}).length,
+          textStyles: result.typography?.styles?.length,
+          breakpoints: result.breakpoints?.length,
+        }));
 
       // Surface what shaped this run (DEM-99) — active flags and merged paths —
       // so the summary confirms what was asked for, not just what was extracted.
