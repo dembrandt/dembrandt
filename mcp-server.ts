@@ -26,7 +26,7 @@ import { generateDesignMd } from "./lib/formatters/markdown.js";
 import { generateTailwindTheme } from "./lib/formatters/tailwind.js";
 import { generateShadcnTheme } from "./lib/formatters/shadcn.js";
 import { mergeResults } from "./lib/merger.js";
-import { additionalPages, discoveryBudget, extractOptions, isMultiPage, launchArgs } from "./lib/mcp/options.js";
+import { additionalPages, cookieFilePolicyError, discoveryBudget, extractOptions, isMultiPage, launchArgs } from "./lib/mcp/options.js";
 import type { Extraction, ExtractionRequest } from "./lib/mcp/options.js";
 import { JobQueue, jobStatusView, resolveExtraction } from "./lib/mcp/jobs.js";
 import { checkRobotsTxt, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict } from "./lib/robots.js";
@@ -204,6 +204,8 @@ function toolHandler(pick, extraOptions = {}) {
   return async (params) => {
     const { url, sync, ...rest } = params;
     const opts = { ...rest, ...extraOptions };
+    const refused = cookieFilePolicyError(opts);
+    if (refused) return errorResult(refused);
 
     if (sync) {
       const result = await runExtraction(url, opts);
@@ -265,7 +267,7 @@ async function main() {
   const mobile = z.boolean().optional().default(false).describe("Extract from a mobile viewport instead of desktop");
   const darkMode = z.boolean().optional().default(false).describe("Extract the dark theme: the page is rendered with prefers-color-scheme: dark");
   const cookie = z.string().optional().describe('Cookie string for authenticated pages, e.g. "session=abc; token=xyz"');
-  const cookieFile = z.string().optional().describe("Path to a cookie export: JSON array, Playwright storageState (cookies + localStorage), or Netscape cookies.txt");
+  const cookieFile = z.string().optional().describe("Path to a cookie export: JSON array, Playwright storageState (cookies + localStorage), or Netscape cookies.txt. Refused unless the server config sets DEMBRANDT_MCP_ALLOW_COOKIE_FILE=1; pass cookie instead otherwise");
   const basicAuth = z.string().optional().describe('HTTP Basic credentials as "user:password", for the requested site only');
   const header = z.union([z.string(), z.array(z.string())]).optional().describe('Extra HTTP header for the requested site only, e.g. "Authorization: Bearer eyJ...", or a list of them');
   const userAgent = z.string().optional().describe("Custom user agent string");

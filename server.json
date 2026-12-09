@@ -60,6 +60,12 @@
           "description": "Connect to an already running Chromium over CDP instead of launching one, e.g. http://localhost:9222, or a hosted service's wss:// URL. Errors show <BROWSER_CDP_ENDPOINT> in its place.",
           "isRequired": false,
           "isSecret": true
+        },
+        {
+          "name": "DEMBRANDT_MCP_ALLOW_COOKIE_FILE",
+          "description": "Set to 1 to let tools read the cookieFile path an agent passes. Without it a call with cookieFile is refused.",
+          "isRequired": false,
+          "isSecret": false
         }
       ]
     }
