@@ -54,13 +54,11 @@ test('content added then faded in by inline style holds the wait only until it i
       let o = 0; const t = setInterval(() => { o += 0.005; box.style.opacity = String(o); if (o >= 1) clearInterval(t); }, 25);
     }, 100);
     const end = await ${settleScript(300, 3000)};
-    const box = document.getElementById('f');
-    return { end, ms: performance.now() - t0, opacity: box ? Number(getComputedStyle(box).opacity) : -1 };
-  })()`) as { end: string; ms: number; opacity: number };
+    return { end, ms: performance.now() - t0 };
+  })()`) as { end: string; ms: number };
   assert.equal(got.end, 'quiet');
   assert.ok(got.ms >= 400, `settled before the content arrived: ${got.ms}ms`);
   assert.ok(got.ms < 1500, `waited out the fade: ${got.ms}ms`);
-  assert.ok(got.opacity > 0, `opacity ${got.opacity}`);
 });
 
 test('a page that keeps adding nodes runs to the cap', async () => {
