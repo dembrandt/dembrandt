@@ -4,6 +4,7 @@
  * is unit-tested without spawning the CLI; index.ts wraps the returned strings
  * with chalk and prints them under the analysis summary.
  */
+import { count } from './plural.js';
 
 export interface RunOpts {
   darkMode?: boolean;
@@ -91,8 +92,6 @@ export function pathSummary(
   }
   return bits;
 }
-
-import { count } from './plural.js';
 
 export interface SummaryCounts {
   colors?: number;

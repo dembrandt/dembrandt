@@ -742,8 +742,8 @@ program
           result.tokenConformance = report;
           const over = opts.maxOffToken !== undefined && report.offToken.length > opts.maxOffToken;
           const verdict = over
-            ? color.warning(`${report.offToken.length} off-token values, limit ${opts.maxOffToken}`)
-            : color.accent(`${report.offToken.length} off-token values`);
+            ? color.warning(`${count(report.offToken.length, 'off-token value')}, limit ${opts.maxOffToken}`)
+            : color.accent(count(report.offToken.length, 'off-token value'));
           savedNotices.push(chalk.dim(`⟂ Tokens: ${verdict} across ${count(report.categories.color.checked, 'colour')}, ${count(report.categories.radius.checked, 'radius', 'radii')}, ${count(report.categories.fontSize.checked, 'font size')}`));
           for (const row of report.offToken.slice(0, 5)) {
             savedNotices.push(chalk.dim(`  ${row.category} ${row.value} ×${row.count}${row.nearest ? ` nearest ${row.nearest.name} (${row.nearest.value})` : ""}`));

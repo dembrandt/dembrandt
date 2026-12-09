@@ -1396,7 +1396,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         if (voiceResult.voice) {
           const { wordCount, sentenceCount } = voiceResult.voice.metrics.structural;
           if (voiceResult.voice.belowWordFloor) {
-            log(color.warning(`  ! voice: ${wordCount} words, below the reliability floor — metrics may be noisy`));
+            log(color.warning(`  ! voice: ${count(wordCount, 'word')}, below the reliability floor — metrics may be noisy`));
           } else if (options.verbose) {
             log(chalk.dim(`  voice: ${count(voiceResult.voice.fragments.length, 'fragment')}, ${count(wordCount, 'word')}, ${count(sentenceCount, 'sentence')}`));
           }
