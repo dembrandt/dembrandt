@@ -21,6 +21,7 @@ export interface ExtractionRequest {
   header?: string;
   userAgent?: string;
   noSandbox?: boolean;
+  dom?: boolean;
   pages?: number;
   paths?: string[];
   sitemap?: boolean;
@@ -59,7 +60,12 @@ export function extractOptions(req: ExtractionRequest, version: string) {
     ...(req.basicAuth ? { basicAuth: req.basicAuth } : {}),
     ...(req.header ? { header: req.header } : {}),
     ...(req.userAgent ? { userAgent: req.userAgent } : {}),
+    ...(req.dom ? { dom: true } : {}),
   };
+}
+
+export function crawledPageOptions(req: ExtractionRequest, version: string, authUrl: string) {
+  return { ...extractOptions({ ...req, dom: false }, version), authUrl };
 }
 
 /** How many pages beyond the first the request asks for. 0 means a single page. */

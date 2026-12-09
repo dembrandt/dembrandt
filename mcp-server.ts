@@ -26,9 +26,11 @@ import { generateDesignMd } from "./lib/formatters/markdown.js";
 import { generateTailwindTheme } from "./lib/formatters/tailwind.js";
 import { generateShadcnTheme } from "./lib/formatters/shadcn.js";
 import { mergeResults } from "./lib/merger.js";
-import { additionalPages, cookieFilePolicyError, discoveryBudget, extractOptions, isMultiPage, launchArgs } from "./lib/mcp/options.js";
+import { additionalPages, cookieFilePolicyError, crawledPageOptions, discoveryBudget, extractOptions, isMultiPage, launchArgs } from "./lib/mcp/options.js";
 import type { Extraction, ExtractionRequest } from "./lib/mcp/options.js";
 import { JobQueue, jobStatusView, resolveExtraction } from "./lib/mcp/jobs.js";
+import { pageStructure } from "./lib/mcp/page-structure.js";
+import { attachDom, takeDom } from "./lib/dom/sidecar.js";
 import { checkRobotsTxt, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict } from "./lib/robots.js";
 
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
@@ -154,7 +156,7 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
     for (const pageUrl of extraUrls) {
       await new Promise((r) => setTimeout(r, 1500 + Math.random() * 1500));
       try {
-        const pageResult: Extraction = await extractBranding(pageUrl, nullSpinner, browser, { ...extractOptions(options, version), authUrl: url });
+        const pageResult: Extraction = await extractBranding(pageUrl, nullSpinner, browser, crawledPageOptions(options, version, url));
         delete pageResult._discoveredLinks;
         if (redirectedOffSite(pageResult.url, pageUrl, first.url)) continue;
         results.push(pageResult);
@@ -163,7 +165,11 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
       }
     }
 
-    return { ok: true, data: results.length > 1 ? mergeResults(results) : first };
+    if (results.length === 1) return { ok: true, data: first };
+    const merged = mergeResults(results);
+    const dom = takeDom(first);
+    if (dom) attachDom(merged, dom);
+    return { ok: true, data: merged };
   } catch (err) {
     const msg = err.message || String(err);
     if (msg.includes("timeout") || msg.includes("Timeout")) {
@@ -355,6 +361,13 @@ async function main() {
       iconSystem: d.iconSystem,
       breakpoints: d.breakpoints,
     })),
+  );
+
+  server.tool(
+    "get_page_structure",
+    "Read the structure of one live page as YAML, the same dom.yaml the CLI writes with --dom: one element per line in page order, with links, images, icons, labels and roles. Wrappers are folded away and alike siblings become one line with their count. Use it to rebuild a layout; styles come from get_design_tokens. The structure is always the requested page's: pages, paths and sitemap only widen the tokens the job carries. The YAML is in the dom field: pass sync: true to get it directly, or read the job with get_job_status and include_result: true. The same job_id still works with the token tools. A page past 80,000 characters is cut at a line end, or mid-line when one line runs past half that, and returns truncated: true with fullChars.",
+    { url, sync, ...browserParams, ...crawlParams },
+    toolHandler(pageStructure, { dom: true }),
   );
 
   // ── Drift & report tools (synchronous, no browser) ─────────────────────
