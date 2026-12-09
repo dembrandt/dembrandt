@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   SITEMAP_DEFAULT_PAGES,
   additionalPages,
+  cookieFilePolicyError,
   discoveryBudget,
   extractOptions,
   isMultiPage,
@@ -193,4 +194,11 @@ test('the sitemap fallback is not re-fetched when both URLs are the same', async
   const fetchSitemap = async () => { calls += 1; return []; };
   assert.deepEqual(await additionalPages(home(), 'https://example.com/', { sitemap: true }, fetchSitemap), []);
   assert.equal(calls, 1);
+});
+
+test('cookieFile is refused unless the server config opts in', () => {
+  assert.match(cookieFilePolicyError({ cookieFile: '/etc/passwd' }, {}) ?? '', /DEMBRANDT_MCP_ALLOW_COOKIE_FILE=1/);
+  assert.equal(cookieFilePolicyError({ cookieFile: 's.json' }, { DEMBRANDT_MCP_ALLOW_COOKIE_FILE: '1' }), null);
+  assert.equal(cookieFilePolicyError({ cookieFile: 's.json' }, { DEMBRANDT_MCP_ALLOW_COOKIE_FILE: 'true' }) === null, false);
+  assert.equal(cookieFilePolicyError({ cookie: 'a=b' }, {}), null);
 });

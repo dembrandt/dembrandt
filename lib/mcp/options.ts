@@ -26,6 +26,11 @@ export interface ExtractionRequest {
   sitemap?: boolean;
 }
 
+export function cookieFilePolicyError(req: ExtractionRequest, env: NodeJS.ProcessEnv = process.env): string | null {
+  if (!req.cookieFile || env.DEMBRANDT_MCP_ALLOW_COOKIE_FILE === '1') return null;
+  return 'cookieFile reads a file on this machine, so the MCP server accepts it only when its config sets DEMBRANDT_MCP_ALLOW_COOKIE_FILE=1. Pass the session as cookie instead, or ask the operator to set it.';
+}
+
 /** Extra pages a bare `sitemap: true` takes when no budget is given, matching the CLI. */
 export const SITEMAP_DEFAULT_PAGES = 20;
 

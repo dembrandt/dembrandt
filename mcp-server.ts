@@ -26,7 +26,7 @@ import { generateDesignMd } from "./lib/formatters/markdown.js";
 import { generateTailwindTheme } from "./lib/formatters/tailwind.js";
 import { generateShadcnTheme } from "./lib/formatters/shadcn.js";
 import { mergeResults } from "./lib/merger.js";
-import { additionalPages, discoveryBudget, extractOptions, isMultiPage, launchArgs } from "./lib/mcp/options.js";
+import { additionalPages, cookieFilePolicyError, discoveryBudget, extractOptions, isMultiPage, launchArgs } from "./lib/mcp/options.js";
 import type { Extraction, ExtractionRequest } from "./lib/mcp/options.js";
 import { JobQueue, jobStatusView, resolveExtraction } from "./lib/mcp/jobs.js";
 import { checkRobotsTxt, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict } from "./lib/robots.js";
@@ -204,6 +204,8 @@ function toolHandler(pick, extraOptions = {}) {
   return async (params) => {
     const { url, sync, ...rest } = params;
     const opts = { ...rest, ...extraOptions };
+    const refused = cookieFilePolicyError(opts);
+    if (refused) return errorResult(refused);
 
     if (sync) {
       const result = await runExtraction(url, opts);
