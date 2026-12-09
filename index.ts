@@ -33,6 +33,7 @@ import { fileURLToPath } from "url";
 import { checkAgainstRules, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict, type RobotsRules } from "./lib/robots.js";
 import { EXIT, classifyError } from "./lib/exit-codes.js";
 import { activeFlags, analysisCounts, pathSummary } from "./lib/run-summary.js";
+import { count } from "./lib/plural.js";
 import { consumeCloudHint } from "./lib/cli-state.js";
 import { installBrowsers, bundledPlaywrightVersion } from "./lib/install-browser.js";
 import { takeDom } from "./lib/dom/sidecar.js";
@@ -743,7 +744,7 @@ program
           const verdict = over
             ? color.warning(`${report.offToken.length} off-token values, limit ${opts.maxOffToken}`)
             : color.accent(`${report.offToken.length} off-token values`);
-          savedNotices.push(chalk.dim(`⟂ Tokens: ${verdict} across ${report.categories.color.checked} colours, ${report.categories.radius.checked} radii, ${report.categories.fontSize.checked} font sizes`));
+          savedNotices.push(chalk.dim(`⟂ Tokens: ${verdict} across ${count(report.categories.color.checked, 'colour')}, ${count(report.categories.radius.checked, 'radius', 'radii')}, ${count(report.categories.fontSize.checked, 'font size')}`));
           for (const row of report.offToken.slice(0, 5)) {
             savedNotices.push(chalk.dim(`  ${row.category} ${row.value} ×${row.count}${row.nearest ? ` nearest ${row.nearest.name} (${row.nearest.value})` : ""}`));
           }

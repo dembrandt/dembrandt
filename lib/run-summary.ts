@@ -92,6 +92,8 @@ export function pathSummary(
   return bits;
 }
 
+import { count } from './plural.js';
+
 export interface SummaryCounts {
   colors?: number;
   colourVariables?: number;
@@ -99,9 +101,7 @@ export interface SummaryCounts {
   breakpoints?: number;
 }
 
-/** The counts on the closing "Analysis summary" line, each noun agreeing with its number. */
 export function analysisCounts(counts: SummaryCounts = {}): string {
-  const count = (n: number | undefined, one: string) => `${n ?? 0} ${n === 1 ? one : `${one}s`}`;
   return [
     count(counts.colors, 'color'),
     count(counts.colourVariables, 'colour variable'),

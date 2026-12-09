@@ -41,6 +41,7 @@ import type { ExtractOptions, BrandingResult, Spinner, ExtractorError, WcagPair 
 import type { VoiceResult } from '../voice/index.js';
 import { authOrigins, authScopeWarning, credentialUrlFor, scopeHeaders } from './auth-scope.js';
 import { waitForSettled, type ReadinessPhase } from '../readiness.js';
+import { count } from '../plural.js';
 
 // Gaussian noise via Box-Muller
 function gaussian(mean = 0, std = 1) {
@@ -1021,21 +1022,21 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     } catch (e) { degraded.push('gradient-colors'); console.log(color.warning('  ! Gradient color injection: failed (continuing)')); }
 
     console.log(colors.palette.length > 0 ? color.success(`  ✓ Colors: ${colors.palette.length} found`) : color.warning(`  ! Colors: 0 found`));
-    console.log(typography.styles.length > 0 ? color.success(`  ✓ Typography: ${typography.styles.length} styles`) : color.warning(`  ! Typography: 0 styles`));
-    console.log(spacing.commonValues.length > 0 ? color.success(`  ✓ Spacing: ${spacing.commonValues.length} values`) : color.warning(`  ! Spacing: 0 values`));
-    console.log(borderRadius.values.length > 0 ? color.success(`  ✓ Border radius: ${borderRadius.values.length} values`) : color.warning(`  ! Border radius: 0 values`));
+    console.log(typography.styles.length > 0 ? color.success(`  ✓ Typography: ${count(typography.styles.length, 'style')}`) : color.warning(`  ! Typography: 0 styles`));
+    console.log(spacing.commonValues.length > 0 ? color.success(`  ✓ Spacing: ${count(spacing.commonValues.length, 'value')}`) : color.warning(`  ! Spacing: 0 values`));
+    console.log(borderRadius.values.length > 0 ? color.success(`  ✓ Border radius: ${count(borderRadius.values.length, 'value')}`) : color.warning(`  ! Border radius: 0 values`));
 
     const bordersTotal = (borders?.combinations?.length || 0);
-    console.log(bordersTotal > 0 ? color.success(`  ✓ Borders: ${bordersTotal} combinations`) : color.warning(`  ! Borders: 0 found`));
+    console.log(bordersTotal > 0 ? color.success(`  ✓ Borders: ${count(bordersTotal, 'combination')}`) : color.warning(`  ! Borders: 0 found`));
     console.log(shadows.length > 0 ? color.success(`  ✓ Shadows: ${shadows.length} found`) : color.warning(`  ! Shadows: 0 found`));
-    console.log(buttons.length > 0 ? color.success(`  ✓ Buttons: ${buttons.length} variants`) : color.warning(`  ! Buttons: 0 variants`));
+    console.log(buttons.length > 0 ? color.success(`  ✓ Buttons: ${count(buttons.length, 'variant')}`) : color.warning(`  ! Buttons: 0 variants`));
     console.log(inputs.text?.length > 0 ? color.success(`  ✓ Inputs: found`) : color.warning(`  ! Inputs: 0 styles`));
-    console.log(links.length > 0 ? color.success(`  ✓ Links: ${links.length} styles`) : color.warning(`  ! Links: 0 styles`));
+    console.log(links.length > 0 ? color.success(`  ✓ Links: ${count(links.length, 'style')}`) : color.warning(`  ! Links: 0 styles`));
     console.log(breakpoints.length > 0 ? color.success(`  ✓ Breakpoints: ${breakpoints.length} detected`) : color.warning(`  ! Breakpoints: 0 detected`));
     console.log(iconSystem.length > 0 ? color.success(`  ✓ Icon systems: ${iconSystem.length} detected`) : color.warning(`  ! Icon systems: 0 detected`));
     console.log(frameworks.length > 0 ? color.success(`  ✓ Frameworks: ${frameworks.length} detected`) : color.warning(`  ! Frameworks: 0 detected`));
     console.log(gradients.length > 0 ? color.success(`  ✓ Gradients: ${gradients.length} found`) : color.info(`  · Gradients: 0 found`));
-    console.log(motion.durations.length > 0 ? color.success(`  ✓ Motion: ${motion.durations.length} durations, ${motion.easings.length} easings`) : color.info(`  · Motion: none detected`));
+    console.log(motion.durations.length > 0 ? color.success(`  ✓ Motion: ${count(motion.durations.length, 'duration')}, ${count(motion.easings.length, 'easing')}`) : color.info(`  · Motion: none detected`));
     console.log();
 
     // Hover/focus state extraction
@@ -1251,7 +1252,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       links.push(...darkModeLinks.map((link) => ({ ...link, source: "dark-mode" })));
 
       spinner.stop();
-      log(color.success(`  ✓ Dark mode: +${darkModeColors.palette.length} colors`));
+      log(color.success(`  ✓ Dark mode: +${count(darkModeColors.palette.length, 'color')}`));
       } catch (e) { spinner.stop(); degraded.push('dark-mode'); log(color.warning('  ! Dark mode: failed (continuing)')); }
     }
 
@@ -1271,7 +1272,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       colors.palette = mergedPalette;
 
       spinner.stop();
-      log(color.success(`  ✓ Mobile: +${mobileColors.palette.length} colors`));
+      log(color.success(`  ✓ Mobile: +${count(mobileColors.palette.length, 'color')}`));
       } catch (e) { spinner.stop(); degraded.push('mobile'); log(color.warning('  ! Mobile: failed (continuing)')); }
       // Restore the configured viewport: every later pass (reveal, screenshot)
       // and meta.viewport describe the desktop run, not the mobile detour.
@@ -1370,7 +1371,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
 
       spinner.stop();
       log(opened > 0 || carouselAdvances > 0
-        ? color.success(`  ✓ Reveal: ${opened} menus opened, ${carouselAdvances} carousel advances, +${added} colors`)
+        ? color.success(`  ✓ Reveal: ${count(opened, 'menu')} opened, ${count(carouselAdvances, 'carousel advance')}, +${count(added, 'color')}`)
         : color.info(`  i Reveal: no click-toggle menus or carousels found`));
       } catch (e) { spinner.stop(); degraded.push('reveal'); log(color.warning('  ! Reveal: failed (continuing)')); }
     }
@@ -1397,7 +1398,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
           if (voiceResult.voice.belowWordFloor) {
             log(color.warning(`  ! voice: ${wordCount} words, below the reliability floor — metrics may be noisy`));
           } else if (options.verbose) {
-            log(chalk.dim(`  voice: ${voiceResult.voice.fragments.length} fragments, ${wordCount} words, ${sentenceCount} sentences`));
+            log(chalk.dim(`  voice: ${count(voiceResult.voice.fragments.length, 'fragment')}, ${count(wordCount, 'word')}, ${count(sentenceCount, 'sentence')}`));
           }
         } else {
           log(color.warning(`  ! voice: skipped (${voiceResult.voiceSkipped})`));
