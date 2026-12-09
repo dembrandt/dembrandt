@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.47.0] - 2026-12-10
+
+Agents read a page's structure over MCP, and runs a quarter the size.
+
+### Added
+- MCP tool `get_page_structure` returns what `--dom` writes: the page as YAML, one element per line. It takes the extraction parameters; with `pages`, `paths` or `sitemap` the structure stays the requested page's and only the tokens widen. A structure past 80,000 characters is cut at a line end, or mid-line when one line runs past half that, and returns `truncated: true` with `fullChars` (#329)
+
+### Fixed
+- A run inlines its logo's bytes once. Before, each place the same logo file appeared on the page carried another copy: a page that drew one 68 KB sprite six times wrote a 501 KB run, which now writes 138 KB. `logoInstances[]` keep their `url` (#332)
+
+### Upgrading
+Schema 1.26.0. `logoInstances[].dataUri` is gone for logos fetched from a url; no formatter, the App or a skill read it. Single-page runs drift 0 against 0.46.0 on dembrandt.com and stripe.com.
+
 ## [0.46.0] - 2026-12-09
 
 Two security fixes, and crawls that merge only the site's own pages.

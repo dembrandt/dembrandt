@@ -39,7 +39,7 @@
  *  1.26.0 — logoInstances[] no longer carry `dataUri` fetched from their url;
  *          only `logo` does. Inline SVG instances keep the markup they were
  *          drawn from. A page that showed one sprite file five times put
- *          340 KB of repeated bytes in its run; wikipedia.org drops from
+ *          340 KB of repeated bytes in its run; that run drops from
  *          501 KB to 138 KB. No formatter, /app or skill reads an
  *          instance's bytes.
  *  1.25.0 — components.inputs.*[] gain `types`: every input type that shares
