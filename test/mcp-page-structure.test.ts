@@ -6,13 +6,26 @@ import { dirname, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { attachDom } from '../lib/dom/sidecar.js';
-import { pageStructure } from '../lib/mcp/page-structure.js';
+import { MAX_DOM_CHARS, pageStructure } from '../lib/mcp/page-structure.js';
 import type { Extraction } from '../lib/mcp/options.js';
 
 test('pageStructure returns the snapshot and the run it belongs to', () => {
   const data = { url: 'https://example.test/', meta: { snapshotId: 'abc' } } as Extraction;
   attachDom(data, 'format: 1\n');
   assert.deepEqual(pageStructure(data), { url: 'https://example.test/', snapshotId: 'abc', dom: 'format: 1\n' });
+});
+
+test('pageStructure cuts a long snapshot at a line end and says so', () => {
+  const line = '- div text="' + 'x'.repeat(90) + '"\n';
+  const full = 'format: 1\n' + line.repeat(Math.ceil((MAX_DOM_CHARS * 2) / line.length));
+  const data = { url: 'https://example.test/' } as Extraction;
+  attachDom(data, full);
+  const got = pageStructure(data);
+  assert.equal(got.truncated, true);
+  assert.equal(got.fullChars, full.length);
+  assert.ok(got.dom!.length <= MAX_DOM_CHARS);
+  assert.ok(got.dom!.endsWith('"\n'));
+  assert.ok(full.startsWith(got.dom!));
 });
 
 test('pageStructure says why when the page gave no snapshot', () => {
