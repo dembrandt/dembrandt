@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   SITEMAP_DEFAULT_PAGES,
   additionalPages,
+  crawledPageOptions,
   discoveryBudget,
   extractOptions,
   isMultiPage,
@@ -198,4 +199,13 @@ test('the sitemap fallback is not re-fetched when both URLs are the same', async
   const fetchSitemap = async () => { calls += 1; return []; };
   assert.deepEqual(await additionalPages(home(), 'https://example.com/', { sitemap: true }, fetchSitemap), []);
   assert.equal(calls, 1);
+});
+
+test('crawled pages never read the page structure, only the requested page does', () => {
+  const req: ExtractionRequest = { dom: true, cookie: 'a=b' };
+  assert.equal(extractOptions(req, '1.0.0').dom, true);
+  const crawled = crawledPageOptions(req, '1.0.0', 'https://example.com/');
+  assert.equal('dom' in crawled, false);
+  assert.equal(crawled.cookie, 'a=b');
+  assert.equal(crawled.authUrl, 'https://example.com/');
 });

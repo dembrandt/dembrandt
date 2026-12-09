@@ -26,7 +26,7 @@ import { generateDesignMd } from "./lib/formatters/markdown.js";
 import { generateTailwindTheme } from "./lib/formatters/tailwind.js";
 import { generateShadcnTheme } from "./lib/formatters/shadcn.js";
 import { mergeResults } from "./lib/merger.js";
-import { additionalPages, discoveryBudget, extractOptions, isMultiPage, launchArgs } from "./lib/mcp/options.js";
+import { additionalPages, crawledPageOptions, discoveryBudget, extractOptions, isMultiPage, launchArgs } from "./lib/mcp/options.js";
 import type { Extraction, ExtractionRequest } from "./lib/mcp/options.js";
 import { JobQueue, jobStatusView, resolveExtraction } from "./lib/mcp/jobs.js";
 import { pageStructure } from "./lib/mcp/page-structure.js";
@@ -156,7 +156,7 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
     for (const pageUrl of extraUrls) {
       await new Promise((r) => setTimeout(r, 1500 + Math.random() * 1500));
       try {
-        const pageResult: Extraction = await extractBranding(pageUrl, nullSpinner, browser, { ...extractOptions(options, version), authUrl: url });
+        const pageResult: Extraction = await extractBranding(pageUrl, nullSpinner, browser, crawledPageOptions(options, version, url));
         delete pageResult._discoveredLinks;
         if (redirectedOffSite(pageResult.url, pageUrl, first.url)) continue;
         results.push(pageResult);
@@ -166,7 +166,6 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
     }
 
     if (results.length === 1) return { ok: true, data: first };
-    // As in the CLI, a crawl merges tokens and the structure stays the requested page's.
     const merged = mergeResults(results);
     const dom = takeDom(first);
     if (dom) attachDom(merged, dom);

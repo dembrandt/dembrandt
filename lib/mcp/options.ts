@@ -59,6 +59,10 @@ export function extractOptions(req: ExtractionRequest, version: string) {
   };
 }
 
+export function crawledPageOptions(req: ExtractionRequest, version: string, authUrl: string) {
+  return { ...extractOptions({ ...req, dom: false }, version), authUrl };
+}
+
 /** How many pages beyond the first the request asks for. 0 means a single page. */
 export function pageBudget(req: ExtractionRequest): number {
   if (req.paths?.length) return req.paths.length;

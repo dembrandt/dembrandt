@@ -1,7 +1,6 @@
 import { takeDom } from '../dom/sidecar.js';
 import type { Extraction } from './options.js';
 
-/** What get_page_structure returns: the dom.yaml text the CLI writes with --dom. */
 export function pageStructure(data: Extraction) {
   const dom = takeDom(data);
   if (dom) return { url: data.url, snapshotId: data.meta?.snapshotId, dom };
