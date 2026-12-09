@@ -43,19 +43,24 @@ test('a page that only animates inline styles settles on quiet, not at the cap',
   assert.ok(phase.ms < 1500, `took ${phase.ms}ms`);
 });
 
-test('content that fades in by inline style settles on quiet, already visible', async () => {
-  await page!.setContent(`<!doctype html><body><script>
+test('content added then faded in by inline style holds the wait only until it is added', async () => {
+  await page!.setContent('<!doctype html><body></body>');
+  const got = await page!.evaluate(`(async () => {
+    const t0 = performance.now();
     setTimeout(() => {
-      const p = Object.assign(document.createElement('p'), { id: 'f', textContent: 'hello' });
-      p.style.opacity = '0';
-      document.body.append(p);
-      let o = 0; const t = setInterval(() => { o += 0.01; p.style.opacity = String(o); if (o >= 1) clearInterval(t); }, 25);
+      const box = Object.assign(document.createElement('div'), { id: 'f' });
+      box.style.cssText = 'width:300px;height:150px;background:#38bdf8;opacity:0';
+      document.body.append(box);
+      let o = 0; const t = setInterval(() => { o += 0.005; box.style.opacity = String(o); if (o >= 1) clearInterval(t); }, 25);
     }, 100);
-  </script></body>`);
-  const phase = await waitForSettled(page!, 2000, 300);
-  assert.equal(phase.endedBy, 'quiet');
-  assert.ok(phase.ms < 1500, `took ${phase.ms}ms`);
-  assert.ok(Number(await page!.evaluate(() => getComputedStyle(document.getElementById('f')!).opacity)) > 0);
+    const end = await ${settleScript(300, 3000)};
+    const box = document.getElementById('f');
+    return { end, ms: performance.now() - t0, opacity: box ? Number(getComputedStyle(box).opacity) : -1 };
+  })()`) as { end: string; ms: number; opacity: number };
+  assert.equal(got.end, 'quiet');
+  assert.ok(got.ms >= 400, `settled before the content arrived: ${got.ms}ms`);
+  assert.ok(got.ms < 1500, `waited out the fade: ${got.ms}ms`);
+  assert.ok(got.opacity > 0, `opacity ${got.opacity}`);
 });
 
 test('a page that keeps adding nodes runs to the cap', async () => {
