@@ -44,6 +44,14 @@ test('one line longer than the cap is cut at the cap, not back to the line befor
   assert.ok(got.dom!.startsWith('format: 1\ny'));
 });
 
+test('a hard cut never leaves half of a character pair', () => {
+  const data = { url: 'u' } as Extraction;
+  attachDom(data, 'ab\n' + '\u{1F600}'.repeat(MAX_DOM_CHARS));
+  const got = pageStructure(data);
+  assert.ok(got.dom!.isWellFormed());
+  assert.ok(got.dom!.length <= MAX_DOM_CHARS);
+});
+
 test('pageStructure says why when the page gave no snapshot', () => {
   const failed = { url: 'https://example.test/', meta: { errors: [{ stage: 'dom', reason: 'boom' }] } } as Extraction;
   assert.deepEqual(pageStructure(failed), {

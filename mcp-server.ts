@@ -365,7 +365,7 @@ async function main() {
 
   server.tool(
     "get_page_structure",
-    "Read the structure of one live page as YAML, the same dom.yaml the CLI writes with --dom: one element per line in page order, with links, images, icons, labels and roles. Wrappers are folded away and alike siblings become one line with their count. Use it to rebuild a layout; styles come from get_design_tokens. The structure is always the requested page's: pages, paths and sitemap only widen the tokens the job carries. The YAML is in the dom field: pass sync: true to get it directly, or read the job with get_job_status and include_result: true. The same job_id still works with the token tools. A page past 80,000 characters is cut at a line end and returns truncated: true with fullChars.",
+    "Read the structure of one live page as YAML, the same dom.yaml the CLI writes with --dom: one element per line in page order, with links, images, icons, labels and roles. Wrappers are folded away and alike siblings become one line with their count. Use it to rebuild a layout; styles come from get_design_tokens. The structure is always the requested page's: pages, paths and sitemap only widen the tokens the job carries. The YAML is in the dom field: pass sync: true to get it directly, or read the job with get_job_status and include_result: true. The same job_id still works with the token tools. A page past 80,000 characters is cut at a line end, or mid-line when one line runs past half that, and returns truncated: true with fullChars.",
     { url, sync, ...browserParams, ...crawlParams },
     toolHandler(pageStructure, { dom: true }),
   );
