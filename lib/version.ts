@@ -36,6 +36,12 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.26.0 — logoInstances[] no longer carry `dataUri` fetched from their url;
+ *          only `logo` does. Inline SVG instances keep the markup they were
+ *          drawn from. A page that showed one sprite file five times put
+ *          340 KB of repeated bytes in its run; wikipedia.org drops from
+ *          501 KB to 138 KB. No formatter, /app or skill reads an
+ *          instance's bytes.
  *  1.25.0 — components.inputs.*[] gain `types`: every input type that shares
  *          the entry's style, specificType first, merged across a crawl's pages.
  *          specificType is unchanged. DESIGN.md lists the types when one style
@@ -374,7 +380,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.25.0';
+export const SCHEMA_VERSION = '1.26.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';

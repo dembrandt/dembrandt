@@ -951,14 +951,10 @@ export async function extractLogo(page, url) {
   // A logo that is only a remote URL makes every export a hotlink: it breaks
   // offline, rots when the URL changes, and re-requests the audited site's
   // server each time a saved report is opened.
-  const needsBytes: string[] = ([result.logo, ...result.instances] as { url?: string; dataUri?: string; source?: string }[])
-    .filter(i => i && !i.dataUri && i.url && /^https?:/i.test(i.url) && i.source !== 'svg')
-    .map(i => i.url as string);
-  if (needsBytes.length) {
-    const inlined = await inlineAssets(page, page.url(), [...new Set(needsBytes)], LOGO_MAX_BYTES);
-    for (const inst of [result.logo, ...result.instances]) {
-      if (inst && !inst.dataUri && inlined[inst.url]) inst.dataUri = inlined[inst.url];
-    }
+  const logo = result.logo as { url?: string; dataUri?: string; source?: string } | null;
+  if (logo && !logo.dataUri && logo.url && /^https?:/i.test(logo.url) && logo.source !== 'svg') {
+    const inlined = await inlineAssets(page, page.url(), [logo.url], LOGO_MAX_BYTES);
+    if (inlined[logo.url]) result.logo = { ...logo, dataUri: inlined[logo.url] };
   }
 
   const faviconUrls: string[] = (result.favicons as { url?: string; dataUri?: string }[])

@@ -89,3 +89,34 @@ test('an og:image pointing at the page root is not recorded as an image', async 
   const out = await logoFor('/plain.png');
   assert.deepEqual(out.favicons.filter(f => f.type === 'og:image'), []);
 });
+
+test('only the logo carries bytes; its other instances keep their url', async (t) => {
+  if (skipIfNoBrowser(t)) return;
+  const body = `<!doctype html><html><body><header><a href="/"><span class="logo" style="display:block;width:120px;height:40px;background-image:url(/plain.png)"></span></a></header>`
+    + `<main><h1>Acme</h1></main><footer><a href="/"><span class="logo" style="display:block;width:60px;height:20px;background-image:url(/plain.png);background-position:0 -20px"></span></a></footer></body></html>`;
+  const server = http.createServer((req, res) => {
+    const path = (req.url ?? '').split('?')[0];
+    if (path === '/') { res.writeHead(200, { 'content-type': 'text/html' }); res.end(body); return; }
+    const route = routes[path];
+    if (!route) { res.writeHead(404); res.end(); return; }
+    route(res, req);
+  });
+  await new Promise<void>(r => server.listen(0, r));
+  const port = (server.address() as { port: number }).port;
+  const page = await browser!.newPage();
+  try {
+    const url = `http://localhost:${port}/`;
+    await page.goto(url, { waitUntil: 'load' });
+    const out = await extractLogo(page, url);
+    assert.ok(out.logo?.dataUri, 'the logo keeps its bytes');
+    assert.ok(out.instances.length >= 2, `found ${out.instances.length} instances`);
+    assert.equal(JSON.stringify(out).split(out.logo.dataUri).length - 1, 1, 'the bytes are written once');
+    for (const inst of out.instances) {
+      assert.equal(inst.dataUri, undefined, `${inst.url} must not carry bytes`);
+      assert.ok(inst.url);
+    }
+  } finally {
+    await page.close();
+    server.close();
+  }
+});
