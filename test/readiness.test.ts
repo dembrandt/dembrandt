@@ -43,6 +43,21 @@ test('a page that only animates inline styles settles on quiet, not at the cap',
   assert.ok(phase.ms < 1500, `took ${phase.ms}ms`);
 });
 
+test('content that fades in by inline style settles on quiet, already visible', async () => {
+  await page!.setContent(`<!doctype html><body><script>
+    setTimeout(() => {
+      const p = Object.assign(document.createElement('p'), { id: 'f', textContent: 'hello' });
+      p.style.opacity = '0';
+      document.body.append(p);
+      let o = 0; const t = setInterval(() => { o += 0.01; p.style.opacity = String(o); if (o >= 1) clearInterval(t); }, 25);
+    }, 100);
+  </script></body>`);
+  const phase = await waitForSettled(page!, 2000, 300);
+  assert.equal(phase.endedBy, 'quiet');
+  assert.ok(phase.ms < 1500, `took ${phase.ms}ms`);
+  assert.ok(Number(await page!.evaluate(() => getComputedStyle(document.getElementById('f')!).opacity)) > 0);
+});
+
 test('a page that keeps adding nodes runs to the cap', async () => {
   await page!.setContent(`<!doctype html><body><ul id="l"></ul><script>
     setInterval(() => document.getElementById('l').append(document.createElement('li')), 100);
