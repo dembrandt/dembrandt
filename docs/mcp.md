@@ -42,10 +42,11 @@ The server runs on the machine that runs the agent. Web agents without a local p
 |---|---|
 | `DEMBRANDT_KEY` | API key from [dembrandt.com/app/api-keys](https://www.dembrandt.com/app/api-keys). Uploads each extraction as a snapshot and scores it against the previous one for that domain. |
 | `BROWSER_CDP_ENDPOINT` | Connect to a running Chromium over CDP instead of launching one, e.g. `http://localhost:9222`, or a hosted service's `wss://` URL. Errors show `<BROWSER_CDP_ENDPOINT>` in its place. |
+| `DEMBRANDT_MCP_ALLOW_COOKIE_FILE` | Set to `1` to let tools read the `cookieFile` path an agent passes. Without it a call with `cookieFile` is refused. |
 
 ## Tools
 
-Extraction tools: `get_design_tokens`, `get_color_palette`, `get_typography`, `get_component_styles`, `get_surfaces`, `get_spacing`, `get_brand_identity`. Each accepts `slow`, `mobile`, `darkMode`, `wcag`, `cookie`, `cookieFile`, `basicAuth`, `header`, `userAgent`, `noSandbox`, `pages`, `paths` and `sitemap`. Interactive `--login` stays CLI-only.
+Extraction tools: `get_design_tokens`, `get_color_palette`, `get_typography`, `get_component_styles`, `get_surfaces`, `get_spacing`, `get_brand_identity`. Each accepts `slow`, `mobile`, `darkMode`, `wcag`, `cookie`, `cookieFile`, `basicAuth`, `header`, `userAgent`, `noSandbox`, `pages`, `paths` and `sitemap`. `cookieFile` reads a local file, so the server accepts it only when its config sets `DEMBRANDT_MCP_ALLOW_COOKIE_FILE=1`; otherwise the call is refused before any browser starts. Interactive `--login` stays CLI-only.
 
 `get_page_structure` returns what `--dom` writes: the page as YAML, one element per line in page order. It takes the same parameters without `wcag`. The structure is always the requested page's: `pages`, `paths` and `sitemap` only widen the tokens the job carries, as with `--dom --crawl`. The YAML is in the `dom` field of the result: pass `sync: true`, or read the job with `include_result: true`. Its `job_id` works with the pure tools like any other. A structure past 80,000 characters is cut at a line end and comes back with `truncated: true` and `fullChars`.
 

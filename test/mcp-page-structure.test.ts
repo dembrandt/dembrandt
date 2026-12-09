@@ -28,6 +28,22 @@ test('pageStructure cuts a long snapshot at a line end and says so', () => {
   assert.ok(full.startsWith(got.dom!));
 });
 
+test('pageStructure never returns more than the cap, even with a line end right after it', () => {
+  const data = { url: 'u' } as Extraction;
+  attachDom(data, 'x'.repeat(MAX_DOM_CHARS) + '\ntail\n');
+  const got = pageStructure(data);
+  assert.ok(got.dom!.length <= MAX_DOM_CHARS, `${got.dom!.length} chars`);
+  assert.equal(got.truncated, true);
+});
+
+test('one line longer than the cap is cut at the cap, not back to the line before it', () => {
+  const data = { url: 'u' } as Extraction;
+  attachDom(data, 'format: 1\n' + 'y'.repeat(MAX_DOM_CHARS * 2) + '\n');
+  const got = pageStructure(data);
+  assert.equal(got.dom!.length, MAX_DOM_CHARS);
+  assert.ok(got.dom!.startsWith('format: 1\ny'));
+});
+
 test('pageStructure says why when the page gave no snapshot', () => {
   const failed = { url: 'https://example.test/', meta: { errors: [{ stage: 'dom', reason: 'boom' }] } } as Extraction;
   assert.deepEqual(pageStructure(failed), {

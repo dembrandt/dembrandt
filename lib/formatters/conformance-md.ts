@@ -1,4 +1,5 @@
 import type { ConformanceReport, OffTokenValue } from '../token-conformance.js';
+import { count } from '../plural.js';
 
 const CATEGORY_LABEL: Record<OffTokenValue['category'], string> = {
   color: 'Colour',
@@ -31,7 +32,7 @@ export function generateConformanceMd(report: ConformanceReport, options: { vers
     ``,
     `${report.url} · ${report.checkedAt}${report.commit ? ` · ${report.commit.slice(0, 12)}` : ''}${options.version ? ` · dembrandt ${options.version}` : ''}`,
     ``,
-    `**${verdict}.** Tokens read from ${report.tokenSources.join(', ')}: ${report.tokens.color} colours, ${report.tokens.radius} radii, ${report.tokens.fontSize} font sizes${report.tokens.dimension ? `, ${report.tokens.dimension} unnamed dimensions standing in where a kind has none` : ''}.`,
+    `**${verdict}.** Tokens read from ${report.tokenSources.join(', ')}: ${count(report.tokens.color, 'colour')}, ${count(report.tokens.radius, 'radius', 'radii')}, ${count(report.tokens.fontSize, 'font size')}${report.tokens.dimension ? `, ${count(report.tokens.dimension, 'unnamed dimension')} standing in where a kind has none` : ''}.`,
     ``,
     `| Category | Tokens | Rendered values | Off token |`,
     `|---|---|---|---|`,

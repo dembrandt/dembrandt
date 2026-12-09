@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeFlags, formatPageList, pathSummary } from '../lib/run-summary.js';
+import { activeFlags, analysisCounts, formatPageList, pathSummary } from '../lib/run-summary.js';
 
 /**
  * The closing-summary "what shaped this run" lines (DEM-99): which flags were
@@ -85,4 +85,18 @@ test('pathSummary: a crawl names the pages it took, not just how many', () => {
 
 test('pathSummary: the count still stands alone when no URLs are available', () => {
   assert.deepEqual(pathSummary(undefined, 3), ['(3 pages merged)']);
+});
+
+test('analysisCounts: a count of one takes the singular noun', () => {
+  assert.equal(
+    analysisCounts({ colors: 1, colourVariables: 1, textStyles: 1, breakpoints: 1 }),
+    '1 color, 1 colour variable, 1 text style, 1 breakpoint.',
+  );
+});
+
+test('analysisCounts: zero, many and missing counts stay plural', () => {
+  assert.equal(
+    analysisCounts({ colors: 9, colourVariables: 24, textStyles: 0 }),
+    '9 colors, 24 colour variables, 0 text styles, 0 breakpoints.',
+  );
 });

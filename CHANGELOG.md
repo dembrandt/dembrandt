@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.46.0] - 2026-12-09
+
+Two security fixes, and crawls that merge only the site's own pages.
+
+### Fixed
+- The MCP server reads `cookieFile` only when its config sets `DEMBRANDT_MCP_ALLOW_COOKIE_FILE=1`. Before, an agent could point it at any file on the machine. A call with `cookieFile` is refused before a browser starts; `cookie` still works without the setting (#331)
+- A failed `BROWSER_CDP_ENDPOINT` connection no longer prints the endpoint's user, password, path or token. Errors show `<BROWSER_CDP_ENDPOINT>` instead (#325)
+- The MCP server connects through `BROWSER_CDP_ENDPOINT` when it is set. Before, it listed the setting and launched its own browser (#325)
+- A crawled page that redirects off the site, such as a link into a signed-in area that lands on a sign-in provider, is left out of the merged tokens and `meta.crawl.pages`. Subdomains and parent domains still count as the site. The CLI says which path it skipped (#327)
+- A crawl, from a sitemap or from a page's links, skips avif, ico, webm, txt, md, xml, json, csv, rss, atom and css files. A slug ending in .js stays in (#322)
+- Counts in the run output take the singular at one: 1 breakpoint, 1 style, +1 color (#328)
+
+### Added
+- `components.inputs.*[]` carry `types`, every input type that shares the entry's style, merged across a crawl. `specificType` is unchanged. The terminal, HTML report and DESIGN.md list them (#314)
+
+### Upgrading
+Schema 1.25.0. Single-page runs drift 0 against 0.45.1 on dembrandt.com and stripe.com. A crawl that reached an off-site page moves: dembrandt.com with `--crawl 5` scores drift 49 (threshold 10), the sign-in page's colours removed and primary unchanged. Accept once with `--compare <baseline> --approve`, or regenerate the baseline. An MCP config that passes `cookieFile` needs `DEMBRANDT_MCP_ALLOW_COOKIE_FILE=1` in its `env`.
+
 ## [0.45.1] - 2026-12-07
 
 `--dom` tells you where it saved, at the end of the run.

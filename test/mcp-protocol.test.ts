@@ -188,6 +188,15 @@ test('job listing works before any job exists', async () => {
   assert.deepEqual(JSON.parse(res.content[0].text), { jobs: [] });
 });
 
+test('cookieFile is refused before any job is queued', async () => {
+  for (const sync of [false, true]) {
+    const res = await call('get_motion', { url: 'https://example.com/', cookieFile: '/etc/passwd', sync });
+    assert.equal(res.isError, true, JSON.stringify(res));
+    assert.match(res.content[0].text, /DEMBRANDT_MCP_ALLOW_COOKIE_FILE=1/);
+  }
+  assert.doesNotMatch((await call('list_jobs', {})).content[0].text, /example\.com/);
+});
+
 test('an extraction tool queues instead of blocking, and the job can be cancelled', async () => {
   const queued = await call('get_motion', { url: 'https://example.com/' });
   assert.notEqual(queued.isError, true, `get_motion errored: ${JSON.stringify(queued)}`);

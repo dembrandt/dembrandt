@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   SITEMAP_DEFAULT_PAGES,
   additionalPages,
+  cookieFilePolicyError,
   crawledPageOptions,
   discoveryBudget,
   extractOptions,
@@ -208,4 +209,11 @@ test('crawled pages never read the page structure, only the requested page does'
   assert.equal('dom' in crawled, false);
   assert.equal(crawled.cookie, 'a=b');
   assert.equal(crawled.authUrl, 'https://example.com/');
+});
+
+test('cookieFile is refused unless the server config opts in', () => {
+  assert.match(cookieFilePolicyError({ cookieFile: '/etc/passwd' }, {}) ?? '', /DEMBRANDT_MCP_ALLOW_COOKIE_FILE=1/);
+  assert.equal(cookieFilePolicyError({ cookieFile: 's.json' }, { DEMBRANDT_MCP_ALLOW_COOKIE_FILE: '1' }), null);
+  assert.equal(cookieFilePolicyError({ cookieFile: 's.json' }, { DEMBRANDT_MCP_ALLOW_COOKIE_FILE: 'true' }) === null, false);
+  assert.equal(cookieFilePolicyError({ cookie: 'a=b' }, {}), null);
 });

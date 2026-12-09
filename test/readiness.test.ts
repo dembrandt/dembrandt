@@ -43,6 +43,24 @@ test('a page that only animates inline styles settles on quiet, not at the cap',
   assert.ok(phase.ms < 1500, `took ${phase.ms}ms`);
 });
 
+test('content added then faded in by inline style holds the wait only until it is added', async () => {
+  await page!.setContent('<!doctype html><body></body>');
+  const got = await page!.evaluate(`(async () => {
+    const t0 = performance.now();
+    setTimeout(() => {
+      const box = Object.assign(document.createElement('div'), { id: 'f' });
+      box.style.cssText = 'width:300px;height:150px;background:#38bdf8;opacity:0';
+      document.body.append(box);
+      let o = 0; const t = setInterval(() => { o += 0.005; box.style.opacity = String(o); if (o >= 1) clearInterval(t); }, 25);
+    }, 100);
+    const end = await ${settleScript(300, 3000)};
+    return { end, ms: performance.now() - t0 };
+  })()`) as { end: string; ms: number };
+  assert.equal(got.end, 'quiet');
+  assert.ok(got.ms >= 400, `settled before the content arrived: ${got.ms}ms`);
+  assert.ok(got.ms < 1500, `waited out the fade: ${got.ms}ms`);
+});
+
 test('a page that keeps adding nodes runs to the cap', async () => {
   await page!.setContent(`<!doctype html><body><ul id="l"></ul><script>
     setInterval(() => document.getElementById('l').append(document.createElement('li')), 100);
