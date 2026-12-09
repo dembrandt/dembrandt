@@ -267,7 +267,7 @@ async function main() {
   const mobile = z.boolean().optional().default(false).describe("Extract from a mobile viewport instead of desktop");
   const darkMode = z.boolean().optional().default(false).describe("Extract the dark theme: the page is rendered with prefers-color-scheme: dark");
   const cookie = z.string().optional().describe('Cookie string for authenticated pages, e.g. "session=abc; token=xyz"');
-  const cookieFile = z.string().optional().describe("Path to a cookie export: JSON array, Playwright storageState (cookies + localStorage), or Netscape cookies.txt");
+  const cookieFile = z.string().optional().describe("Path to a cookie export: JSON array, Playwright storageState (cookies + localStorage), or Netscape cookies.txt. Refused unless the server config sets DEMBRANDT_MCP_ALLOW_COOKIE_FILE=1; pass cookie instead otherwise");
   const basicAuth = z.string().optional().describe('HTTP Basic credentials as "user:password", for the requested site only');
   const header = z.union([z.string(), z.array(z.string())]).optional().describe('Extra HTTP header for the requested site only, e.g. "Authorization: Bearer eyJ...", or a list of them');
   const userAgent = z.string().optional().describe("Custom user agent string");
