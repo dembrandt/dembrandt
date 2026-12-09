@@ -4,6 +4,7 @@
  * is unit-tested without spawning the CLI; index.ts wraps the returned strings
  * with chalk and prints them under the analysis summary.
  */
+import { count } from './plural.js';
 
 export interface RunOpts {
   darkMode?: boolean;
@@ -90,4 +91,20 @@ export function pathSummary(
     bits.push(listed ? `(${mergedPages} pages merged: ${listed})` : `(${mergedPages} pages merged)`);
   }
   return bits;
+}
+
+export interface SummaryCounts {
+  colors?: number;
+  colourVariables?: number;
+  textStyles?: number;
+  breakpoints?: number;
+}
+
+export function analysisCounts(counts: SummaryCounts = {}): string {
+  return [
+    count(counts.colors, 'color'),
+    count(counts.colourVariables, 'colour variable'),
+    count(counts.textStyles, 'text style'),
+    count(counts.breakpoints, 'breakpoint'),
+  ].join(', ') + '.';
 }
