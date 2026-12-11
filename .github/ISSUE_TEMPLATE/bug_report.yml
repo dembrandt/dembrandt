@@ -1,0 +1,34 @@
+name: Bug report
+description: Dembrandt returned something wrong, crashed, or would not run.
+body:
+  - type: input
+    id: command
+    attributes:
+      label: Command or MCP call
+      placeholder: dembrandt example.com --design-md
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected and what you got
+      description: The value, file or message you saw, and what the page actually shows.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `dembrandt --version`.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: macOS 15, Node 22, Chromium
+  - type: textarea
+    id: output
+    attributes:
+      label: Output or JSON excerpt
+      render: text
