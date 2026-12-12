@@ -26,6 +26,8 @@ const pages: Record<string, string> = {
   ),
   '/sprite.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="40"><rect width="200" height="40" fill="#ff0000"/><rect x="200" width="200" height="40" fill="#0000ff"/></svg>',
   '/css-sprite': page('<header><div class="site-logo"><a href="/" style="display:block;width:200px;height:40px;background:url(/sprite.svg) -200px 0 no-repeat"></a></div><nav><a href="/x">X</a></nav></header>'),
+  '/css-covered': page('<header><div class="site-logo"><a href="/" style="display:block;width:200px;height:40px;background:url(/sprite.svg) -200px 0 no-repeat"></a></div><nav><a href="/x">X</a></nav></header>'
+    + '<div style="position:fixed;inset:0;background:#000;z-index:9"></div>'),
 };
 
 let browser: Browser | null = null;
@@ -106,4 +108,11 @@ test('a CSS sprite logo is kept as the part of the sheet it shows', async (t) =>
   assert.match(logo.dataUri, /^data:image\/png;base64,/);
   assert.equal(logo.clip, undefined);
   assert.deepEqual((await centerPixel(logo.dataUri)).slice(0, 3), [0, 0, 255]);
+});
+
+test('a covered sprite logo is not captured, so an overlay never becomes the logo', async (t) => {
+  if (skipIfNoBrowser(t)) return;
+  const logo = await logoFor('/css-covered');
+  assert.equal(logo.source, 'css-background');
+  assert.doesNotMatch(logo.dataUri ?? '', /^data:image\/png/);
 });

@@ -669,7 +669,10 @@ export async function extractLogo(page, url) {
               background: toHex(s.backgroundColor),
               safeZone: { top: parseFloat(s.paddingTop), right: parseFloat(s.paddingRight), bottom: parseFloat(s.paddingBottom), left: parseFloat(s.paddingLeft) },
               position: { top: rect.top, left: rect.left },
-              clip: { x: rect.left + window.scrollX, y: rect.top + window.scrollY, width: rect.width, height: rect.height },
+              clip: el.childElementCount === 0 && s.backgroundPosition !== '0% 0%'
+                && el.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))
+                ? { x: rect.left + window.scrollX, y: rect.top + window.scrollY, width: rect.width, height: rect.height }
+                : null,
             }
           });
         } catch {}
