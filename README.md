@@ -51,7 +51,7 @@ Playwright renders the page, dembrandt reads computed styles from the DOM, analy
 ```bash
 dembrandt dembrandt.com --shadcn        # shadcn/ui theme, observed slots only
 dembrandt dembrandt.com --dtcg          # W3C design tokens, for Style Dictionary or Tokens Studio
-dembrandt dembrandt.com --wcag          # WCAG 2.1 contrast on real DOM pairs
+dembrandt dembrandt.com --wcag          # WCAG 2.2 contrast on real DOM pairs
 ```
 
 Default is formatted terminal output only. Every flag below; the detailed
@@ -85,7 +85,6 @@ reference is **[docs/usage.md](docs/usage.md)**.
 | `--tokens-report <path>` | With `--tokens`: Markdown summary with the nearest token per off-token value, wiki-ready |
 | `--annotations <github\|azure>` | CI annotations for drift and off-token values; detected from the runner by default |
 | `--approve` | Accept the current run as the new baseline |
-| `--ai` | ML brand-primary prediction (experimental) |
 
 **Coverage**
 

@@ -36,6 +36,11 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.30.0 — no field changes. BEHAVIOR: --ai is removed and accepted as a
+ *          no-op, so colors.semantic.primary on an --ai run is the elected
+ *          primary, as without the flag. --compare takes only a local file;
+ *          a baseline id is refused instead of being sent to an endpoint
+ *          that no longer exists.
  *  1.29.0 — a sprite logo (a css-background with an offset, no child
  *          elements, not covered) has a dataUri that is a PNG of its
  *          rendered box, not the whole sheet. logo.url still names the
@@ -398,7 +403,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.29.0';
+export const SCHEMA_VERSION = '1.30.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';

@@ -64,7 +64,7 @@ const CLI_ONLY: Record<string, string> = {
   '--screen-size': 'Fingerprint detail with no agent-facing use yet.',
   '--version': 'Protocol handshake carries the server version.',
   '--help': 'Protocol handshake carries the tool list.',
-  '--ai': 'Experimental ML primary prediction; not a promised surface.',
+  '--ai': 'Removed in 0.48.0; kept hidden so old scripts do not fail on an unknown option.',
   '--wcag': 'A parameter on get_design_tokens; check_contrast grades pairs an agent names.',
   '--no-headed-fallback': 'MCP never opens a visible browser, so the switch has nothing to turn off there.',
 };

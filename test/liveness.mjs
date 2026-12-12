@@ -2,7 +2,7 @@
 /**
  * Minimal liveness smoke: does extraction complete and produce tokens on real
  * sites, with the CLI built as-is. No baselines, no screenshots, no accuracy
- * claims — accuracy lives in the dembrandt-ml dataset and the gold harness.
+ * claims.
  *
  *   node test/liveness.mjs sites-smoke.json
  *

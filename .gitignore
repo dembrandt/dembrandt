@@ -10,13 +10,6 @@ build/
 # used to live here and silently hid config files like tsconfig.json, which
 # broke CI. Ignore the directories that hold generated output instead.
 output/
-test-output/
-test/golden/
-test/report-assets/
-test/report.html
-test/diff-report.md
-test/scores/
-test/analysis/
 test/sites-chunk.json
 
 # Coverage

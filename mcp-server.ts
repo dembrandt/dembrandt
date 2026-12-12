@@ -300,7 +300,7 @@ async function main() {
     "Extract the full design system from a live website. Launches a real browser, navigates to the site, and returns production-ready design tokens: color palette (hex, RGB, LCH, OKLCH) with semantic roles and CSS custom properties, typography scale (families, fallbacks, sizes, weights, line heights, letter spacing by context), spacing system with grid detection, border radii, border patterns, box shadows for elevation, component styles (buttons with hover/focus states, inputs, links, badges), responsive breakpoints, logo and favicons, site name, the frameworks and libraries that build the UI, and icon systems. Set pages > 1 to crawl and merge several pages, which yields a markedly stronger token set than a single page. Returns a job_id by default: wait on it with get_job_status, and pass the same job_id to compute_drift, get_findings, export_dtcg, generate_design_md or render_report instead of resending the extraction.",
     {
       url, sync, ...browserParams, ...crawlParams,
-      wcag: z.boolean().optional().default(false).describe("Include WCAG contrast analysis between palette colors"),
+      wcag: z.boolean().optional().default(false).describe("Include WCAG contrast of the text and background pairs rendered on the page"),
     },
     toolHandler((d) => d),
   );
@@ -311,7 +311,7 @@ async function main() {
     {
       url, sync, ...browserParams, ...crawlParams,
       darkMode: z.boolean().optional().default(false).describe("Also extract dark mode palette"),
-      wcag: z.boolean().optional().default(false).describe("Include WCAG contrast analysis between palette colors"),
+      wcag: z.boolean().optional().default(false).describe("Include WCAG contrast of the text and background pairs rendered on the page"),
     },
     toolHandler((d) => ({ url: d.url, colors: d.colors, ...(d.wcag ? { wcag: d.wcag } : {}) })),
   );

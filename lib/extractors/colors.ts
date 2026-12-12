@@ -1,4 +1,4 @@
-import { convertColor } from '../colors.js';
+import { contrastRatio, convertColor, relativeLuminance } from '../colors.js';
 import type { CssVariable } from '../types.js';
 
 export async function extractColors(page) {
@@ -841,32 +841,16 @@ function hexToRgb(hex) {
   return { r: parseInt(m[1], 16), g: parseInt(m[2], 16), b: parseInt(m[3], 16) };
 }
 
-function relativeLuminance({ r, g, b }) {
-  const lin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
-  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-}
-
-function contrastRatio(hex1, hex2) {
-  const rgb1 = hexToRgb(hex1);
-  const rgb2 = hexToRgb(hex2);
-  if (!rgb1 || !rgb2) return 1;
-  const l1 = relativeLuminance(rgb1);
-  const l2 = relativeLuminance(rgb2);
-  const lighter = Math.max(l1, l2);
-  const darker = Math.min(l1, l2);
-  return (lighter + 0.05) / (darker + 0.05);
-}
-
 function bestOnColor(hex) {
-  const onWhite = contrastRatio(hex, '#ffffff');
-  const onBlack = contrastRatio(hex, '#000000');
+  const onWhite = contrastRatio(hex, '#ffffff') ?? 1;
+  const onBlack = contrastRatio(hex, '#000000') ?? 1;
   return onWhite >= onBlack ? '#ffffff' : '#000000';
 }
 
 function colorRole(hex, colorItem) {
   const rgb = hexToRgb(hex);
   if (!rgb) return 'unknown';
-  const lum = relativeLuminance(rgb);
+  const lum = relativeLuminance(hex);
   // Surface: near-pure white or black only
   if (lum > 0.9 || lum < 0.005) return 'surface';
   // Neutral: low HSL saturation (grays, off-whites, taupes)
@@ -882,7 +866,7 @@ function colorRole(hex, colorItem) {
 function hoverVariant(hex) {
   const rgb = hexToRgb(hex);
   if (!rgb) return null;
-  const lum = relativeLuminance(rgb);
+  const lum = relativeLuminance(hex);
   // Lighten dark colors, darken light ones — always move toward better contrast
   const factor = lum < 0.18 ? 1.2 : 0.85;
   const clamp = v => Math.min(255, Math.max(0, Math.round(v)));
@@ -1056,7 +1040,7 @@ export async function extractWcagPairs(page) {
     return [];
   }
 
-  const { relativeLuminance, wcagVerdict, isLargeScale } = await import('../colors.js');
+  const { gradeContrast, isLargeScale } = await import('../colors.js');
 
   const byPair = new Map();
   for (const { fg, bg, count, fontSize, fontWeight } of rawPairs) {
@@ -1078,16 +1062,12 @@ export async function extractWcagPairs(page) {
   const pairs = [];
   for (const { fg, bg, count, fontSize, fontWeight, large } of byPair.values()) {
     try {
-      const l1 = relativeLuminance(fg);
-      const l2 = relativeLuminance(bg);
-      if (l1 === null || l2 === null) continue;
-      const lighter = Math.max(l1, l2);
-      const darker = Math.min(l1, l2);
-      const ratio = Math.round((lighter + 0.05) / (darker + 0.05) * 100) / 100;
+      const graded = gradeContrast(fg, bg, large);
+      if (!graded) continue;
+      const { ratio, ...grades } = graded;
       pairs.push({
         fg, bg, ratio, count,
-        aa: ratio >= 4.5, aaLarge: ratio >= 3, aaa: ratio >= 7,
-        ...wcagVerdict(ratio, large),
+        ...grades,
         fontSize: fontSize === undefined ? undefined : Math.round(fontSize * 10) / 10,
         fontWeight,
       });

@@ -10,7 +10,7 @@ inputs:
     description: "URL to extract — typically the PR's preview deployment."
     required: true
   baseline:
-    description: "Drift baseline: path to a committed baseline JSON, or an App baseline id. Omit to extract without gating."
+    description: "Drift baseline: path to a committed baseline JSON. Omit to extract without gating."
     required: false
     default: ""
   key:
