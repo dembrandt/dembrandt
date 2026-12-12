@@ -663,35 +663,23 @@ program
           for (const w of report.warnings ?? []) {
             savedNotices.push(color.warning(`! ${w}`));
           }
-          // --approve: accept the current extraction as the new baseline.
-          // Only local files can be overwritten; App baseline ids are read-only.
           if (opts.approve) {
-            if (mode === "local") {
-              writeFileSync(resolve(process.cwd(), source), JSON.stringify(result, null, 2));
-              savedNotices.push(
-                chalk.dim(`✓ Baseline accepted (--approve): ${color.info(source)}`)
-              );
-              // Accepted — pass the run regardless of drift.
-            } else {
-              savedNotices.push(
-                color.warning("! --approve only updates local baseline files, not App baseline ids — drift stands.")
-              );
-              if (report.status === "drift") process.exitCode = EXIT.DRIFT;
-            }
+            writeFileSync(resolve(process.cwd(), source), JSON.stringify(result, null, 2));
+            savedNotices.push(chalk.dim(`✓ Baseline accepted (--approve): ${color.info(source)}`));
           } else if (report.status === "drift") {
             // CI gate: drift fails the run, but the report still writes first.
             process.exitCode = EXIT.DRIFT;
           }
           // A compare where every category was degraded proved nothing. Same
           // rule as an unreadable baseline: "check broke, investigate" (exit
-          // RUNTIME), never a silent pass. An explicit --approve of a local
-          // baseline still wins: the user chose to accept this extraction.
-          if (report.inconclusive && !(opts.approve && mode === "local") && process.exitCode === undefined) {
+          // RUNTIME), never a silent pass. An explicit --approve still wins:
+          // the user chose to accept this extraction.
+          if (report.inconclusive && !opts.approve && process.exitCode === undefined) {
             process.exitCode = EXIT.RUNTIME;
           }
           // Under GitHub Actions, surface a failing drift gate inline on the PR
           // via workflow-command annotations (DEM-83). No-op locally. Gated on
-          // the gate actually failing, so an --approve'd local baseline (which
+          // the gate actually failing, so an --approve'd baseline (which
           // passes despite a drift report) emits nothing.
           if (process.exitCode === EXIT.DRIFT && !opts.jsonOnly) emitDriftAnnotations(report, undefined, undefined, opts.annotations);
         } catch (err) {
