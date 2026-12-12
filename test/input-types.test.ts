@@ -28,14 +28,16 @@ test('focus is measured on the focused field, not guessed from selectors', async
     .field { border: 1px solid rgb(200, 200, 200); outline: none; transition: border-color 300ms; }
     .field:focus { border-color: rgb(0, 0, 255); }
     .field.is-error:focus, .field:focus:invalid { color: rgb(255, 0, 0); }
-  </style><body><input class="field" type="text" autofocus></body>`);
+  </style><body><input class="field" type="text" style="transition-duration: 2s" autofocus></body>`);
   await p.waitForFunction(() => document.activeElement?.tagName === 'INPUT');
   const [input] = (await extractInputStyles(p)).text;
   const stillFocused = await p.evaluate(() => document.activeElement?.tagName === 'INPUT');
+  const inline = await p.evaluate(() => document.querySelector('input')?.getAttribute('style'));
   await p.close();
   assert.equal(input.states.default.border, '1px solid rgb(200, 200, 200)');
   assert.deepEqual(input.states.focus, { border: '1px solid rgb(0, 0, 255)' });
   assert.ok(stillFocused, 'the page keeps the focus it had');
+  assert.equal(inline, 'transition-duration: 2s', 'the field keeps its own inline style');
 });
 
 test('a field whose focus changes nothing has no focus state', async (t) => {

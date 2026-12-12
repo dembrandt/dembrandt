@@ -194,7 +194,7 @@ export async function extractInputStyles(page) {
 
       const el = input as HTMLElement;
       const wasActive = document.activeElement;
-      const transition = [el.style.getPropertyValue('transition'), el.style.getPropertyPriority('transition')];
+      const inlineStyle = el.getAttribute('style');
       el.style.setProperty('transition', 'none', 'important');
       if (wasActive === el) el.blur();
 
@@ -224,7 +224,8 @@ export async function extractInputStyles(page) {
       }
       el.blur();
       if (wasActive instanceof HTMLElement && wasActive !== document.body) wasActive.focus({ preventScroll: true });
-      el.style.setProperty('transition', transition[0], transition[1]);
+      if (inlineStyle === null) el.removeAttribute('style');
+      else el.setAttribute('style', inlineStyle);
 
       const singleLine = ['INPUT', 'SELECT'].includes(input.tagName)
         || (input.hasAttribute('role') && input.getAttribute('aria-multiline') !== 'true');
