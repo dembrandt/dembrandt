@@ -20,3 +20,30 @@ test('inputs that share a style keep every type they cover', async (t) => {
   assert.equal(inputs.text.length, 1);
   assert.deepEqual(inputs.text[0].types, ['email', 'password', 'search']);
 });
+
+test('focus is measured on the focused field, not guessed from selectors', async (t) => {
+  if (launchError) { t.skip(`chromium unavailable: ${launchError}`); return; }
+  const p = await browser!.newPage();
+  await p.setContent(`<!doctype html><style>
+    .field { border: 1px solid rgb(200, 200, 200); outline: none; transition: border-color 300ms; }
+    .field:focus { border-color: rgb(0, 0, 255); }
+    .field.is-error:focus, .field:focus:invalid { color: rgb(255, 0, 0); }
+  </style><body><input class="field" type="text" autofocus></body>`);
+  await p.waitForFunction(() => document.activeElement?.tagName === 'INPUT');
+  const [input] = (await extractInputStyles(p)).text;
+  const stillFocused = await p.evaluate(() => document.activeElement?.tagName === 'INPUT');
+  await p.close();
+  assert.equal(input.states.default.border, '1px solid rgb(200, 200, 200)');
+  assert.deepEqual(input.states.focus, { border: '1px solid rgb(0, 0, 255)' });
+  assert.ok(stillFocused, 'the page keeps the focus it had');
+});
+
+test('a field whose focus changes nothing has no focus state', async (t) => {
+  if (launchError) { t.skip(`chromium unavailable: ${launchError}`); return; }
+  const p = await browser!.newPage();
+  await p.setContent(`<!doctype html><style>input:focus { outline: none; }</style>
+    <body><input type="text" style="border:1px solid #ccc;outline:none"></body>`);
+  const [input] = (await extractInputStyles(p)).text;
+  await p.close();
+  assert.equal(input.states.focus, null);
+});
