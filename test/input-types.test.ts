@@ -49,3 +49,32 @@ test('a field whose focus changes nothing has no focus state', async (t) => {
   await p.close();
   assert.equal(input.states.focus, null);
 });
+
+test('a role=textbox without tabindex still gets its focus measured, and stays without one', async (t) => {
+  if (launchError) { t.skip(`chromium unavailable: ${launchError}`); return; }
+  const p = await browser!.newPage();
+  await p.setContent(`<!doctype html><style>
+    [role=textbox] { border: 1px solid rgb(200, 200, 200); outline: none; height: 32px; }
+    [role=textbox]:focus { border-color: rgb(0, 0, 255); }
+  </style><body><div role="textbox"></div></body>`);
+  const [box] = (await extractInputStyles(p)).text;
+  const tabindex = await p.evaluate(() => document.querySelector('[role=textbox]')?.getAttribute('tabindex'));
+  await p.close();
+  assert.deepEqual(box.states.focus, { border: '1px solid rgb(0, 0, 255)' });
+  assert.equal(tabindex, null);
+});
+
+test('focus inside a shadow root goes back to the field that had it', async (t) => {
+  if (launchError) { t.skip(`chromium unavailable: ${launchError}`); return; }
+  const p = await browser!.newPage();
+  await p.setContent(`<!doctype html><body><x-field></x-field><input type="text"></body>`);
+  await p.evaluate(() => {
+    const host = document.querySelector('x-field')!;
+    host.attachShadow({ mode: 'open' }).innerHTML = '<input id="inner">';
+    (host.shadowRoot!.getElementById('inner') as HTMLInputElement).focus();
+  });
+  await extractInputStyles(p);
+  const restored = await p.evaluate(() => document.querySelector('x-field')!.shadowRoot!.activeElement?.id);
+  await p.close();
+  assert.equal(restored, 'inner');
+});

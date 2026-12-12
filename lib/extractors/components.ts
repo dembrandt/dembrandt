@@ -193,8 +193,11 @@ export async function extractInputStyles(page) {
       const specificType = (input as any).type || input.tagName.toLowerCase();
 
       const el = input as HTMLElement;
-      const wasActive = document.activeElement;
+      let wasActive = document.activeElement;
+      while (wasActive?.shadowRoot?.activeElement) wasActive = wasActive.shadowRoot.activeElement;
       const inlineStyle = el.getAttribute('style');
+      const lentTabindex = !el.hasAttribute('tabindex') && el.tabIndex < 0;
+      if (lentTabindex) el.setAttribute('tabindex', '-1');
       el.style.setProperty('transition', 'none', 'important');
       if (wasActive === el) el.blur();
 
@@ -226,6 +229,7 @@ export async function extractInputStyles(page) {
       if (wasActive instanceof HTMLElement && wasActive !== document.body) wasActive.focus({ preventScroll: true });
       if (inlineStyle === null) el.removeAttribute('style');
       else el.setAttribute('style', inlineStyle);
+      if (lentTabindex) el.removeAttribute('tabindex');
 
       const singleLine = ['INPUT', 'SELECT'].includes(input.tagName)
         || (input.hasAttribute('role') && input.getAttribute('aria-multiline') !== 'true');
