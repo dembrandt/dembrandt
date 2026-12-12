@@ -84,6 +84,7 @@ const call = async (name: string, args: Record<string, unknown>) => {
 before(async () => {
   server = createServer((req, res) => {
     if (req.url === '/robots.txt') { res.writeHead(404); res.end(); return; }
+    if (req.url === '/hop') { res.writeHead(302, { location: `http://0.0.0.0:${(server.address() as { port: number }).port}/` }); res.end(); return; }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(PAGE);
   });
@@ -128,4 +129,12 @@ test('a crawl widens the tokens and leaves the structure the requested page\'s',
 test('the token tools still return no page structure', { timeout: 180_000 }, async () => {
   const tokens = await call('get_design_tokens', { url: origin, sync: true });
   assert.ok(!('dom' in tokens));
+});
+
+test('a page that redirects to a private address is refused, not returned', { timeout: 180_000 }, async () => {
+  const result = (await client.callTool({ name: 'get_page_structure', arguments: { url: `${origin}/hop`, sync: true } })) as { isError?: boolean; content: Array<{ text: string }> };
+  const text = result.content.map((c) => c.text).join('\n');
+  assert.equal(result.isError, true);
+  assert.match(text, /redirected to http:\/\/0\.0\.0\.0/);
+  assert.doesNotMatch(text, /Primary action/);
 });

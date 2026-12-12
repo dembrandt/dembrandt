@@ -246,5 +246,6 @@ test('an MCP target must be http(s), and not a private address unless opted in',
   assert.equal(await refusedTarget('http://127.0.0.1:3000/', {}, resolve), null);
   assert.equal(await refusedTarget('http://dev.test:3000/', {}, resolve), null);
   assert.equal(await refusedTarget('https://intranet.test/', { DEMBRANDT_ALLOW_PRIVATE_FETCH: '1' }, resolve), null);
+  assert.match(await refusedTarget('https://nowhere.test/', {}, resolve) ?? '', /does not resolve/);
   assert.match(await refusedTarget('file:///etc/passwd', { DEMBRANDT_ALLOW_PRIVATE_FETCH: '1' }, resolve) ?? '', /http and https/);
 });

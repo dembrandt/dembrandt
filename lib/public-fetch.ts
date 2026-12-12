@@ -58,7 +58,8 @@ export async function refusedTarget(url: string, env: NodeJS.ProcessEnv = proces
   try { target = new URL(url); } catch { return `Not a URL: ${url}`; }
   if (target.protocol !== 'http:' && target.protocol !== 'https:') return `Only http and https pages are extracted, not ${target.protocol}`;
   if (env.DEMBRANDT_ALLOW_PRIVATE_FETCH === '1') return null;
-  const addresses = await addressesOf(url, resolve).catch(() => [] as string[]);
+  const addresses = await addressesOf(url, resolve).catch(() => null);
+  if (!addresses?.length) return `${target.hostname} does not resolve, so it cannot be checked against private addresses.`;
   const exposed = addresses.filter((a) => isPrivateAddress(a) && !LOOPBACK.check(embeddedV4(a), isIP(embeddedV4(a)) === 6 ? 'ipv6' : 'ipv4'));
   if (exposed.length === 0) return null;
   return `${target.hostname} is a local or private address. To extract it, set DEMBRANDT_ALLOW_PRIVATE_FETCH=1 in the MCP server config.`;
