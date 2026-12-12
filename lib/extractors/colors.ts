@@ -166,15 +166,21 @@ export async function extractColors(page) {
 
     const colorMap = new Map();
     const occurrenceMap = new Map<string, { hex: string; paints: string; slot: string; count: number; area: number }>();
-    const SLOTS: [string, string][] = [
-      ['dialog', 'dialog, [role="dialog"], [role="alertdialog"]'],
-      ['nav', 'nav, [role="navigation"]'],
-      ['header', 'header, [role="banner"]'],
-      ['footer', 'footer, [role="contentinfo"]'],
-      ['aside', 'aside, [role="complementary"]'],
-      ['main', 'main, [role="main"]'],
-    ];
-    const slotOf = (el: Element) => SLOTS.find(([, sel]) => el.closest(sel))?.[0] ?? 'body';
+    const SLOT_ROLES: Record<string, string> = {
+      dialog: 'dialog', alertdialog: 'dialog', navigation: 'nav', banner: 'header',
+      contentinfo: 'footer', complementary: 'aside', main: 'main',
+    };
+    const SLOT_TAGS: Record<string, string> = { DIALOG: 'dialog', NAV: 'nav', HEADER: 'header', FOOTER: 'footer', ASIDE: 'aside', MAIN: 'main' };
+    const LANDMARK = 'dialog, nav, header, footer, aside, main, [role="dialog"], [role="alertdialog"], [role="navigation"], [role="banner"], [role="contentinfo"], [role="complementary"], [role="main"]';
+    const slotOf = (el: Element) => {
+      for (let n = el.closest(LANDMARK); n; n = n.parentElement?.closest(LANDMARK) ?? null) {
+        const role = SLOT_ROLES[n.getAttribute('role') || ''];
+        if (role) return role;
+        const sectioned = (n.tagName === 'HEADER' || n.tagName === 'FOOTER') && n.parentElement?.closest('article, aside, main, nav, section');
+        if (!sectioned) return SLOT_TAGS[n.tagName];
+      }
+      return 'body';
+    };
     const semanticColors: Record<string, string> = {};
     let primaryRule: string | null = null;
     const cssVariables: Record<string, { value: string; scope: 'root' | 'body' }> = {};

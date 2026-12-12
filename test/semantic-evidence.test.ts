@@ -120,11 +120,14 @@ test('occurrences split one colour by the landmark it is painted in', async (t) 
   try {
     await p.setContent(page('', `<header><nav><a style="color:${ORANGE}">Docs</a></nav></header>`
       + `<main><button style="background:${BRAND};color:#fff">Buy</button><p style="color:${ORANGE}">Lead</p></main>`
-      + `<footer><p style="color:${ORANGE}">Legal</p></footer><div role="dialog"><p style="color:${ORANGE}">Hi</p></div>`), { waitUntil: 'load' });
+      + `<footer><p style="color:${ORANGE}">Legal</p></footer><div role="dialog"><p style="color:${ORANGE}">Hi</p></div>`
+      + `<aside><header><p style="color:${INK}">Side</p></header></aside><main><article><header><p style="color:${BRAND}">Card</p></header></article></main>`), { waitUntil: 'load' });
     const { occurrences } = await extractColors(p);
     const slots = occurrences.filter((o) => o.hex === ORANGE && o.paints === 'text').map((o) => o.slot).sort();
     assert.deepEqual(slots, ['dialog', 'footer', 'main', 'nav']);
     assert.equal(occurrences.find((o) => o.hex === BRAND && o.paints === 'fill')?.slot, 'main');
+    assert.equal(occurrences.find((o) => o.hex === INK && o.paints === 'text')?.slot, 'aside');
+    assert.equal(occurrences.find((o) => o.hex === BRAND && o.paints === 'text')?.slot, 'main');
   } finally {
     await p.close().catch(() => {});
   }
