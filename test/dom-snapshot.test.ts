@@ -153,10 +153,11 @@ test('copies in one box with different attributes are kept apart', () => {
 
 test('times, dates and merge keys are quoted for every YAML reader', () => {
   const yaml = toDomYaml({ url: 'https://example.test/', meta: { pageHeight: 1, title: '12:30', lang: null, description: '2024-01-01T10:00:00Z' },
-    root: node('p', { k: ['<<'] }) });
+    root: node('p', { k: ['<<', node('span', { k: ['='] })] }) });
   assert.match(yaml, /title: "12:30"/);
+  assert.match(yaml, /- span: "="/);
   assert.match(yaml, /description: "2024-01-01T10:00:00Z"/);
-  assert.match(yaml, /- p: "<<"/);
+  assert.match(yaml, /- "<<"/);
 });
 
 test('a cut snapshot says so, and the page viewport tag does not clash with the run viewport', () => {
@@ -175,4 +176,13 @@ test('a bare wrapper of images or controls is kept, only a whitespace-only one g
 
 test('glyph spans of only spaces leave nothing behind', () => {
   assert.deepEqual(joinGlyphs(node('p', { k: [' ', ' ', ' '].map((c) => node('span', { k: [c] })) })).k, []);
+});
+
+test('unprintable characters are escaped, and a lone surrogate becomes a replacement character', () => {
+  const yaml = toDomYaml({ url: 'https://example.test/', meta: { pageHeight: 1, title: '', lang: null, description: null },
+    root: node('p', { k: ['a\u007fb', 'line sep', 'half \ud800 pair', 'emoji 😀 stays'] }) });
+  assert.match(yaml, /- "a\\u007fb"/);
+  assert.match(yaml, /- "line\\u2028sep"/);
+  assert.match(yaml, /- half � pair/);
+  assert.match(yaml, /- emoji 😀 stays/);
 });
