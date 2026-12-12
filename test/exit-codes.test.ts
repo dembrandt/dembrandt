@@ -36,8 +36,6 @@ const TIMEOUT_CASES: Array<[string, string]> = [
   ['Chromium net error', 'page.goto: net::ERR_CONNECTION_REFUSED at https://x'],
   ['connection refused', 'connect ECONNREFUSED 127.0.0.1:443'],
   ['socket timeout', 'request failed, reason: ETIMEDOUT'],
-  ['DNS not found', 'getaddrinfo ENOTFOUND nope.invalid'],
-  ['name not resolved', 'net::ERR_NAME_NOT_RESOLVED'],
 ];
 
 for (const [label, message] of TIMEOUT_CASES) {
@@ -45,6 +43,12 @@ for (const [label, message] of TIMEOUT_CASES) {
     const r = classifyError(new Error(message));
     assert.equal(r.exit, EXIT.TIMEOUT);
     assert.equal(r.code, 'NAVIGATION_TIMEOUT');
+  });
+}
+
+for (const message of ['getaddrinfo ENOTFOUND nope.invalid', 'page.goto: net::ERR_NAME_NOT_RESOLVED at https://nope.invalid/']) {
+  test(`classifyError → a host that does not resolve is not retryable: ${message}`, () => {
+    assert.deepEqual(classifyError(new Error(message)), { code: 'HOST_NOT_FOUND', exit: EXIT.RUNTIME });
   });
 }
 
