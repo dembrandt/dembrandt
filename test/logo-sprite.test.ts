@@ -24,7 +24,6 @@ const pages: Record<string, string> = {
     '<div style="position:absolute;top:-100px"><svg width="10" height="10"><defs><circle id="a" cx="5" cy="5" r="5"/></defs><use href="#a"/></svg></div>' +
     '<header><a href="/"><svg class="logo" viewBox="0 0 200 40" width="200" height="40"><defs><rect id="a" width="200" height="40"/></defs><use href="#a"></use></svg></a></header>',
   ),
-  // A CSS sprite sheet: red left half, blue right half; the logo shows the blue half.
   '/sprite.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="40"><rect width="200" height="40" fill="#ff0000"/><rect x="200" width="200" height="40" fill="#0000ff"/></svg>',
   '/css-sprite': page('<header><div class="site-logo"><a href="/" style="display:block;width:200px;height:40px;background:url(/sprite.svg) -200px 0 no-repeat"></a></div><nav><a href="/x">X</a></nav></header>'),
 };
