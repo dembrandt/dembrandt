@@ -113,7 +113,7 @@ program
   // consumers, so roles can still be cut without a breaking contract change.
   .addOption(new Option("--voice").hideHelp())
   .addOption(new Option("--ai").hideHelp())
-  .option("--wcag", "Analyze WCAG contrast ratios between palette colors")
+  .option("--wcag", "Analyze WCAG contrast of the text and background pairs rendered on the page")
   .option("--crawl [n]", "Auto-discover and extract up to N pages via DOM links (default: 5); combine with --sitemap to use sitemap discovery instead", (v: any) => {
     if (v === undefined || v === true) return 5;
     const n = parseInt(v, 10);

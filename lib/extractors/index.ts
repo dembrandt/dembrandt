@@ -1414,27 +1414,15 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     if (options.wcag) {
       spinner.start("Analyzing WCAG contrast pairs...");
       try {
-        const { relativeLuminance, wcagVerdict, isLargeScale, passesAA } = await import('../colors.js');
+        const { gradeContrast, isLargeScale, passesAA, toHexColor } = await import('../colors.js');
 
         function calcPair(fgRaw: string, bgRaw: string, extra: Partial<WcagPair> = {}): WcagPair | null {
-          const toHex = (c: string) => {
-            const m = c && c.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-            if (!m) return null;
-            return `#${parseInt(m[1]).toString(16).padStart(2,'0')}${parseInt(m[2]).toString(16).padStart(2,'0')}${parseInt(m[3]).toString(16).padStart(2,'0')}`;
-          };
-          const fg = toHex(fgRaw) || fgRaw;
-          const bg = toHex(bgRaw) || bgRaw;
+          const fg = toHexColor(fgRaw) || fgRaw;
+          const bg = toHexColor(bgRaw) || bgRaw;
           if (!fg || !bg || fg === bg) return null;
-          const l1 = relativeLuminance(fg);
-          const l2 = relativeLuminance(bg);
-          if (l1 === null || l2 === null) return null;
-          const lighter = Math.max(l1, l2);
-          const darker = Math.min(l1, l2);
-          const ratio = Math.round((lighter + 0.05) / (darker + 0.05) * 100) / 100;
-          const large = extra.fontSize === undefined
-            ? undefined
-            : isLargeScale(extra.fontSize, extra.fontWeight ?? 400);
-          return { fg, bg, ratio, aa: ratio >= 4.5, aaLarge: ratio >= 3, aaa: ratio >= 7, ...wcagVerdict(ratio, large), ...extra };
+          const large = extra.fontSize === undefined ? undefined : isLargeScale(extra.fontSize, extra.fontWeight ?? 400);
+          const graded = gradeContrast(fg, bg, large);
+          return graded && { fg, bg, ...graded, ...extra };
         }
 
         wcag = await extractWcagPairs(page);

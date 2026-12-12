@@ -433,6 +433,14 @@ export function gradeWcagPair(pair: Partial<WcagPair>): WcagGrade {
   return pair.large ? 'AA-large' : 'AA';
 }
 
+/** A pair's contrast rounded to two places, graded at the threshold its size earns; null when a colour cannot be read. */
+export function gradeContrast(fg: string, bg: string, large?: boolean) {
+  const raw = contrastRatio(fg, bg);
+  if (raw === null) return null;
+  const ratio = Math.round(raw * 100) / 100;
+  return { ratio, aa: ratio >= 4.5, aaLarge: ratio >= 3, aaa: ratio >= 7, ...wcagVerdict(ratio, large) };
+}
+
 export function passesAA(pair: Partial<WcagPair>): boolean {
   return pair.passAA ?? pair.aa ?? false;
 }
