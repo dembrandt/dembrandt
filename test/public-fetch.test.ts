@@ -6,7 +6,7 @@ import { chromium, type Browser } from 'playwright';
 import { parseSitemap } from '../lib/discovery.js';
 import { extractLogo } from '../lib/extractors/logo.js';
 import { inlineLogoForPdf } from '../lib/formatters/pdf.js';
-import { fetchFromPage, isPrivateAddress, pageIsLocal } from '../lib/public-fetch.js';
+import { fetchFromPage, isPrivateAddress, pageIsLocal, refusedTarget } from '../lib/public-fetch.js';
 
 const PUBLIC = 'http://203.0.113.1/';
 
@@ -234,4 +234,17 @@ test('a dev server on localhost may fetch its own assets over IPv4 and IPv6', as
       own.close();
     }
   }
+});
+
+test('an MCP target must be http(s), and not a private address unless opted in', async () => {
+  const resolve = async (host: string) => ({ 'intranet.test': ['10.0.0.5'], 'site.test': ['93.184.216.34'], 'dev.test': ['127.0.0.1'] })[host] ?? [];
+  assert.match(await refusedTarget('file:///etc/passwd', {}, resolve) ?? '', /http and https/);
+  assert.match(await refusedTarget('chrome://settings', {}, resolve) ?? '', /http and https/);
+  assert.match(await refusedTarget('http://169.254.169.254/latest/meta-data/', {}, resolve) ?? '', /DEMBRANDT_ALLOW_PRIVATE_FETCH=1/);
+  assert.match(await refusedTarget('https://intranet.test/', {}, resolve) ?? '', /private/);
+  assert.equal(await refusedTarget('https://site.test/', {}, resolve), null);
+  assert.equal(await refusedTarget('http://127.0.0.1:3000/', {}, resolve), null);
+  assert.equal(await refusedTarget('http://dev.test:3000/', {}, resolve), null);
+  assert.equal(await refusedTarget('https://intranet.test/', { DEMBRANDT_ALLOW_PRIVATE_FETCH: '1' }, resolve), null);
+  assert.match(await refusedTarget('file:///etc/passwd', { DEMBRANDT_ALLOW_PRIVATE_FETCH: '1' }, resolve) ?? '', /http and https/);
 });

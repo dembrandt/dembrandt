@@ -18,6 +18,8 @@ const PRIVATE = ranges(
   [...LOCAL_V6, ['::', 96], ['64:ff9b:1::', 48], ['2002::', 16], ['fec0::', 10], ['ff00::', 8]],
 );
 
+const LOOPBACK = ranges([['127.0.0.0', 8]], [['::1', 128]]);
+
 export type Resolve = (hostname: string) => Promise<string[]>;
 
 const resolveAll: Resolve = async (hostname) => (await lookup(hostname, { all: true })).map((a) => a.address);
@@ -48,6 +50,18 @@ async function addressesOf(url: string, resolve: Resolve, signal?: AbortSignal |
     signal.addEventListener('abort', () => fail(signal.reason), { once: true });
     resolve(host).then(ok, fail);
   });
+}
+
+/** Why an MCP client may not send the browser to this URL, or null when it may. */
+export async function refusedTarget(url: string, env: NodeJS.ProcessEnv = process.env, resolve: Resolve = resolveAll): Promise<string | null> {
+  let target: URL;
+  try { target = new URL(url); } catch { return `Not a URL: ${url}`; }
+  if (target.protocol !== 'http:' && target.protocol !== 'https:') return `Only http and https pages are extracted, not ${target.protocol}`;
+  if (env.DEMBRANDT_ALLOW_PRIVATE_FETCH === '1') return null;
+  const addresses = await addressesOf(url, resolve).catch(() => [] as string[]);
+  const exposed = addresses.filter((a) => isPrivateAddress(a) && !LOOPBACK.check(embeddedV4(a), isIP(embeddedV4(a)) === 6 ? 'ipv6' : 'ipv4'));
+  if (exposed.length === 0) return null;
+  return `${target.hostname} is a local or private address. To extract it, set DEMBRANDT_ALLOW_PRIVATE_FETCH=1 in the MCP server config.`;
 }
 
 const MAX_REDIRECTS = 5;

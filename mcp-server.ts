@@ -31,6 +31,7 @@ import type { Extraction, ExtractionRequest } from "./lib/mcp/options.js";
 import { JobQueue, jobStatusView, resolveExtraction } from "./lib/mcp/jobs.js";
 import { pageStructure } from "./lib/mcp/page-structure.js";
 import { attachDom, takeDom } from "./lib/dom/sidecar.js";
+import { refusedTarget } from "./lib/public-fetch.js";
 import { checkRobotsTxt, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict, withScheme } from "./lib/robots.js";
 
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
@@ -80,6 +81,8 @@ const nullSpinner = {
  */
 async function runExtraction(url: string, options: ExtractionRequest = {}) {
   url = withScheme(url);
+  const refused = await refusedTarget(url);
+  if (refused) return { ok: false, error: refused };
 
   // Checked before the fetch, and before the browser: an enforcing run has to be
   // able to not make the request, and the warning is only honest if it precedes it.
@@ -135,7 +138,8 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
       return { ok: true, data: first };
     }
 
-    let extraUrls = await additionalPages(first, url, options);
+    let extraUrls = (await Promise.all((await additionalPages(first, url, options)).map(async (u) => ((await refusedTarget(u)) ? null : u))))
+      .filter((u): u is string => u !== null);
     delete first._discoveredLinks;
 
     if (extraUrls.length > 0) {
