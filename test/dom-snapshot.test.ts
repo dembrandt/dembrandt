@@ -177,3 +177,12 @@ test('a bare wrapper of images or controls is kept, only a whitespace-only one g
 test('glyph spans of only spaces leave nothing behind', () => {
   assert.deepEqual(joinGlyphs(node('p', { k: [' ', ' ', ' '].map((c) => node('span', { k: [c] })) })).k, []);
 });
+
+test('unprintable characters are escaped, and a lone surrogate becomes a replacement character', () => {
+  const yaml = toDomYaml({ url: 'https://example.test/', meta: { pageHeight: 1, title: '', lang: null, description: null },
+    root: node('p', { k: ['a\u007fb', 'line sep', 'half \ud800 pair', 'emoji 😀 stays'] }) });
+  assert.match(yaml, /- "a\\u007fb"/);
+  assert.match(yaml, /- "line\\u2028sep"/);
+  assert.match(yaml, /- half � pair/);
+  assert.match(yaml, /- emoji 😀 stays/);
+});
