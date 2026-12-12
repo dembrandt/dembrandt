@@ -487,10 +487,7 @@ program
           if (useHeaded || process.env.BROWSER_CDP_ENDPOINT) throw err;
           if (opts.headedFallback === false || process.env.DEMBRANDT_NO_HEADED_FALLBACK === "1") throw err;
 
-          if (
-            err.message.includes("Timeout") ||
-            err.message.includes("net::ERR_")
-          ) {
+          if (classifyError(err).exit === EXIT.TIMEOUT) {
             spinner.warn(
               "Navigation failed → retrying with visible browser"
             );
