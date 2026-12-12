@@ -183,6 +183,12 @@ test('check_robots answers on an unreachable host instead of hanging', async () 
   assert.ok('allowed' in verdict, 'the caller needs a yes or no, not just a status');
 });
 
+test('check_robots takes a bare domain like the extraction tools do', async () => {
+  const res = await call('check_robots', { url: '127.0.0.1:1' });
+  assert.notEqual(res.isError, true, `check_robots errored: ${JSON.stringify(res)}`);
+  assert.equal(JSON.parse(res.content[0].text).robotsUrl, 'https://127.0.0.1:1/robots.txt');
+});
+
 test('job listing works before any job exists', async () => {
   const res = await call('list_jobs', {});
   assert.deepEqual(JSON.parse(res.content[0].text), { jobs: [] });

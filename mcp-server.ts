@@ -31,7 +31,7 @@ import type { Extraction, ExtractionRequest } from "./lib/mcp/options.js";
 import { JobQueue, jobStatusView, resolveExtraction } from "./lib/mcp/jobs.js";
 import { pageStructure } from "./lib/mcp/page-structure.js";
 import { attachDom, takeDom } from "./lib/dom/sidecar.js";
-import { checkRobotsTxt, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict } from "./lib/robots.js";
+import { checkRobotsTxt, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict, withScheme } from "./lib/robots.js";
 
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
 
@@ -79,7 +79,7 @@ const nullSpinner = {
  * Returns { ok, data?, error? } so tool handlers never throw.
  */
 async function runExtraction(url: string, options: ExtractionRequest = {}) {
-  if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+  url = withScheme(url);
 
   // Checked before the fetch, and before the browser: an enforcing run has to be
   // able to not make the request, and the warning is only honest if it precedes it.
@@ -514,7 +514,7 @@ async function main() {
     "Ask whether robots.txt allows extracting a URL, before spending a browser run on it. Returns the verdict, the rule that decided it, and the robots.txt status. A 404 or 410 means no robots.txt and everything is allowed; any other unreadable response is treated as a refusal. Cheap and synchronous: one HTTP request, no browser.",
     { url: z.string().describe("The URL you intend to extract") },
     async ({ url: target }: { url: string }) => {
-      const result = await checkRobotsTxt(target);
+      const result = await checkRobotsTxt(withScheme(target));
       const strict = robotsVerdict(result, { enforce: true });
       const lenient = robotsVerdict(result, { enforce: false });
       return jsonResult({

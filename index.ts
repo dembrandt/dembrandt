@@ -30,7 +30,7 @@ import { mergeResults } from "./lib/merger.js";
 import { writeFileSync, mkdirSync, readFileSync } from "fs";
 import { join, dirname, resolve } from "path";
 import { fileURLToPath } from "url";
-import { checkAgainstRules, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict, type RobotsRules } from "./lib/robots.js";
+import { checkAgainstRules, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict, withScheme, type RobotsRules } from "./lib/robots.js";
 import { EXIT, classifyError } from "./lib/exit-codes.js";
 import { activeFlags, analysisCounts, pathSummary } from "./lib/run-summary.js";
 import { count } from "./lib/plural.js";
@@ -135,10 +135,7 @@ program
   .option("--key <string>", "Dembrandt API key for syncing extractions to your account (falls back to DEMBRANDT_KEY env var)")
   .option("--screen-size <WxH>", "Physical screen resolution to report, e.g. 1920x1080 (default: 1920x1080)")
   .action(async (input, paths, opts) => {
-    let url = input;
-    if (!url.startsWith("http://") && !url.startsWith("https://")) {
-      url = "https://" + url;
-    }
+    const url = withScheme(input);
 
     // Resolve API key: --key flag takes precedence over env var
     const apiKey: string | undefined = (opts.key ?? process.env.DEMBRANDT_KEY)?.trim();

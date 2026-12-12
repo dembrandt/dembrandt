@@ -102,6 +102,10 @@ export function checkAgainstRules(targetUrl: string, rules: RobotsRules): Robots
   return { status: "ok", robotsUrl: rules.robotsUrl, ...evaluatePath(rules.rules, u.pathname || "/") };
 }
 
+export function withScheme(url: string): string {
+  return /^[a-z][a-z\d+.-]*:\/\//i.test(url) ? url : `https://${url}`;
+}
+
 export async function checkRobotsTxt(
   targetUrl: string,
   opts: { timeoutMs?: number; agent?: string } = {},

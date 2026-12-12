@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkAgainstRules, checkRobotsTxt, evaluatePath, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict } from '../lib/robots.js';
+import { checkAgainstRules, checkRobotsTxt, evaluatePath, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict, withScheme } from '../lib/robots.js';
 
 function withMockFetch<T>(body: string | null, status: number, run: () => Promise<T>): Promise<T> {
   const original = globalThis.fetch;
@@ -264,4 +264,12 @@ test('filterAllowedUrls and robotsVerdict answer the same question the same way'
       );
     }
   }
+});
+
+test('withScheme gives a bare domain https and leaves a scheme alone', () => {
+  assert.equal(withScheme('dembrandt.com'), 'https://dembrandt.com');
+  assert.equal(withScheme('http://example.test/a'), 'http://example.test/a');
+  assert.equal(withScheme('HTTPS://example.test'), 'HTTPS://example.test');
+  assert.equal(withScheme('ftp://example.test'), 'ftp://example.test');
+  assert.equal(withScheme('localhost:3000'), 'https://localhost:3000');
 });
