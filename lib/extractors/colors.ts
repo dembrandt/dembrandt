@@ -165,7 +165,22 @@ export async function extractColors(page) {
     }
 
     const colorMap = new Map();
-    const occurrenceMap = new Map<string, { hex: string; paints: string; count: number; area: number }>();
+    const occurrenceMap = new Map<string, { hex: string; paints: string; slot: string; count: number; area: number }>();
+    const SLOT_ROLES: Record<string, string> = {
+      dialog: 'dialog', alertdialog: 'dialog', navigation: 'nav', banner: 'header',
+      contentinfo: 'footer', complementary: 'aside', main: 'main',
+    };
+    const SLOT_TAGS: Record<string, string> = { DIALOG: 'dialog', NAV: 'nav', HEADER: 'header', FOOTER: 'footer', ASIDE: 'aside', MAIN: 'main' };
+    const LANDMARK = 'dialog, nav, header, footer, aside, main, [role="dialog"], [role="alertdialog"], [role="navigation"], [role="banner"], [role="contentinfo"], [role="complementary"], [role="main"]';
+    const slotOf = (el: Element) => {
+      for (let n = el.closest(LANDMARK); n; n = n.parentElement?.closest(LANDMARK) ?? null) {
+        const role = SLOT_ROLES[n.getAttribute('role') || ''];
+        if (role) return role;
+        const sectioned = (n.tagName === 'HEADER' || n.tagName === 'FOOTER') && n.parentElement?.closest('article, aside, main, nav, section');
+        if (!sectioned) return SLOT_TAGS[n.tagName];
+      }
+      return 'body';
+    };
     const semanticColors: Record<string, string> = {};
     let primaryRule: string | null = null;
     const cssVariables: Record<string, { value: string; scope: 'root' | 'body' }> = {};
@@ -429,13 +444,14 @@ export async function extractColors(page) {
       }
 
       const paints: [string, string][] = [[bgColor, 'fill'], [textColor, 'text'], [borderColor, 'border']];
+      const slot = slotOf(el);
       for (const [value, paint] of paints) {
         for (const color of extractColorsFromValue(value)) {
           if (colorAlpha(color) < 0.3) continue;
           const hex = normalizeColor(color);
           if (typeof hex !== 'string') continue;
-          const key = hex + '|' + paint;
-          const row = occurrenceMap.get(key) || { hex, paints: paint, count: 0, area: 0 };
+          const key = hex + '|' + paint + '|' + slot;
+          const row = occurrenceMap.get(key) || { hex, paints: paint, slot, count: 0, area: 0 };
           row.count++;
           if (paint === 'fill') row.area += rect.width * rect.height;
           occurrenceMap.set(key, row);
@@ -737,8 +753,8 @@ export async function extractColors(page) {
 
     const occurrences = Array.from(occurrenceMap.values())
       .filter((o) => /^#[0-9a-f]{6}$/i.test(o.hex))
-      .map((o) => ({ hex: o.hex, paints: o.paints, slot: null, count: o.count, area: Math.round(o.area), cssVar: tokenNames.get(o.hex)?.[0] ?? null, state: null }))
-      .sort((a, b) => b.count - a.count || a.hex.localeCompare(b.hex) || a.paints.localeCompare(b.paints));
+      .map((o) => ({ hex: o.hex, paints: o.paints, slot: o.slot, count: o.count, area: Math.round(o.area), cssVar: tokenNames.get(o.hex)?.[0] ?? null, state: null }))
+      .sort((a, b) => b.count - a.count || a.hex.localeCompare(b.hex) || a.paints.localeCompare(b.paints) || a.slot.localeCompare(b.slot));
 
     return { semantic: semanticColors, semanticEvidence, palette: perceptuallyDeduped, cssVariables, detected, occurrences, _raw: rawColors };
   });

@@ -647,3 +647,12 @@ test('a style seen in several contexts on one page counts that page once', () =>
   assert.equal(s.count, 4);
   assert.equal(s.scope, 'site');
 });
+
+test('occurrences sum per slot across pages, and keep slots apart', () => {
+  const row = (slot, count) => ({ hex: '#111111', paints: 'text', slot, count, area: 0, cssVar: null, state: null });
+  const merged = mergeResults([
+    page('https://a.test/', { colors: { palette: [], semantic: {}, cssVariables: {}, occurrences: [row('main', 2), row('footer', 1)] } }),
+    page('https://a.test/x', { colors: { palette: [], semantic: {}, cssVariables: {}, occurrences: [row('main', 3)] } }),
+  ]);
+  assert.deepEqual(merged.colors.occurrences.map((o) => [o.slot, o.count]), [['main', 5], ['footer', 1]]);
+});
