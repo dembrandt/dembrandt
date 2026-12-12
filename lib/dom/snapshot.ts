@@ -3,7 +3,7 @@ import type { DomNode, DomRead } from './read.js';
 const MAX_OTHERS = 4;
 const MIN_RUN = 3;
 const needsQuotes = (s: string) => s === '' || /^[\s\-?:,[\]{}#&*!|>'"%@`~]|[\s:]$|: | #|[\u0000-\u001f]/.test(s)
-  || /^(true|false|null|yes|no|on|off|y|n|~|<<|[-+]?\.(inf|nan))$/i.test(s) || /^[-+]?\d[\d_]*(:[0-5]?\d)+(\.\d*)?$/.test(s) || /^\d{4}-\d\d?-\d\d?([Tt\s]|$)/.test(s) || /^0b/i.test(s) || /^[-+.\d][\d._eE+-]*$/.test(s) || /^0[xo]/i.test(s);
+  || /^(true|false|null|yes|no|on|off|y|n|~|<<|=|[-+]?\.(inf|nan))$/i.test(s) || /^[-+]?\d[\d_]*(:[0-5]?\d)+(\.\d*)?$/.test(s) || /^\d{4}-\d\d?-\d\d?([Tt\s]|$)/.test(s) || /^0b/i.test(s) || /^[-+.\d][\d._eE+-]*$/.test(s) || /^0[xo]/i.test(s);
 const cut = (s: string, n: number) => Array.from(s).slice(0, n).join('');
 const q = (s: string) => (needsQuotes(s) ? JSON.stringify(s) : s);
 
