@@ -115,14 +115,14 @@ function mergeColors(results) {
   const occurrenceMap = new Map<string, ColorOccurrence>();
   results.forEach((r) => {
     (r.colors?.occurrences || []).forEach((o) => {
-      const key = `${o.hex}|${o.paints}`;
+      const key = `${o.hex}|${o.paints}|${o.slot}`;
       const row = occurrenceMap.get(key);
       if (row) { row.count += o.count; row.area += o.area; }
       else occurrenceMap.set(key, { ...o });
     });
   });
   const occurrences = Array.from(occurrenceMap.values())
-    .sort((a, b) => b.count - a.count || a.hex.localeCompare(b.hex) || a.paints.localeCompare(b.paints));
+    .sort((a, b) => b.count - a.count || a.hex.localeCompare(b.hex) || a.paints.localeCompare(b.paints) || String(a.slot).localeCompare(String(b.slot)));
 
   // CSS variables: union, first occurrence wins
   const cssVariables: Record<string, any> = {};

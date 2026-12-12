@@ -84,9 +84,9 @@ export interface DetectedColor {
 
 /**
  * One colour on one kind of paint, counted over the page. The measurement
- * layer: palette and semantic are interpretations of it. `slot` and `state`
- * are reserved for landmark and interaction classification and stay null
- * until that lands.
+ * layer: palette and semantic are interpretations of it. `slot` is the
+ * nearest enclosing landmark; `state` stays null until interaction
+ * classification lands.
  */
 export interface ColorOccurrence {
   hex: string;
