@@ -270,4 +270,6 @@ test('withScheme gives a bare domain https and leaves a scheme alone', () => {
   assert.equal(withScheme('dembrandt.com'), 'https://dembrandt.com');
   assert.equal(withScheme('http://example.test/a'), 'http://example.test/a');
   assert.equal(withScheme('HTTPS://example.test'), 'HTTPS://example.test');
+  assert.equal(withScheme('ftp://example.test'), 'ftp://example.test');
+  assert.equal(withScheme('localhost:3000'), 'https://localhost:3000');
 });

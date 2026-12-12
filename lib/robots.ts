@@ -103,7 +103,7 @@ export function checkAgainstRules(targetUrl: string, rules: RobotsRules): Robots
 }
 
 export function withScheme(url: string): string {
-  return /^https?:\/\//i.test(url) ? url : `https://${url}`;
+  return /^[a-z][a-z\d+.-]*:\/\//i.test(url) ? url : `https://${url}`;
 }
 
 export async function checkRobotsTxt(
