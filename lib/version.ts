@@ -36,6 +36,11 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.29.0 — a sprite logo (a css-background with an offset, no child
+ *          elements, not covered) has a dataUri that is a PNG of its
+ *          rendered box, not the whole sheet. logo.url still names the
+ *          sheet. Drift compares css-background logos by url, not bytes,
+ *          since a screenshot is not byte-stable between runs.
  *  1.28.0 — colors.occurrences[].slot is the nearest enclosing landmark:
  *          dialog, nav, header, footer, aside, main, or body. One colour on
  *          one paint gets a row per slot, so the row count grows and a
@@ -393,7 +398,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.28.0';
+export const SCHEMA_VERSION = '1.29.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';

@@ -669,6 +669,10 @@ export async function extractLogo(page, url) {
               background: toHex(s.backgroundColor),
               safeZone: { top: parseFloat(s.paddingTop), right: parseFloat(s.paddingRight), bottom: parseFloat(s.paddingBottom), left: parseFloat(s.paddingLeft) },
               position: { top: rect.top, left: rect.left },
+              clip: el.childElementCount === 0 && s.backgroundPosition !== '0% 0%'
+                && el.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))
+                ? { x: rect.left + window.scrollX, y: rect.top + window.scrollY, width: rect.width, height: rect.height }
+                : null,
             }
           });
         } catch {}
@@ -951,8 +955,14 @@ export async function extractLogo(page, url) {
   // A logo that is only a remote URL makes every export a hotlink: it breaks
   // offline, rots when the URL changes, and re-requests the audited site's
   // server each time a saved report is opened.
-  const logo = result.logo as { url?: string; dataUri?: string; source?: string } | null;
-  if (logo && !logo.dataUri && logo.url && /^https?:/i.test(logo.url) && logo.source !== 'svg') {
+  const logo = result.logo as { url?: string; dataUri?: string; source?: string; clip?: { x: number; y: number; width: number; height: number } } | null;
+  const clip = logo?.clip;
+  for (const mark of [result.logo, ...result.instances]) if (mark) delete mark.clip;
+  if (logo && clip && logo.source === 'css-background') {
+    const png = await page.screenshot({ clip, fullPage: true, omitBackground: true, type: 'png' }).catch(() => null);
+    if (png && png.length <= LOGO_MAX_BYTES) result.logo = { ...logo, dataUri: `data:image/png;base64,${png.toString('base64')}` };
+  }
+  if (logo && !result.logo.dataUri && logo.url && /^https?:/i.test(logo.url) && logo.source !== 'svg') {
     const inlined = await inlineAssets(page, page.url(), [logo.url], LOGO_MAX_BYTES);
     if (inlined[logo.url]) result.logo = { ...logo, dataUri: inlined[logo.url] };
   }

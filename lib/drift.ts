@@ -550,7 +550,7 @@ export function logoIdentity(e: ExtractionResult): { markup?: string; bytes?: st
   if (!logo) return null;
   const id: { markup?: string; bytes?: string; url?: string } = {};
   if (logo.markup) id.markup = logo.markup;
-  if (logo.dataUri) id.bytes = logo.dataUri;
+  if (logo.dataUri && logo.source !== 'css-background') id.bytes = logo.dataUri;
   if (logo.url) {
     try {
       const u = new URL(logo.url);

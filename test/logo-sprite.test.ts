@@ -24,6 +24,10 @@ const pages: Record<string, string> = {
     '<div style="position:absolute;top:-100px"><svg width="10" height="10"><defs><circle id="a" cx="5" cy="5" r="5"/></defs><use href="#a"/></svg></div>' +
     '<header><a href="/"><svg class="logo" viewBox="0 0 200 40" width="200" height="40"><defs><rect id="a" width="200" height="40"/></defs><use href="#a"></use></svg></a></header>',
   ),
+  '/sprite.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="40"><rect width="200" height="40" fill="#ff0000"/><rect x="200" width="200" height="40" fill="#0000ff"/></svg>',
+  '/css-sprite': page('<header><div class="site-logo"><a href="/" style="display:block;width:200px;height:40px;background:url(/sprite.svg) -200px 0 no-repeat"></a></div><nav><a href="/x">X</a></nav></header>'),
+  '/css-covered': page('<header><div class="site-logo"><a href="/" style="display:block;width:200px;height:40px;background:url(/sprite.svg) -200px 0 no-repeat"></a></div><nav><a href="/x">X</a></nav></header>'
+    + '<div style="position:fixed;inset:0;background:#000;z-index:9"></div>'),
 };
 
 let browser: Browser | null = null;
@@ -36,7 +40,7 @@ after(async () => { await browser?.close().catch(() => {}); });
 
 async function logoFor(path: string) {
   const server = http.createServer((req, res) => {
-    res.writeHead(200, { 'content-type': 'text/html' });
+    res.writeHead(200, { 'content-type': req.url?.endsWith('.svg') ? 'image/svg+xml' : 'text/html' });
     res.end(pages[req.url ?? ''] ?? '');
   });
   await new Promise<void>(r => server.listen(0, r));
@@ -95,4 +99,20 @@ test('a logo that points at its own defs is left as it is', async (t) => {
   const logo = await logoFor('/own-defs');
   assert.match(logo.markup, /<use href="#a"/);
   assert.doesNotMatch(logo.markup, /<circle/);
+});
+
+test('a CSS sprite logo is kept as the part of the sheet it shows', async (t) => {
+  if (skipIfNoBrowser(t)) return;
+  const logo = await logoFor('/css-sprite');
+  assert.equal(logo.source, 'css-background');
+  assert.match(logo.dataUri, /^data:image\/png;base64,/);
+  assert.equal(logo.clip, undefined);
+  assert.deepEqual((await centerPixel(logo.dataUri)).slice(0, 3), [0, 0, 255]);
+});
+
+test('a covered sprite logo is not captured, so an overlay never becomes the logo', async (t) => {
+  if (skipIfNoBrowser(t)) return;
+  const logo = await logoFor('/css-covered');
+  assert.equal(logo.source, 'css-background');
+  assert.doesNotMatch(logo.dataUri ?? '', /^data:image\/png/);
 });
