@@ -85,7 +85,6 @@ reference is **[docs/usage.md](docs/usage.md)**.
 | `--tokens-report <path>` | With `--tokens`: Markdown summary with the nearest token per off-token value, wiki-ready |
 | `--annotations <github\|azure>` | CI annotations for drift and off-token values; detected from the runner by default |
 | `--approve` | Accept the current run as the new baseline |
-| `--ai` | ML brand-primary prediction (experimental) |
 
 **Coverage**
 

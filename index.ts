@@ -112,7 +112,7 @@ program
   // Hidden until the role set is validated: an undocumented opt-in flag has no
   // consumers, so roles can still be cut without a breaking contract change.
   .addOption(new Option("--voice").hideHelp())
-  .option("--ai", "Use ML model to predict brand primary color (experimental)")
+  .addOption(new Option("--ai").hideHelp())
   .option("--wcag", "Analyze WCAG contrast ratios between palette colors")
   .option("--crawl [n]", "Auto-discover and extract up to N pages via DOM links (default: 5); combine with --sitemap to use sitemap discovery instead", (v: any) => {
     if (v === undefined || v === true) return 5;
@@ -500,25 +500,7 @@ program
 
       console.log();
 
-      // ML primary prediction (--ai flag, experimental)
-      if (opts.ai && result.colors?.palette?.length) {
-        try {
-          const { predictPrimary, modelMeta } = await import('./lib/ml/runtime.js');
-          const meta = modelMeta();
-          const prediction = await predictPrimary(result as any);
-          if (prediction) {
-            result.colors.semantic = result.colors.semantic ?? {};
-            result.colors.semantic.primary = prediction.hex;
-            if (!opts.jsonOnly) {
-              const acc = meta?.metrics?.leave_one_site_out_top1;
-              const accStr = acc != null ? ` · ${(acc * 100).toFixed(0)}% acc` : '';
-              console.error(chalk.dim(`  ⚡ ML primary → ${prediction.hex} (score ${prediction.score.toFixed(2)}${accStr})`));
-            }
-          }
-        } catch (e: any) {
-          if (!opts.jsonOnly) console.error(chalk.dim(`  ⚡ ML skipped: ${e.message}`));
-        }
-      }
+      if (opts.ai) console.error(chalk.dim('  --ai was removed in 0.48.0 and does nothing; the primary colour is elected as without it.'));
 
       // Pull the internal payload off the result before it can reach stdout or
       // the normal saved output, and write it to its own sidecar.
@@ -664,18 +646,10 @@ program
 
       if (domYaml) writeEmitter(opts.dom, "dom.yaml", "DOM", "--dom", () => domYaml);
 
-      // Compare against a baseline: a local file (free, offline) or an App
-      // baseline id (platform). resolveCompare dispatches on file-vs-id.
       let driftReport;
       if (opts.compare) {
         try {
-          // The App endpoint for baseline-id compares comes from .dembrandtrc.
-          let apiBase;
-          try {
-            const rc = JSON.parse(readFileSync(join(process.cwd(), ".dembrandtrc"), "utf-8"));
-            if (typeof rc.endpoint === "string") apiBase = rc.endpoint;
-          } catch { /* no .dembrandtrc, or unreadable — use the default */ }
-          const { report, source, mode } = await resolveCompare(opts.compare, result, apiBase ? { api: apiBase } : {});
+          const { report, source, mode } = await resolveCompare(opts.compare, result);
           driftReport = report;
           const verdict = report.status === "drift"
             ? color.warning(`drift ${report.score} (threshold ${report.threshold})`)
