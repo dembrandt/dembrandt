@@ -192,43 +192,44 @@ export async function extractInputStyles(page) {
 
       const specificType = (input as any).type || input.tagName.toLowerCase();
 
+      const el = input as HTMLElement;
+      let wasActive = document.activeElement;
+      while (wasActive?.shadowRoot?.activeElement) wasActive = wasActive.shadowRoot.activeElement;
+      const inlineStyle = el.getAttribute('style');
+      const lentTabindex = !el.hasAttribute('tabindex') && el.tabIndex < 0;
+      if (lentTabindex) el.setAttribute('tabindex', '-1');
+      el.style.setProperty('transition', 'none', 'important');
+      if (wasActive === el) el.blur();
+
+      const look = (cs: CSSStyleDeclaration) => ({
+        backgroundColor: cs.backgroundColor,
+        color: cs.color,
+        border: cs.border || `${cs.borderWidth} ${cs.borderStyle} ${cs.borderColor}`,
+        boxShadow: cs.boxShadow,
+        outline: cs.outline,
+      });
+      const defaultLook = look(computed);
       const defaultState = {
-        backgroundColor: computed.backgroundColor,
-        color: computed.color,
-        border: computed.border || `${computed.borderWidth} ${computed.borderStyle} ${computed.borderColor}`,
+        backgroundColor: defaultLook.backgroundColor,
+        color: defaultLook.color,
+        border: defaultLook.border,
         borderRadius: computed.borderRadius,
         padding: computed.padding,
-        boxShadow: computed.boxShadow,
-        outline: computed.outline,
+        boxShadow: defaultLook.boxShadow,
+        outline: defaultLook.outline,
       };
 
+      el.focus({ preventScroll: true });
       let focusState = null;
-      try {
-        const sheets = Array.from(document.styleSheets);
-        const className = typeof input.className === 'string' ? input.className : (input as any).className.baseVal || '';
-        const classes = className.split(' ').filter(c => c);
-        for (const sheet of sheets) {
-          try {
-            const rules = Array.from(sheet.cssRules || []) as any[];
-            for (const rule of rules) {
-              if (rule.selectorText) {
-                const matchesInput = classes.some(cls => rule.selectorText.includes(`.${cls}`)) ||
-                  rule.selectorText.includes(input.tagName.toLowerCase()) ||
-                  ((input as any).type && rule.selectorText.includes(`[type="${(input as any).type}"]`));
-                if (matchesInput && rule.selectorText.includes(':focus')) {
-                  if (!focusState) focusState = {};
-                  if (rule.style.backgroundColor) focusState.backgroundColor = rule.style.backgroundColor;
-                  if (rule.style.color) focusState.color = rule.style.color;
-                  if (rule.style.border) focusState.border = rule.style.border;
-                  if (rule.style.borderColor) focusState.borderColor = rule.style.borderColor;
-                  if (rule.style.boxShadow) focusState.boxShadow = rule.style.boxShadow;
-                  if (rule.style.outline) focusState.outline = rule.style.outline;
-                }
-              }
-            }
-          } catch (e) {}
-        }
-      } catch (e) {}
+      if (document.activeElement === el) {
+        const changed = Object.entries(look(getComputedStyle(el))).filter(([k, v]) => v !== defaultLook[k]);
+        if (changed.length) focusState = Object.fromEntries(changed);
+      }
+      el.blur();
+      if (wasActive instanceof HTMLElement && wasActive !== document.body) wasActive.focus({ preventScroll: true });
+      if (inlineStyle === null) el.removeAttribute('style');
+      else el.setAttribute('style', inlineStyle);
+      if (lentTabindex) el.removeAttribute('tabindex');
 
       const singleLine = ['INPUT', 'SELECT'].includes(input.tagName)
         || (input.hasAttribute('role') && input.getAttribute('aria-multiline') !== 'true');

@@ -36,6 +36,14 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.27.0 — no field changes. BEHAVIOR: components.inputs.*[].states.focus
+ *          is read from the field while focused, with transitions off, and
+ *          holds only the properties that differ from default; null when
+ *          focus changes nothing. It was assembled from stylesheet rules that
+ *          named :focus, which picked up error-state rules and unresolved
+ *          var() values. An autofocused field's default is read unfocused.
+ *          Palette, semantic colours, buttons and typography are unchanged
+ *          against 0.47.0 on three reference sites.
  *  1.26.0 — logoInstances[] no longer carry `dataUri` fetched from their url;
  *          only `logo` does. Inline SVG instances keep the markup they were
  *          drawn from. A page that showed one sprite file five times put
@@ -380,7 +388,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.26.0';
+export const SCHEMA_VERSION = '1.27.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';

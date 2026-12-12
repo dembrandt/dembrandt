@@ -864,7 +864,6 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       borders,
       shadows,
       buttons,
-      inputs,
       links,
       badges,
       breakpoints,
@@ -882,7 +881,6 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       guardExtractor('borders', extractBorders(page), { combinations: [] }, extractorErrors),
       guardExtractor('shadows', extractShadows(page), [], extractorErrors),
       guardExtractor('buttons', extractButtonStyles(page), [], extractorErrors),
-      guardExtractor('inputs', extractInputStyles(page), [], extractorErrors),
       guardExtractor('links', extractLinkStyles(page), [], extractorErrors),
       guardExtractor('badges', extractBadgeStyles(page), { all: [], byVariant: {} }, extractorErrors),
       guardExtractor('breakpoints', extractBreakpoints(page), [], extractorErrors),
@@ -896,6 +894,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       guardExtractor('motion', extractMotion(page, motionStatic), { durations: [], easings: [], animations: [], contexts: {}, interactiveDeltas: [] }, extractorErrors),
     ]);
 
+    const inputs = await guardExtractor('inputs', extractInputStyles(page), [], extractorErrors);
     const { logo, instances: logoInstances, favicons, manifest } = logoResult;
     let siteName = siteNameRaw;
 
