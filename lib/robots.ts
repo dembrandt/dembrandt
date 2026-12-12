@@ -1,3 +1,5 @@
+import { fetchFromPage } from "./public-fetch.js";
+
 /** The name a site addresses us by. Only applies when we send it (see `agent`). */
 export const ROBOTS_AGENT = "Dembrandt";
 
@@ -29,7 +31,7 @@ export type RobotsRules =
  */
 export async function fetchRobotsRules(
   targetUrl: string,
-  { timeoutMs = 5000, agent = "*" }: { timeoutMs?: number; agent?: string } = {},
+  { timeoutMs = 5000, agent = "*", fetchDeps }: { timeoutMs?: number; agent?: string; fetchDeps?: Parameters<typeof fetchFromPage>[3] } = {},
 ): Promise<RobotsRules> {
   const u = new URL(targetUrl);
   const robotsUrl = `${u.protocol}//${u.host}/robots.txt`;
@@ -39,10 +41,10 @@ export async function fetchRobotsRules(
 
   let body: string;
   try {
-    const res = await fetch(robotsUrl, {
+    const res = await fetchFromPage(robotsUrl, targetUrl, {
       signal: controller.signal,
       headers: { "User-Agent": ROBOTS_AGENT },
-    });
+    }, fetchDeps);
     if (ABSENT_STATUSES.has(res.status)) return { status: "absent" };
     if (!res.ok) return { status: "unavailable" };
     body = await res.text();

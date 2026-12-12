@@ -60,7 +60,7 @@ function safeCss(value: unknown): string {
   const v = String(value ?? "").trim();
   if (!v) return "";
   // hex, rgb/rgba, hsl/hsla, named-ish words, numbers+units, commas, %, spaces, parens, dots, slashes (for line-height font shorthand)
-  if (/^[#0-9a-zA-Z().,%\s/\-+]+$/.test(v) && !/[<>{};]/.test(v)) return v;
+  if (/^[#0-9a-zA-Z().,%\s/\-+]+$/.test(v) && !/[<>{};]|url\(/i.test(v)) return v;
   return "";
 }
 

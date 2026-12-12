@@ -31,6 +31,7 @@ import type { Extraction, ExtractionRequest } from "./lib/mcp/options.js";
 import { JobQueue, jobStatusView, resolveExtraction } from "./lib/mcp/jobs.js";
 import { pageStructure } from "./lib/mcp/page-structure.js";
 import { attachDom, takeDom } from "./lib/dom/sidecar.js";
+import { refusedTarget } from "./lib/public-fetch.js";
 import { checkRobotsTxt, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict, withScheme } from "./lib/robots.js";
 
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
@@ -80,6 +81,8 @@ const nullSpinner = {
  */
 async function runExtraction(url: string, options: ExtractionRequest = {}) {
   url = withScheme(url);
+  const refused = await refusedTarget(url);
+  if (refused) return { ok: false, error: refused };
 
   // Checked before the fetch, and before the browser: an enforcing run has to be
   // able to not make the request, and the warning is only honest if it precedes it.
@@ -130,12 +133,16 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
       first.meta.robotsWarnings = [`robots.txt disallows ${url} (rule: "${verdict.rule}")`];
     }
 
+    const landedRefused = await refusedTarget(first.url);
+    if (landedRefused) return { ok: false, error: `The page redirected to ${first.url}. ${landedRefused}` };
+
     if (!isMultiPage(options)) {
       delete first._discoveredLinks;
       return { ok: true, data: first };
     }
 
-    let extraUrls = await additionalPages(first, url, options);
+    let extraUrls = (await Promise.all((await additionalPages(first, url, options)).map(async (u) => ((await refusedTarget(u)) ? null : u))))
+      .filter((u): u is string => u !== null);
     delete first._discoveredLinks;
 
     if (extraUrls.length > 0) {
@@ -157,6 +164,7 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
       await new Promise((r) => setTimeout(r, 1500 + Math.random() * 1500));
       try {
         const pageResult: Extraction = await extractBranding(pageUrl, nullSpinner, browser, crawledPageOptions(options, version, url));
+        if (await refusedTarget(pageResult.url)) continue;
         delete pageResult._discoveredLinks;
         if (redirectedOffSite(pageResult.url, pageUrl, first.url)) continue;
         results.push(pageResult);
@@ -514,6 +522,8 @@ async function main() {
     "Ask whether robots.txt allows extracting a URL, before spending a browser run on it. Returns the verdict, the rule that decided it, and the robots.txt status. A 404 or 410 means no robots.txt and everything is allowed; any other unreadable response is treated as a refusal. Cheap and synchronous: one HTTP request, no browser.",
     { url: z.string().describe("The URL you intend to extract") },
     async ({ url: target }: { url: string }) => {
+      const refused = await refusedTarget(withScheme(target));
+      if (refused) return errorResult(refused);
       const result = await checkRobotsTxt(withScheme(target));
       const strict = robotsVerdict(result, { enforce: true });
       const lenient = robotsVerdict(result, { enforce: false });
