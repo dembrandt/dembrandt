@@ -69,7 +69,7 @@ const PLAIN_SPACES = ['lab', 'lch', 'oklab', 'oklch'];
 
 /** A component token in any space but sRGB, as the CSS that names the same colour. */
 function cssColor(space: Json | undefined, components: Json | undefined): string | null {
-  if (typeof space !== 'string' || space === 'srgb' || !Array.isArray(components) || components.length < 3) return null;
+  if (typeof space !== 'string' || ['srgb', 'rgb'].includes(space) || !Array.isArray(components) || components.length < 3) return null;
   const [a, b, c] = components;
   if (PERCENT_SPACES.includes(space)) return `${space}(${a} ${b === 'none' ? b : `${b}%`} ${c === 'none' ? c : `${c}%`})`;
   return PLAIN_SPACES.includes(space) ? `${space}(${a} ${b} ${c})` : `color(${space} ${a} ${b} ${c})`;
@@ -80,7 +80,7 @@ function parseColorHex(value: Json | undefined): string | null {
   if (!isObject(value)) return null;
   if (typeof value.hex === 'string') return convertColor(value.hex)?.hex ?? null;
   const c = value.components;
-  const css = cssColor(value.colorSpace, c);
+  const css = cssColor(typeof value.colorSpace === 'string' ? value.colorSpace.toLowerCase() : value.colorSpace, c);
   if (css) return convertColor(css)?.hex ?? null;
   if (Array.isArray(c) && c.length >= 3 && c.slice(0, 3).every((n) => typeof n === 'number')) {
     const to255 = (n: Json) => Math.round(Math.min(1, Math.max(0, n as number)) * 255);
@@ -127,8 +127,9 @@ function resolveAlias(value: Json, byPath: Map<string, RawToken>, depth = 0): { 
  * `$type` down, `{group.token}` aliases resolve through the whole file, and a
  * typography composite contributes its `fontSize`. Anything else is skipped.
  * An alias the document does not hold itself is looked up in `others`.
+ * A colour that cannot be read is named to `onUnreadable`.
  */
-export function readTokenDocument(doc: Json, source: string, others: readonly Json[] = []): DesignToken[] {
+export function readTokenDocument(doc: Json, source: string, others: readonly Json[] = [], onUnreadable: (name: string) => void = () => {}): DesignToken[] {
   if (!isObject(doc)) return [];
   const raw: RawToken[] = [];
   collectTokens(doc, [], null, raw);
@@ -147,6 +148,7 @@ export function readTokenDocument(doc: Json, source: string, others: readonly Js
     if (type === 'color') {
       const hex = parseColorHex(resolved.value);
       if (hex) tokens.push({ name: t.path, kind: 'color', value: hex, source });
+      else onUnreadable(t.path);
     } else if (type === 'dimension' || type === 'fontSize') {
       const px = parseDimensionPx(resolved.value);
       if (px !== null) tokens.push({ name: t.path, kind: type === 'fontSize' ? 'fontSize' : dimensionKind(t.path), value: px, source });
@@ -155,14 +157,14 @@ export function readTokenDocument(doc: Json, source: string, others: readonly Js
   return tokens;
 }
 
-export function parseTokenFile(text: string, source: string): DesignToken[] {
+export function parseTokenFile(text: string, source: string, onUnreadable?: (name: string) => void): DesignToken[] {
   let doc: Json;
   try {
     doc = JSON.parse(text);
   } catch {
     throw new Error(`${source}: not valid JSON`);
   }
-  const tokens = readTokenDocument(doc, source);
+  const tokens = readTokenDocument(doc, source, [], onUnreadable);
   if (tokens.length === 0) throw new Error(`${source}: no colour or dimension tokens found`);
   return tokens;
 }

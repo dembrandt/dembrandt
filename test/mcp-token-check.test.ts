@@ -33,10 +33,28 @@ test('a kind without tokens is named as unchecked, not reported as violations', 
   assert.ok(report.offToken.every((r) => r.category === 'color'));
 });
 
-test('a document without tokens is an error that says which one', () => {
-  const report = tokenCheck(page(), [COLORS, { a: 'b' }]);
-  assert.ok('error' in report);
-  assert.match(report.error, /^tokens\[1\] holds no/);
+test('a document without tokens is named and the rest still answer', () => {
+  const report = check(page(), [COLORS, { a: 'b' }]);
+  assert.match(report.skipped ?? '', /tokens\[1\]$/);
+  assert.equal(report.categories.color?.tokens, 1);
+  const none = tokenCheck(page(), [{ a: 'b' }, { c: 'd' }]);
+  assert.ok('error' in none);
+});
+
+test('a length named after text is not a font size, and a font size named by size is', () => {
+  const px = (value: string) => ({ $type: 'dimension', $value: value });
+  const report = check(page(), [COLORS, { spacing: { text: px('12px'), body: px('14px') }, text: { lineHeight: px('24px') } }]);
+  assert.match(report.notChecked ?? '', /fontSize/);
+  assert.equal(check(page(), { text: { size: px('16px') } }).categories.fontSize?.offToken, 0);
+});
+
+test('a colour that cannot be read is named', () => {
+  const wide = { $type: 'color', $value: { colorSpace: 'prophoto-rgb', components: [0.1, 0.2, 0.3] } };
+  assert.match(check(page(), [COLORS, { wide }]).unreadable ?? '', /wide$/);
+  const only = tokenCheck(page(), { wide });
+  assert.ok('error' in only && /colour space/.test(only.error));
+  const named = { $type: 'color', $value: { colorSpace: 'RGB', components: [0, 0, 1] } };
+  assert.equal(check(page(), { named }).offToken.some((r) => r.value === '#0000ff'), false);
 });
 
 test('a long list keeps the most used values and gives the total', () => {
