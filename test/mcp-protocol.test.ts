@@ -59,7 +59,7 @@ test('every tool compiles to a valid schema', () => {
   // zod 4 rejects some zod 3 spellings at schema-build time, and the failure
   // takes down tools/list for every tool at once: one bad parameter breaks the
   // whole server, which is how #158 shipped a compute_drift nobody could call.
-  assert.equal(tools.length, 22, `the tool set changed: ${tools.map(t => t.name).join(', ')}`);
+  assert.equal(tools.length, 23, `the tool set changed: ${tools.map(t => t.name).join(', ')}`);
   for (const tool of tools) {
     assert.equal(tool.inputSchema.type, 'object', `${tool.name} has no object schema`);
     assert.ok(tool.description.length > 40, `${tool.name} needs a usable description`);
@@ -113,6 +113,17 @@ test('an extraction tool takes a url or a job_id and names both when given neith
   const unknown = await call('get_typography', { job_id: 'job_nope' });
   assert.equal(unknown.isError, true);
   assert.match(unknown.content[0].text, /No job found with id: job_nope/);
+});
+
+test('check_tokens names off-token values and refuses a file it cannot read tokens from', async () => {
+  const result = { url: 'https://x/', colors: { palette: [{ color: '#ff0000', normalized: '#ff0000', count: 3 }] } };
+  const tokens = { brand: { $type: 'color', $value: '#0000ff' } };
+  const report = JSON.parse((await call('check_tokens', { result, tokens })).content[0].text);
+  assert.equal(report.offToken[0].value, '#ff0000');
+  assert.equal(report.offToken[0].nearest.name, 'brand');
+  const empty = await call('check_tokens', { result, tokens: { a: 1 } });
+  assert.equal(empty.isError, true);
+  assert.match(empty.content[0].text, /no colour or dimension tokens/);
 });
 
 test('compute_drift names its own parameter when an input is missing', async () => {

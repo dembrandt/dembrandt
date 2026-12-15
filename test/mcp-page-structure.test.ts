@@ -87,6 +87,7 @@ before(async () => {
     if (req.url === '/robots.txt') { res.writeHead(404); res.end(); return; }
     if (req.url === '/hop') { res.writeHead(302, { location: `http://0.0.0.0:${(server.address() as { port: number }).port}/` }); res.end(); return; }
     if (req.url === '/home') { res.writeHead(302, { location: `${origin}/` }); res.end(); return; }
+    if (req.url === '/lan') { res.writeHead(200, { 'content-type': 'text/html' }); res.end(PAGE.replace('<main>', '<main><img src="http://10.9.8.7/x.png">')); return; }
     if (req.url === '/broken') { req.socket.destroy(); return; }
     if (req.url === '/once') pageLoads++;
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
@@ -176,14 +177,23 @@ test('a crawl names the pages it left out, and why', { timeout: 180_000 }, async
   assert.ok(result.spacing, 'the pages that loaded are not returned');
   assert.equal(result.warnings.length, 2);
   assert.match(result.warnings.join('\n'), /Page left out: \S+\/broken: /);
-  assert.match(result.warnings.join('\n'), /Page left out: \S+\/hop: 0\.0\.0\.0 is a local or private address/);
+  assert.match(result.warnings.join('\n'), /Page left out: \S+\/hop: The page led the browser to 0\.0\.0\.0, a local or private address/);
+});
+
+test('a private address one page asks for is named, and not blamed for another page that fails', { timeout: 180_000 }, async () => {
+  const result = await call('get_spacing', { url: origin, sync: true, paths: ['/lan', '/broken'] });
+  const warnings: string[] = result.warnings;
+  assert.ok(warnings.some((w) => /^Not loaded: .*10\.9\.8\.7/.test(w)), warnings.join('\n'));
+  const broken = warnings.find((w) => w.includes('/broken'));
+  assert.match(broken ?? '', /closed the connection/);
+  assert.doesNotMatch(broken ?? '', /10\.9\.8\.7/);
 });
 
 test('a page that redirects to a private address is refused, not returned', { timeout: 180_000 }, async () => {
   const result = (await client.callTool({ name: 'get_page_structure', arguments: { url: `${origin}/hop`, sync: true } })) as { isError?: boolean; content: Array<{ text: string }> };
   const text = result.content.map((c) => c.text).join('\n');
   assert.equal(result.isError, true);
-  assert.match(text, /redirected to http:\/\/0\.0\.0\.0/);
+  assert.match(text, /led the browser to 0\.0\.0\.0, a local or private address/);
   assert.doesNotMatch(text, /Primary action/);
 });
 
@@ -195,7 +205,7 @@ test('a public page that redirects to this machine is refused, not returned', { 
     const url = `${origin.replace('127.0.0.1', 'localhost')}/home`;
     const result = (await publicView.callTool({ name: 'get_page_structure', arguments: { url, sync: true } })) as { isError?: boolean; content: Array<{ text: string }> };
     assert.equal(result.isError, true);
-    assert.match(result.content[0].text, /is this machine/);
+    assert.match(result.content[0].text, /led the browser to localhost, a local or private address/);
     assert.doesNotMatch(result.content[0].text, /Primary action/);
   } finally {
     await publicView.close();
