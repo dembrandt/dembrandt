@@ -4,7 +4,7 @@ import { createServer, request, type Server } from 'node:http';
 import { createSocket } from 'node:dgram';
 import { once } from 'node:events';
 import { networkInterfaces } from 'node:os';
-import { connect, type AddressInfo } from 'node:net';
+import { connect, createServer as createTcpServer, type AddressInfo } from 'node:net';
 import { chromium, type Browser } from 'playwright';
 import { guardApplies, guardLaunch, guardReason, startGuardProxy, type GuardProxy, type LookupAll } from '../lib/guard-proxy.js';
 
@@ -141,8 +141,8 @@ test('large headers and a bare question mark pass through unchanged', async () =
   }
 });
 
-async function tunnel(guard: GuardProxy, target: string) {
-  const client = connect(Number(new URL(guard.server).port), '127.0.0.1');
+async function tunnel(guard: GuardProxy, target: string, allowHalfOpen = false) {
+  const client = connect({ port: Number(new URL(guard.server).port), host: '127.0.0.1', allowHalfOpen });
   client.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n\r\n`);
   const [reply] = await once(client, 'data') as [Buffer];
   return { client, reply };
@@ -158,5 +158,24 @@ test('a name the resolver blocks is refused without reading as a private address
     assert.match(guardReason(guard, 'https://ads.test/', 'net::ERR_TUNNEL_CONNECTION_FAILED') ?? '', /blocked by the DNS resolver/);
   } finally {
     await guard.close();
+  }
+});
+
+test('an upload the server has stopped reading ends instead of hanging', async () => {
+  const early = createTcpServer((socket) => { socket.on('error', () => {}); socket.once('data', () => socket.end('no')); });
+  await new Promise<void>((ok) => early.listen(0, '127.0.0.1', ok));
+  const guard = await startGuardProxy({ local: true });
+  try {
+    const { client } = await tunnel(guard, `127.0.0.1:${(early.address() as AddressInfo).port}`, true);
+    client.on('error', () => {});
+    client.resume();
+    client.write('x');
+    await once(client, 'end');
+    const sent = new Promise<string>((ok) => client.write(Buffer.alloc(20_000_000), () => ok('sent')));
+    assert.equal(await Promise.race([sent, new Promise<string>((ok) => setTimeout(() => ok('hung'), 3000))]), 'sent');
+    client.destroy();
+  } finally {
+    await guard.close();
+    early.close();
   }
 });

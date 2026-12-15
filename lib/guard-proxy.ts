@@ -9,7 +9,7 @@ export type LookupAll = (host: string, done: (err: Error | null, addresses: Arra
 
 const systemLookup: LookupAll = (host, done) => lookup(host, { all: true }, done);
 const MAX_HEADER_BYTES = 256 * 1024;
-const MAX_REFUSED = 1000;
+const MAX_NAMED = 1000;
 const UNSPECIFIED = new Set(['0.0.0.0', '::']);
 const HOP_HEADERS = new Set(['connection', 'keep-alive', 'proxy-connection', 'proxy-authorization']);
 
@@ -101,8 +101,8 @@ export async function startGuardProxy({ local = false, lookupAll = systemLookup 
   };
   const note = (url: URL | null, err: NodeJS.ErrnoException) => {
     if (!url) return;
-    if (err instanceof RefusedHost && !(err instanceof BlockedName)) { if (refused.size < MAX_REFUSED) refused.add(url.hostname); }
-    else failed.set(endpoint(url), err.code ?? err.message);
+    if (err instanceof RefusedHost && !(err instanceof BlockedName)) { if (refused.size < MAX_NAMED) refused.add(url.hostname); }
+    else if (failed.size < MAX_NAMED) failed.set(endpoint(url), err.code ?? err.message);
   };
 
   const server = http.createServer({ maxHeaderSize: MAX_HEADER_BYTES }, (req, res) => {
@@ -153,7 +153,13 @@ export async function startGuardProxy({ local = false, lookupAll = systemLookup 
         client.pipe(upstream);
       });
       upstream.on('error', (err) => (ready ? client.destroy() : fail(err)));
-      upstream.on('close', () => { open.delete(upstream); if (ready && !upstream.readableEnded) client.destroy(); });
+      upstream.on('close', () => {
+        open.delete(upstream);
+        if (!ready) return;
+        if (!upstream.readableEnded) { client.destroy(); return; }
+        client.unpipe(upstream);
+        client.resume();
+      });
       client.on('close', () => upstream.destroy());
     } catch (err) {
       fail(err as Error);
