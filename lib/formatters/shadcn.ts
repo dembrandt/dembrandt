@@ -40,7 +40,7 @@ export interface ShadcnInput {
     badges?: { all?: { backgroundColor?: string; color?: string }[] } | { backgroundColor?: string; color?: string }[];
     inputs?: Record<string, InputLook[]> | { text?: InputLook[] } | InputLook[];
   };
-  meta?: { darkMode?: boolean; flags?: Record<string, unknown> };
+  meta?: { flags?: Record<string, unknown> };
 }
 
 export interface ShadcnOptions {
@@ -139,7 +139,7 @@ function borderColorOf(shorthand?: string): string | null {
 }
 
 export function generateShadcnTheme(input: ShadcnInput, options: ShadcnOptions = {}): string {
-  const dark = options.dark ?? input.meta?.darkMode ?? false;
+  const dark = options.dark ?? Boolean(input.meta?.flags?.darkMode);
   const selector = dark ? '.dark' : ':root';
   const format = options.format ?? 'oklch';
   const translucent = (value: string) => /rgba?\([^)]*,\s*0?\.\d+\s*\)/.test(value) ||
