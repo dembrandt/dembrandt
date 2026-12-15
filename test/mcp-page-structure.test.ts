@@ -86,6 +86,7 @@ before(async () => {
   server = createServer((req, res) => {
     if (req.url === '/robots.txt') { res.writeHead(404); res.end(); return; }
     if (req.url === '/hop') { res.writeHead(302, { location: `http://0.0.0.0:${(server.address() as { port: number }).port}/` }); res.end(); return; }
+    if (req.url === '/home') { res.writeHead(302, { location: `${origin}/` }); res.end(); return; }
     if (req.url === '/broken') { req.socket.destroy(); return; }
     if (req.url === '/once') pageLoads++;
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
@@ -149,6 +150,9 @@ test('a run without structure or contrast says so instead of returning nothing',
   for (const [name, args, expected] of [
     ['get_page_structure', { job_id }, /did not read the page structure/],
     ['get_color_palette', { job_id, wcag: true }, /did not measure contrast/],
+    ['get_color_palette', { job_id, darkMode: true }, /did not read the dark theme/],
+    ['get_color_palette', { job_id, mobile: true }, /did not read the mobile viewport/],
+    ['get_color_palette', { job_id, url: origin }, /not both/],
   ] as const) {
     const res = (await client.callTool({ name, arguments: args })) as { isError?: boolean; content: Array<{ text: string }> };
     assert.equal(res.isError, true);
@@ -181,4 +185,19 @@ test('a page that redirects to a private address is refused, not returned', { ti
   assert.equal(result.isError, true);
   assert.match(text, /redirected to http:\/\/0\.0\.0\.0/);
   assert.doesNotMatch(text, /Primary action/);
+});
+
+test('a public page that redirects to this machine is refused, not returned', { timeout: 180_000 }, async () => {
+  const preload = `data:text/javascript,${encodeURIComponent("import dns from 'node:dns/promises';import { syncBuiltinESMExports } from 'node:module';const real = dns.lookup;dns.lookup = async (host, options) => host === 'localhost' ? [{ address: '93.184.216.34', family: 4 }] : real(host, options);syncBuiltinESMExports();")}`;
+  const publicView = new Client({ name: 'loopback-hop', version: '1' });
+  await publicView.connect(new StdioClientTransport({ command: process.execPath, args: ['--import', preload, SERVER] }));
+  try {
+    const url = `${origin.replace('127.0.0.1', 'localhost')}/home`;
+    const result = (await publicView.callTool({ name: 'get_page_structure', arguments: { url, sync: true } })) as { isError?: boolean; content: Array<{ text: string }> };
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /is this machine/);
+    assert.doesNotMatch(result.content[0].text, /Primary action/);
+  } finally {
+    await publicView.close();
+  }
 });

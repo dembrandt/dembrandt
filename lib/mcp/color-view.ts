@@ -17,7 +17,7 @@ export function colorView(data: Extraction, full = false) {
   return {
     url: data.url,
     colors,
-    ...(Object.keys(omitted).length > 0 ? { omitted, next: 'Call get_color_palette with this job_id and full: true for the omitted parts.' } : {}),
+    ...(Object.keys(omitted).length > 0 ? { omitted, next: 'Call get_color_palette with full: true for the omitted parts, on the job_id if there is one.' } : {}),
     ...wcag,
   };
 }
