@@ -31,9 +31,11 @@ import type { Extraction, ExtractionRequest } from "./lib/mcp/options.js";
 import { JobQueue, jobStatusView, resolveExtraction } from "./lib/mcp/jobs.js";
 import { colorView } from "./lib/mcp/color-view.js";
 import { missingFromRun, pageStructure } from "./lib/mcp/page-structure.js";
-import { fromPage, leftOut, withWarnings } from "./lib/mcp/warnings.js";
+import { fromPage, leftOut, notReached, withWarnings } from "./lib/mcp/warnings.js";
 import { attachDom, takeDom } from "./lib/dom/sidecar.js";
-import { refusedHop, refusedTarget } from "./lib/public-fetch.js";
+import { isThisMachine, refusedHop, refusedTarget } from "./lib/public-fetch.js";
+import { failedNavigation } from "./lib/extractors/failed-navigation.js";
+import { guardApplies, guardLaunch, guardReason, PROXY_HINT, startGuardProxy, type GuardProxy } from "./lib/guard-proxy.js";
 import { checkRobotsTxt, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict, withScheme } from "./lib/robots.js";
 
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
@@ -110,11 +112,24 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
   }
   const pwVersion = createRequire(import.meta.url)("playwright-core/package.json").version;
   const cdpEndpoint = process.env.BROWSER_CDP_ENDPOINT;
+  let guard: GuardProxy | null = null;
+  let proxyHint = "";
   try {
+    if (guardApplies()) {
+      const local = await isThisMachine(url);
+      guard = await startGuardProxy({ local });
+      if (!local) proxyHint = ` ${PROXY_HINT}.`;
+    }
+  } catch (err) {
+    return { ok: false, error: `The check for private addresses could not start: it needs to listen on 127.0.0.1. ${err.message}` };
+  }
+  try {
+    const walled = guard && guardLaunch(guard);
     browser = cdpEndpoint
       ? await connectCdp(chromium, cdpEndpoint)
-      : await chromium.launch({ headless: true, args: launchArgs(options.noSandbox) });
+      : await chromium.launch({ headless: true, args: [...launchArgs(options.noSandbox), ...(walled?.args ?? [])], ...(walled && { proxy: walled.proxy }) });
   } catch (err) {
+    await guard?.close();
     if (cdpEndpoint) return { ok: false, error: `Could not connect to BROWSER_CDP_ENDPOINT.\n\n${err.message}` };
     const sandboxHint = options.noSandbox
       ? ""
@@ -138,7 +153,10 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
     const landedRefused = await refusedHop(first.url, url);
     if (landedRefused) return { ok: false, error: `The page redirected to ${first.url}. ${landedRefused}` };
 
+    const reportRefused = () => notReached(first, guard?.refused ?? []);
+
     if (!isMultiPage(options)) {
+      reportRefused();
       delete first._discoveredLinks;
       return { ok: true, data: first };
     }
@@ -178,10 +196,12 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
         delete pageResult._discoveredLinks;
         results.push(fromPage(pageResult));
       } catch (err) {
-        leftOut(first, pageUrl, err instanceof Error ? err.message.split("\n")[0] : String(err));
+        const msg = err instanceof Error ? err.message : String(err);
+        leftOut(first, pageUrl, guardReason(guard, failedNavigation(err), msg) ?? msg.split("\n")[0]);
       }
     }
 
+    reportRefused();
     if (results.length === 1) return { ok: true, data: first };
     const merged = mergeResults(results);
     const dom = takeDom(first);
@@ -189,8 +209,10 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
     return { ok: true, data: merged };
   } catch (err) {
     const msg = err.message || String(err);
+    const known = guardReason(guard, failedNavigation(err), msg);
+    if (known) return { ok: false, error: known };
     if (msg.includes("timeout") || msg.includes("Timeout")) {
-      return { ok: false, error: `Extraction timed out for ${url}. Try with slow: true for heavy SPAs.` };
+      return { ok: false, error: `Extraction timed out for ${url}. Try with slow: true for heavy SPAs.${proxyHint}` };
     }
     if (msg.includes("net::ERR_NAME_NOT_RESOLVED")) {
       return { ok: false, error: `Could not resolve ${url}. Check the URL.` };
@@ -201,6 +223,7 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
     return { ok: false, error: `Extraction failed for ${url}: ${msg}` };
   } finally {
     await browser.close().catch(() => {});
+    await guard?.close();
   }
 }
 

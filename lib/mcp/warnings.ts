@@ -7,7 +7,11 @@ export function runWarnings(data: Extraction): string[] {
     ...sessionWarnings,
     ...robotsWarnings,
     ...degraded.map((stage) => `The ${stage} pass failed, so what it adds is missing from this answer.`),
-    ...errors.map(({ stage, reason }) => (stage === 'page' ? `Page left out: ${reason}` : `Reading ${stage} failed, so its values are missing or incomplete: ${reason}`)),
+    ...errors.map(({ stage, reason }) => {
+      if (stage === 'page') return `Page left out: ${reason}`;
+      if (stage === 'network') return `Not loaded: ${reason}`;
+      return `Reading ${stage} failed, so its values are missing or incomplete: ${reason}`;
+    }),
   ];
 }
 
@@ -18,8 +22,22 @@ export function withWarnings(view: unknown, data: Extraction): unknown {
   return warnings.length > 0 ? { ...view, warnings } : view;
 }
 
+function note(first: Extraction, stage: string, reason: string): void {
+  if (first.meta) first.meta.errors = [...(first.meta.errors ?? []), { stage, reason }];
+}
+
 export function leftOut(first: Extraction, url: string, reason: string): void {
-  if (first.meta) first.meta.errors = [...(first.meta.errors ?? []), { stage: 'page', reason: `${url}: ${reason}` }];
+  note(first, 'page', `${url}: ${reason}`);
+}
+
+const NAMED_HOSTS = 5;
+
+/** The page picks these names, so only a few are repeated to the agent. */
+export function notReached(first: Extraction, refused: Iterable<string>): void {
+  const hosts = [...refused].filter((host) => !first.meta?.errors?.some((e) => e.reason.includes(`led the browser to ${host},`)));
+  if (hosts.length === 0) return;
+  const more = hosts.length > NAMED_HOSTS ? ` and ${hosts.length - NAMED_HOSTS} more` : '';
+  note(first, 'network', `the page asked for local or private addresses: ${hosts.slice(0, NAMED_HOSTS).map((host) => host.slice(0, 100)).join(', ')}${more}`);
 }
 
 /** Names the crawled page its failures belong to, since a merge keeps the failures and loses the page. */
