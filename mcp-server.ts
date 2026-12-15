@@ -31,6 +31,7 @@ import type { Extraction, ExtractionRequest } from "./lib/mcp/options.js";
 import { JobQueue, jobStatusView, resolveExtraction } from "./lib/mcp/jobs.js";
 import { colorView } from "./lib/mcp/color-view.js";
 import { missingFromRun, pageStructure } from "./lib/mcp/page-structure.js";
+import { MAX_TOKEN_DOCS, tokenCheck } from "./lib/mcp/token-check.js";
 import { fromPage, leftOut, notReached, withWarnings } from "./lib/mcp/warnings.js";
 import { attachDom, takeDom } from "./lib/dom/sidecar.js";
 import { isThisMachine, refusedHop, refusedTarget } from "./lib/public-fetch.js";
@@ -281,7 +282,7 @@ const INSTRUCTIONS = [
   "Dembrandt measures the design of a live web page in a real browser. One run answers every get_ tool, so open each page once.",
   "1. Start with get_design_tokens, or with get_page_structure when you also need the layout. It returns a job_id.",
   "2. Wait with get_job_status and wait_seconds: 50 until the status is completed. A run takes 15 to 40 seconds.",
-  "3. Pass that job_id to the other tools: get_color_palette, get_typography and the other get_ tools read one section, get_findings and compute_drift judge it, export_ and generate_ tools return file contents for you to write.",
+  "3. Pass that job_id to the other tools: get_color_palette, get_typography and the other get_ tools read one section, get_findings, check_tokens and compute_drift judge it, export_ and generate_ tools return file contents for you to write.",
   "Dark colors, mobile colors, contrast and page structure are measured only when the run asks for them: set darkMode, mobile or wcag, or start with get_page_structure. Never repeat these on a job_id that was run without them.",
   "Read warnings in an answer: they name what could not be read, which is not the same as a page without it.",
   "A whole extraction is large. Read the section you need instead of include_result: true.",
@@ -562,6 +563,24 @@ async function main() {
     ({ tokens }: { tokens: Record<string, unknown> }) => {
       if (!tokens || typeof tokens !== "object") return errorResult("Pass tokens: a DTCG document object.");
       return jsonResult(validateTokensObject(tokens));
+    },
+  );
+
+  server.tool(
+    "check_tokens",
+    "Check a rendered page against your own design tokens: every measured colour, radius and font size that matches no token, how often it is used, and the nearest token to replace it with. Use it after building or changing UI, on a local dev server too, to see whether the page keeps to the token file. Takes a completed run and one or more W3C Design Tokens (DTCG) documents. Pure and synchronous, no browser. To compare two pages instead, use compute_drift.",
+    {
+      tokens: z.union([z.record(z.string(), z.any()), z.array(z.record(z.string(), z.any())).min(1).max(MAX_TOKEN_DOCS)])
+        .describe("The DTCG token document as an object, or a list of them, such as light and dark"),
+      result: extract,
+      job_id: sourceJob,
+    },
+    READS_LOCAL,
+    ({ tokens, result, job_id }: any) => {
+      const source = resolveExtraction<Extraction>(result, job_id, "result", jobQueue);
+      if (!source.ok) return errorResult(source.error);
+      const report = tokenCheck(source.value, tokens);
+      return "error" in report ? errorResult(report.error) : jsonResult(withWarnings(report, source.value));
     },
   );
 
