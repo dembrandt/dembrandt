@@ -537,7 +537,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
           await page.waitForFunction(
             () => document.body && document.body.children.length > 0,
             undefined,
-            { timeout: Math.min(options.navigationTimeout || 20000, 30000) * timeoutMultiplier }
+            { timeout: Math.min((options.navigationTimeout || 20000) * timeoutMultiplier, 30000) }
           );
           spinner.stop();
           log(color.success(`  ✓ Body content rendered`));
@@ -564,7 +564,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         });
         const finishedLocally = pageIsLocal(page.url()) && isFinished(readiness.hydration);
         try {
-          await page.waitForFunction(hasRenderedContent, undefined, { timeout: finishedLocally ? 1000 : 10000 * timeoutMultiplier });
+          await page.waitForFunction(hasRenderedContent, undefined, { timeout: 10000 * timeoutMultiplier });
           spinner.stop();
           log(color.success(`  ✓ Main content detected`));
         } catch {
@@ -772,11 +772,11 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         log(color.success(`  ✓ Page fully loaded and stable`));
 
         spinner.start("Validating page content...");
-        const contentLength = await page.evaluate(() => document.body.textContent.length);
+        const [contentLength, visibleLength] = await page.evaluate(() => [document.body.textContent.length, document.body.innerText.trim().length]);
         lastContentLength = contentLength;
         spinner.stop();
 
-        if (contentLength > 100 || (finishedLocally && contentLength > 0)) {
+        if (contentLength > 100 || (finishedLocally && visibleLength > 0)) {
           log(color.success(`  ✓ Content validated: ${contentLength} chars`));
           break;
         }

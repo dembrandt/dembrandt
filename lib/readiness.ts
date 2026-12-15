@@ -43,7 +43,7 @@ export function settleScript(quietMs: number, remaining: number): string {
   return `(${settleInPage.toString()})(${isContentMutation.toString()}, ${quietMs}, ${remaining})`;
 }
 
-/** Nothing is loading and nothing is changing: what the page shows now is all it will show. */
+/** Nothing is loading or changing. A timer or an open socket can still bring content later. */
 export function isFinished(phase: ReadinessPhase): boolean {
   return phase.networkIdle && phase.fontsSettled && phase.endedBy === 'quiet';
 }
