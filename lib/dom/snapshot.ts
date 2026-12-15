@@ -22,8 +22,8 @@ const shape = (n: DomNode | string): string => (typeof n === 'string' ? 'T'
 const texts = (n: DomNode | string): string[] => (typeof n === 'string' ? [n] : [n.a.alt, n.a.aria, ...n.k.flatMap(texts)].filter(Boolean));
 const label = (n: DomNode) => texts(n).filter((t) => /[\p{L}\p{N}]/u.test(t)).sort((a, b) => b.length - a.length)[0];
 const links = (n: DomNode | string): DomNode[] => (typeof n === 'string' ? [] : [...(n.a.href ? [n] : []), ...n.k.flatMap(links)]);
-const holdsRepeat = (n: DomNode): boolean => n.k.some((c) => typeof c !== 'string' && (Boolean(c.a.repeat) || holdsRepeat(c)));
-const address = (n: DomNode) => { const all = [...new Set(links(n).map((l) => l.a.href))]; return all.length === 1 && !holdsRepeat(n) ? cut(all[0], 120) : ''; };
+const repeatsLinks = (n: DomNode): boolean => n.k.some((c) => typeof c !== 'string' && ((Boolean(c.a.repeat) && links(c).length > 0) || repeatsLinks(c)));
+const address = (n: DomNode) => { const all = [...new Set(links(n).map((l) => l.a.href))]; return all.length === 1 && !repeatsLinks(n) ? cut(all[0], 120) : ''; };
 const linkLabel = (n: DomNode) => links(n).map(label).find(Boolean);
 
 /** An address is named by its own link, unless every link says the same, as "Read more" does. */

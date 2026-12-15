@@ -214,5 +214,7 @@ test('an address is named by its link, and by the card when every link says the 
   const card = (title: string, text: string) => node('div', { k: [node('a', { a: { href: `/${title}` }, k: [text] }), node('p', { k: [`${title} and a longer line`] })] });
   const others = (cards: DomNode[]) => (groupRepeats(node('div', { k: cards })).k[0] as DomNode).a.others;
   assert.equal(others(['Hat', 'Cap', 'Bag'].map((t) => card(t, t))), 'Cap (/Cap) | Bag (/Bag)');
+  const rated = (t: string) => node('div', { k: [link(t, 0), ...Array.from({ length: 5 }, () => node('svg'))] });
+  assert.equal(others(['Hat', 'Cap', 'Bag'].map(rated)), 'Cap (/Cap) | Bag (/Bag)');
   assert.equal(others(['Hat', 'Cap', 'Bag'].map((t) => card(t, 'Read more'))), 'Cap and a longer line (/Cap) | Bag and a longer line (/Bag)');
 });
