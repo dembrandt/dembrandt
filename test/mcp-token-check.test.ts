@@ -45,7 +45,7 @@ test('a length named after text is not a font size, and a font size named by siz
   const px = (value: string) => ({ $type: 'dimension', $value: value });
   const report = check(page(), [COLORS, { spacing: { text: px('12px'), body: px('14px') }, text: { lineHeight: px('24px') } }]);
   assert.match(report.notChecked ?? '', /fontSize/);
-  const sizes = [{ text: { size: px('16px') } }, { container: { fontSize: { sm: px('16px') } } }, { fontSizes: { containerTitle: px('16px') } }, { typography: { newsletter: { size: px('16px') } } }, { grid: { header: { $type: 'fontSize', $value: '16px' } } }];
+  const sizes = [{ text: { size: px('16px') } }, { container: { fontSize: { sm: px('16px') } } }, { fontSizes: { containerTitle: px('16px') } }, { typography: { newsletter: { size: px('16px') } } }, { typography: { size: { md: px('16px') } } }, { grid: { header: { $type: 'fontSize', $value: '16px' } } }];
   for (const doc of sizes) assert.equal(check(page(), doc).categories.fontSize?.offToken, 0, JSON.stringify(doc));
 });
 

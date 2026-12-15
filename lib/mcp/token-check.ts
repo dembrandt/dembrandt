@@ -18,7 +18,7 @@ function isOtherLength({ kind, name, typed }: DesignToken): boolean {
 }
 
 /** `typography.newsletter.size` is a font size, though no word the CLI looks for is in `typography`. */
-const bySection = (t: DesignToken): DesignToken => (t.kind === 'dimension' && /typography.*size$/i.test(t.name) ? { ...t, kind: 'fontSize' } : t);
+const bySection = (t: DesignToken): DesignToken => (t.kind === 'dimension' && /typography.*(size$|\.sizes?\.)/i.test(t.name) ? { ...t, kind: 'fontSize' } : t);
 
 const few = (names: string[]) => `${names.slice(0, MAX_NAMED).join(', ')}${names.length > MAX_NAMED ? ` and ${names.length - MAX_NAMED} more` : ''}`;
 
