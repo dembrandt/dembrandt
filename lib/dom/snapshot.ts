@@ -1,6 +1,7 @@
 import type { DomNode, DomRead } from './read.js';
 
 const MAX_OTHERS = 4;
+const MAX_OTHER_LINKS = 12;
 const MIN_RUN = 3;
 const UNPRINTABLE = /[\u007f-\u009f\u2028\u2029\ufffe\uffff]/g;
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
@@ -18,6 +19,12 @@ const shape = (n: DomNode | string): string => (typeof n === 'string' ? 'T'
 
 const texts = (n: DomNode | string): string[] => (typeof n === 'string' ? [n] : [n.a.alt, n.a.aria, ...n.k.flatMap(texts)].filter(Boolean));
 const label = (n: DomNode) => texts(n).filter((t) => /[\p{L}\p{N}]/u.test(t)).sort((a, b) => b.length - a.length)[0];
+const hrefs = (n: DomNode | string): string[] => (typeof n === 'string' ? [] : [n.a.href, ...n.k.flatMap(hrefs)].filter(Boolean));
+const address = (n: DomNode) => { const all = [...new Set(hrefs(n))]; return all.length === 1 ? cut(all[0], 120) : ''; };
+const entry = (n: DomNode) => {
+  const [text, href] = [cut(label(n) ?? '', 60), address(n)];
+  return text && href ? `${text} (${href})` : text || href;
+};
 const isSeparator = (n: DomNode | string) => typeof n !== 'string' && n.t === 'hr';
 
 const bare = (n: DomNode) => (n.t === 'div' || n.t === 'span') && !Object.keys(n.a).length;
@@ -60,8 +67,9 @@ export function groupRepeats(n: DomNode): DomNode {
   const close = () => {
     if (run && run.members.length >= MIN_RUN) {
       const [first, ...rest] = run.members;
-      const labels = rest.map(label).filter(Boolean);
-      const others = [...labels.slice(0, MAX_OTHERS).map((t) => cut(t, 60)), ...(labels.length > MAX_OTHERS ? ['…'] : [])];
+      const entries = rest.map(entry).filter(Boolean);
+      const max = rest.every((m) => address(m) && texts(m).length <= 1) ? MAX_OTHER_LINKS : MAX_OTHERS;
+      const others = [...entries.slice(0, max), ...(entries.length > max ? ['…'] : [])];
       first.a = { ...first.a, ...(run.between ? { between: run.between } : {}), repeat: String(run.members.length), ...(others.length ? { others: others.join(' | ') } : {}) };
       k.push(first);
     } else if (run) {

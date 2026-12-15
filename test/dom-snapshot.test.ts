@@ -9,7 +9,20 @@ const link = (text: string, y: number) => node('a', { b: [0, y, 80, 20], a: { hr
 test('alike siblings are written once with their count and the other labels', () => {
   const nav = groupRepeats(node('nav', { k: [link('Docs', 0), link('Blog', 20), link('Pricing', 40)] }));
   assert.equal(nav.k.length, 1);
-  assert.deepEqual((nav.k[0] as DomNode).a, { href: '/Docs', repeat: '3', others: 'Blog | Pricing' });
+  assert.deepEqual((nav.k[0] as DomNode).a, { href: '/Docs', repeat: '3', others: 'Blog (/Blog) | Pricing (/Pricing)' });
+});
+
+test('a menu keeps every address, and a card with several links claims none', () => {
+  const names = ['Home', 'Docs', 'Blog', 'Pricing', 'Jobs', 'Press', 'Help'];
+  const menu = groupRepeats(node('ul', { k: names.map((t, i) => node('li', { k: [link(t, i * 20)] })) }));
+  assert.equal((menu.k[0] as DomNode).a.others, names.slice(1).map((t) => `${t} (/${t})`).join(' | '));
+  const cards = groupRepeats(node('div', { k: ['One', 'Two', 'Three'].map((t) => node('div', { k: [link(t, 0), link(`${t}-more`, 20)] })) }));
+  assert.equal((cards.k[0] as DomNode).a.others, 'Two-more | Three-more');
+});
+
+test('a link with no text is listed by its address', () => {
+  const icons = groupRepeats(node('div', { k: ['/x', '/y', '/z'].map((href) => node('a', { a: { href }, k: [node('svg')] })) }));
+  assert.equal((icons.k[0] as DomNode).a.others, '/y | /z');
 });
 
 test('siblings of another shape break the run', () => {
