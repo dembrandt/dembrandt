@@ -6,7 +6,7 @@ import { chromium, type Browser } from 'playwright';
 import { parseSitemap } from '../lib/discovery.js';
 import { extractLogo } from '../lib/extractors/logo.js';
 import { inlineLogoForPdf } from '../lib/formatters/pdf.js';
-import { fetchFromPage, isPrivateAddress, pageIsLocal, refusedTarget } from '../lib/public-fetch.js';
+import { fetchFromPage, isPrivateAddress, pageIsLocal, refusedHop, refusedTarget } from '../lib/public-fetch.js';
 
 const PUBLIC = 'http://203.0.113.1/';
 
@@ -248,4 +248,17 @@ test('an MCP target must be http(s), and not a private address unless opted in',
   assert.equal(await refusedTarget('https://intranet.test/', { DEMBRANDT_ALLOW_PRIVATE_FETCH: '1' }, resolve), null);
   assert.match(await refusedTarget('https://nowhere.test/', {}, resolve) ?? '', /does not resolve/);
   assert.match(await refusedTarget('file:///etc/passwd', { DEMBRANDT_ALLOW_PRIVATE_FETCH: '1' }, resolve) ?? '', /http and https/);
+});
+
+test('only a page on this machine leads an MCP run to this machine', async () => {
+  const resolve = async (host: string) => ({ 'site.test': ['93.184.216.34'], 'other.test': ['93.184.216.35'], 'dev.test': ['127.0.0.1'], 'rebind.test': ['127.0.0.1'], 'intranet.test': ['10.0.0.5'] })[host] ?? [];
+  const hop = (to: string, from: string, env = {}) => refusedHop(to, from, env, resolve);
+  for (const to of ['http://127.0.0.1:11434/', 'http://[::1]/', 'http://2130706433/', 'http://rebind.test/']) {
+    assert.match(await hop(to, 'https://site.test/') ?? '', /is this machine/, to);
+    assert.equal(await hop(to, 'http://dev.test:3000/'), null, to);
+  }
+  assert.equal(await hop('https://other.test/', 'https://site.test/'), null);
+  assert.match(await hop('http://127.0.0.1/', 'https://nowhere.test/') ?? '', /is this machine/);
+  assert.match(await hop('http://intranet.test/', 'http://dev.test/') ?? '', /private/);
+  assert.equal(await hop('http://127.0.0.1/', 'https://site.test/', { DEMBRANDT_ALLOW_PRIVATE_FETCH: '1' }), null);
 });

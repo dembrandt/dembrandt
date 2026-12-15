@@ -21,6 +21,7 @@ interface ToolDefinition {
   name: string;
   description: string;
   inputSchema: { type: string; properties?: Record<string, unknown>; required?: string[] };
+  annotations?: { readOnlyHint?: boolean; openWorldHint?: boolean };
 }
 
 interface ToolCallResult {
@@ -91,6 +92,31 @@ test('pure tools accept a job_id in place of an inline extraction', () => {
   const drift = tools.find(t => t.name === 'compute_drift');
   const driftProps = Object.keys(drift?.inputSchema.properties ?? {});
   assert.ok(driftProps.includes('baselineJobId') && driftProps.includes('candidateJobId'));
+});
+
+test('the server tells an agent to open a page once and reuse the job', () => {
+  assert.match(client.getInstructions() ?? '', /open each page once/);
+});
+
+test('every tool says whether it only reads, and whether it reaches the web', () => {
+  for (const tool of tools) {
+    const reachesWeb = 'url' in (tool.inputSchema.properties ?? {});
+    assert.equal(tool.annotations?.readOnlyHint, tool.name !== 'cancel_job', `${tool.name} readOnlyHint`);
+    assert.equal(tool.annotations?.openWorldHint, reachesWeb, `${tool.name} openWorldHint`);
+  }
+});
+
+test('an extraction tool takes a url or a job_id and names both when given neither', async () => {
+  const missing = await call('get_typography', {});
+  assert.equal(missing.isError, true);
+  assert.match(missing.content[0].text, /url.*job_id/);
+  const unknown = await call('get_typography', { job_id: 'job_nope' });
+  assert.equal(unknown.isError, true);
+  assert.match(unknown.content[0].text, /No job found with id: job_nope/);
+});
+
+test('compute_drift names its own parameter when an input is missing', async () => {
+  assert.match((await call('compute_drift', {})).content[0].text, /baseline or baselineJobId/);
 });
 
 test('an unknown job_id is a tool error, not a protocol error', async () => {

@@ -52,6 +52,18 @@ async function addressesOf(url: string, resolve: Resolve, signal?: AbortSignal |
   });
 }
 
+const isLoopback = (address: string) => LOOPBACK.check(embeddedV4(address), isIP(embeddedV4(address)) === 6 ? 'ipv6' : 'ipv4');
+
+/** Why a page may not lead the browser here, or null when it may. Only a page on this machine leads to this machine. */
+export async function refusedHop(url: string, from: string, env: NodeJS.ProcessEnv = process.env, resolve: Resolve = resolveAll): Promise<string | null> {
+  const refused = await refusedTarget(url, env, resolve);
+  if (refused || env.DEMBRANDT_ALLOW_PRIVATE_FETCH === '1') return refused;
+  const [there, here] = await Promise.all([url, from].map((u) => addressesOf(u, resolve).catch((): string[] => [])));
+  if (there.length > 0 && !there.some(isLoopback)) return null;
+  if (here.length > 0 && here.every(isLoopback)) return null;
+  return `${new URL(url).hostname} is this machine, and ${new URL(from).hostname} is not. To extract a local page, pass its own address as url.`;
+}
+
 /** Why an MCP client may not send the browser to this URL, or null when it may. */
 export async function refusedTarget(url: string, env: NodeJS.ProcessEnv = process.env, resolve: Resolve = resolveAll): Promise<string | null> {
   let target: URL;
@@ -60,9 +72,9 @@ export async function refusedTarget(url: string, env: NodeJS.ProcessEnv = proces
   if (env.DEMBRANDT_ALLOW_PRIVATE_FETCH === '1') return null;
   const addresses = await addressesOf(url, resolve).catch(() => null);
   if (!addresses?.length) return `${target.hostname} does not resolve, so it cannot be checked against private addresses.`;
-  const exposed = addresses.filter((a) => isPrivateAddress(a) && !LOOPBACK.check(embeddedV4(a), isIP(embeddedV4(a)) === 6 ? 'ipv6' : 'ipv4'));
+  const exposed = addresses.filter((a) => isPrivateAddress(a) && !isLoopback(a));
   if (exposed.length === 0) return null;
-  return `${target.hostname} is a local or private address. To extract it, set DEMBRANDT_ALLOW_PRIVATE_FETCH=1 in the MCP server config.`;
+  return `${target.hostname} is a local or private address. To extract it, ask the user to set DEMBRANDT_ALLOW_PRIVATE_FETCH=1 in the MCP server config.`;
 }
 
 const MAX_REDIRECTS = 5;
