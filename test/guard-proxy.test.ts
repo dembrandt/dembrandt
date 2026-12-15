@@ -18,12 +18,12 @@ before(async () => {
   server = createServer((req, res) => {
     seen.push(`${req.headers.host}${req.url}`);
     if (req.url === '/hop') { res.writeHead(302, { location: `http://${lan}:${port}/secret` }); res.end(); return; }
-    res.writeHead(200, { 'content-type': 'text/html', 'x-kept': 'yes' });
+    res.writeHead(200, { 'content-type': req.url === '/page' ? 'text/html' : 'text/plain', 'x-kept': 'yes' });
     if (req.url === '/page') {
       res.end(`<h1>ok</h1><iframe src="http://${lan}:${port}/frame"></iframe><img src="http://${lan}:${port}/img"><script>new WebSocket('ws://${lan}:${port}/ws');fetch('http://flip.test:${port}/flip',{mode:'no-cors'}).catch(()=>{})</script>`);
       return;
     }
-    res.end(`<h1>${req.method} ${req.url}</h1>`);
+    res.end(`${req.method} ${req.url}`);
   });
   await new Promise<void>((ok) => server.listen(0, '0.0.0.0', ok));
   port = (server.address() as AddressInfo).port;
@@ -90,7 +90,13 @@ test('a page cannot open WebRTC around the guard', async () => {
     try {
       const page = await launched.newPage();
       await page.goto(`http://127.0.0.1:${port}/plain`);
-      await page.evaluate(`(async () => { const pc = new RTCPeerConnection({ iceServers: [{ urls: ${JSON.stringify(stun)} }] }); pc.createDataChannel('x'); await pc.setLocalDescription(await pc.createOffer()); await new Promise((ok) => setTimeout(ok, 2000)); pc.close(); })()`);
+      await page.evaluate(async (urls) => {
+        const pc = new RTCPeerConnection({ iceServers: [{ urls }] });
+        pc.createDataChannel('x');
+        await pc.setLocalDescription(await pc.createOffer());
+        await new Promise((ok) => setTimeout(ok, 2000));
+        pc.close();
+      }, stun);
       return packets.length;
     } finally {
       await launched.close();
