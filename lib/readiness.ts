@@ -43,6 +43,11 @@ export function settleScript(quietMs: number, remaining: number): string {
   return `(${settleInPage.toString()})(${isContentMutation.toString()}, ${quietMs}, ${remaining})`;
 }
 
+/** Nothing is loading and nothing is changing: what the page shows now is all it will show. */
+export function isFinished(phase: ReadinessPhase): boolean {
+  return phase.networkIdle && phase.fontsSettled && phase.endedBy === 'quiet';
+}
+
 /**
  * Resolves once the network is idle, web fonts are loaded and the DOM stops changing content,
  * or at capMs. Every error is swallowed: readiness is best-effort and must never abort extraction.
