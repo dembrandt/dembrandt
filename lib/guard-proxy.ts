@@ -4,7 +4,6 @@ import type { AddressInfo, LookupFunction } from 'node:net';
 import net, { isIP } from 'node:net';
 import { mayReach } from './public-fetch.js';
 
-/** Resolves every address of a host. Stands in for DNS in tests. */
 export type LookupAll = (host: string, done: (err: Error | null, addresses: Array<{ address: string; family: number }>) => void) => void;
 
 const systemLookup: LookupAll = (host, done) => lookup(host, { all: true }, done);
@@ -20,9 +19,7 @@ class BlockedName extends RefusedHost { code = 'EBLOCKED'; }
 
 export interface GuardProxy {
   server: string;
-  /** Hosts the browser asked for and was not let through to. */
   refused: ReadonlySet<string>;
-  /** The connection error code of each host:port that last failed to connect. */
   failed: ReadonlyMap<string, string>;
   close: () => Promise<void>;
 }
@@ -48,7 +45,6 @@ const REASONS: Record<string, string> = {
   ENETUNREACH: NO_ANSWER,
 };
 
-/** Why opening a page failed, when the guard knows. `failedUrl` is the address that failed, past any redirect. */
 export function guardReason(guard: GuardProxy | null, failedUrl: string | null, message: string): string | null {
   if (!guard || !failedUrl || !/net::ERR_(EMPTY_RESPONSE|TUNNEL_CONNECTION_FAILED)/.test(message)) return null;
   const url = new URL(failedUrl);
@@ -74,11 +70,7 @@ export function guardLaunch(guard: GuardProxy) {
   };
 }
 
-/**
- * A proxy on this machine that every browser connection goes through. It checks the address a host
- * resolved to and connects to that same address, so a redirect, a frame, a subresource or a name that
- * changes its address between check and use cannot reach a private host.
- */
+/** Checks and connects to the same resolved address, so a name that changes its address in between gains nothing. */
 export async function startGuardProxy({ local = false, lookupAll = systemLookup }: { local?: boolean; lookupAll?: LookupAll } = {}): Promise<GuardProxy> {
   const refused = new Set<string>();
   const failed = new Map<string, string>();

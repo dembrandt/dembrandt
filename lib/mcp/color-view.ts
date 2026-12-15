@@ -2,7 +2,6 @@ import type { Extraction } from './options.js';
 
 const DETAIL = ['cssVariables', 'occurrences', 'detected'] as const;
 
-/** The palette and roles an agent builds from. The bulk is named and counted, and returned only with full. */
 export function colorView(data: Extraction, full = false) {
   const wcag = data.wcag ? { wcag: data.wcag } : {};
   if (full || !data.colors) return { url: data.url, colors: data.colors, ...wcag };

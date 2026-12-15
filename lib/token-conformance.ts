@@ -69,7 +69,6 @@ function parseDimensionPx(value: Json | undefined): number | null {
 const PERCENT_SPACES = ['hsl', 'hwb'];
 const PLAIN_SPACES = ['lab', 'lch', 'oklab', 'oklch'];
 
-/** A component token in any space but sRGB, as the CSS that names the same colour. */
 function cssColor(space: Json | undefined, components: Json | undefined): string | null {
   if (typeof space !== 'string' || ['srgb', 'rgb'].includes(space) || !Array.isArray(components) || components.length < 3) return null;
   const [a, b, c] = components;
@@ -128,8 +127,6 @@ function resolveAlias(value: Json, byPath: Map<string, RawToken>, depth = 0): { 
  * Flatten a DTCG document into colour and dimension tokens. Groups pass their
  * `$type` down, `{group.token}` aliases resolve through the whole file, and a
  * typography composite contributes its `fontSize`. Anything else is skipped.
- * An alias the document does not hold itself is looked up in `others`.
- * A colour that cannot be read is named to `onUnreadable`.
  */
 export function readTokenDocument(doc: Json, source: string, others: readonly Json[] = [], onUnreadable: (name: string) => void = () => {}): DesignToken[] {
   if (!isObject(doc)) return [];

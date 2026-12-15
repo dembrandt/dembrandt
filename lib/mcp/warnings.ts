@@ -1,6 +1,5 @@
 import type { Extraction } from './options.js';
 
-/** Every part of a run that failed or was refused, in words an agent can act on. */
 export function runWarnings(data: Extraction): string[] {
   const { robotsWarnings = [], sessionWarnings = [], degraded = [], errors = [] } = data.meta ?? {};
   return [
@@ -40,7 +39,6 @@ export function notReached(first: Extraction, refused: Iterable<string>): void {
   note(first, 'network', `the page asked for local or private addresses: ${hosts.slice(0, NAMED_HOSTS).map((host) => host.slice(0, 100)).join(', ')}${more}`);
 }
 
-/** Names the crawled page its failures belong to, since a merge keeps the failures and loses the page. */
 export function fromPage(page: Extraction): Extraction {
   if (page.meta?.errors) page.meta.errors = page.meta.errors.map(({ stage, reason }) => ({ stage, reason: `on ${page.url}: ${reason}` }));
   return page;

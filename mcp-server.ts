@@ -28,6 +28,8 @@ import { generateShadcnTheme } from "./lib/formatters/shadcn.js";
 import { mergeResults } from "./lib/merger.js";
 import { additionalPages, cookieFilePolicyError, crawledPageOptions, discoveryBudget, extractOptions, isMultiPage, launchArgs } from "./lib/mcp/options.js";
 import type { Extraction, ExtractionRequest } from "./lib/mcp/options.js";
+import type { BrandingResult } from "./lib/types.js";
+import type { ZodType } from "zod";
 import { JobQueue, jobStatusView, resolveExtraction } from "./lib/mcp/jobs.js";
 import { colorView } from "./lib/mcp/color-view.js";
 import { missingFromRun, pageStructure } from "./lib/mcp/page-structure.js";
@@ -450,10 +452,12 @@ async function main() {
 
   // zod 4: z.record needs explicit key + value types; z.record(z.any()) treats
   // the lone arg as the KEY and leaves value undefined, which crashes tools/list.
-  const extract = z
+  const anyExtraction = z
     .record(z.string(), z.any())
     .optional()
     .describe("A dembrandt extraction object. Omit it and pass job_id instead to read a completed extraction straight out of the job queue, which avoids sending the whole extraction back through the model.");
+  const extract = anyExtraction as unknown as ZodType<BrandingResult | undefined>;
+  const completedRuns = jobQueue as Pick<JobQueue<BrandingResult>, "get">;
   const sourceJob = z
     .string()
     .optional()
@@ -470,10 +474,10 @@ async function main() {
       failThreshold: z.number().optional().describe("Score above this yields a 'drift' verdict (default 10)"),
     },
     READS_LOCAL,
-    ({ baseline, candidate, baselineJobId, candidateJobId, failThreshold }: any) => {
-      const a = resolveExtraction(baseline, baselineJobId, "baseline", jobQueue, "baselineJobId");
+    ({ baseline, candidate, baselineJobId, candidateJobId, failThreshold }) => {
+      const a = resolveExtraction(baseline, baselineJobId, "baseline", completedRuns, "baselineJobId");
       if (!a.ok) return errorResult(a.error);
-      const b = resolveExtraction(candidate, candidateJobId, "candidate", jobQueue, "candidateJobId");
+      const b = resolveExtraction(candidate, candidateJobId, "candidate", completedRuns, "candidateJobId");
       if (!b.ok) return errorResult(b.error);
       const report = computeDrift(a.value, b.value, failThreshold != null ? { failThreshold } : {});
       return jsonResult(report);
@@ -489,8 +493,8 @@ async function main() {
       drift: z.any().optional().describe("A drift report from compute_drift, to render the diff banner"),
     },
     READS_LOCAL,
-    ({ result, job_id, drift }: any) => {
-      const source = resolveExtraction(result, job_id, "result", jobQueue);
+    ({ result, job_id, drift }) => {
+      const source = resolveExtraction(result, job_id, "result", completedRuns);
       if (!source.ok) return errorResult(source.error);
       const html = generateHtmlReport(source.value, { drift: drift ?? undefined });
       return { content: [{ type: "text", text: html }] };
@@ -502,8 +506,8 @@ async function main() {
     "Lint a dembrandt extraction for design-system quality issues: WCAG contrast failures, inconsistency (near-duplicate colors, off-scale spacing values, radius sprawl), and duplication. Returns findings with severity (error/warn), category, and a human-readable message, plus summary counts. Pure and synchronous, no browser. Takes either an inline extraction or the job_id of a completed one. Complements compute_drift: drift asks 'did it change', findings asks 'is it good'.",
     { result: extract, job_id: sourceJob },
     READS_LOCAL,
-    ({ result, job_id }: any) => {
-      const source = resolveExtraction(result, job_id, "result", jobQueue);
+    ({ result, job_id }) => {
+      const source = resolveExtraction(result, job_id, "result", completedRuns);
       return source.ok ? jsonResult(withWarnings(computeFindings(source.value), source.value)) : errorResult(source.error);
     },
   );
@@ -513,8 +517,8 @@ async function main() {
     "Convert a dembrandt extraction to W3C Design Tokens (DTCG) format: color, typography, spacing, radius, border, and shadow tokens with $type/$value structure and dembrandt provenance under $extensions. Pure and synchronous, no browser. Takes either an inline extraction or the job_id of a completed one. Use it to hand tokens to Style Dictionary, Figma token plugins, or any DTCG-compatible pipeline.",
     { result: extract, job_id: sourceJob },
     READS_LOCAL,
-    ({ result, job_id }: any) => {
-      const source = resolveExtraction(result, job_id, "result", jobQueue);
+    ({ result, job_id }) => {
+      const source = resolveExtraction(result, job_id, "result", completedRuns);
       return source.ok ? jsonResult(toDtcgTokens(source.value)) : errorResult(source.error);
     },
   );
@@ -524,8 +528,8 @@ async function main() {
     "Render a DESIGN.md brand guide (markdown) from a dembrandt extraction: colors, typography, spacing, surfaces, and components as a human-readable design reference. Pure and synchronous, no browser. Takes either an inline extraction or the job_id of a completed one. Write the output to DESIGN.md in a project so agents and developers build UI against the extracted brand.",
     { result: extract, job_id: sourceJob },
     READS_LOCAL,
-    ({ result, job_id }: any) => {
-      const source = resolveExtraction(result, job_id, "result", jobQueue);
+    ({ result, job_id }) => {
+      const source = resolveExtraction(result, job_id, "result", completedRuns);
       if (!source.ok) return errorResult(source.error);
       return { content: [{ type: "text", text: generateDesignMd(source.value, { version }) }] };
     },
@@ -536,8 +540,8 @@ async function main() {
     "Render a Tailwind v4 @theme CSS block from a dembrandt extraction: colors, typography, spacing, radii and shadows as custom properties, observed values only, with nothing invented. Pure and synchronous, no browser. Takes either an inline extraction or the job_id of a completed one. Write the output to a project's CSS entry point so Tailwind utilities resolve to the measured brand.",
     { result: extract, job_id: sourceJob },
     READS_LOCAL,
-    ({ result, job_id }: any) => {
-      const source = resolveExtraction(result, job_id, "result", jobQueue);
+    ({ result, job_id }) => {
+      const source = resolveExtraction(result, job_id, "result", completedRuns);
       if (!source.ok) return errorResult(source.error);
       return { content: [{ type: "text", text: generateTailwindTheme(source.value, { version }) }] };
     },
@@ -548,8 +552,8 @@ async function main() {
     "Render a shadcn/ui theme from a dembrandt extraction: the :root block and the @theme inline mapping Tailwind v4 needs. A slot is written only where the page supplied a value, and the rest are named in the file header and left at shadcn's own defaults, so no slot is filled with an invented value that reads as measured. Pure and synchronous, no browser. Takes either an inline extraction or the job_id of a completed one.",
     { result: extract, job_id: sourceJob },
     READS_LOCAL,
-    ({ result, job_id }: any) => {
-      const source = resolveExtraction(result, job_id, "result", jobQueue);
+    ({ result, job_id }) => {
+      const source = resolveExtraction(result, job_id, "result", completedRuns);
       if (!source.ok) return errorResult(source.error);
       return { content: [{ type: "text", text: generateShadcnTheme(source.value, { version }) }] };
     },
@@ -576,8 +580,8 @@ async function main() {
       job_id: sourceJob,
     },
     READS_LOCAL,
-    ({ tokens, result, job_id }: any) => {
-      const source = resolveExtraction<Extraction>(result, job_id, "result", jobQueue);
+    ({ tokens, result, job_id }) => {
+      const source = resolveExtraction(result, job_id, "result", completedRuns);
       if (!source.ok) return errorResult(source.error);
       const report = tokenCheck(source.value, tokens);
       return "error" in report ? errorResult(report.error) : jsonResult(withWarnings(report, source.value));
