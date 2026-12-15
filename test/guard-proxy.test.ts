@@ -2,8 +2,9 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, request, type Server } from 'node:http';
 import { createSocket } from 'node:dgram';
+import { once } from 'node:events';
 import { networkInterfaces } from 'node:os';
-import type { AddressInfo } from 'node:net';
+import { connect, createServer as createTcpServer, type AddressInfo } from 'node:net';
 import { chromium, type Browser } from 'playwright';
 import { guardApplies, guardLaunch, guardReason, startGuardProxy, type GuardProxy, type LookupAll } from '../lib/guard-proxy.js';
 
@@ -137,5 +138,42 @@ test('large headers and a bare question mark pass through unchanged', async () =
     await guard.close();
     echo.closeAllConnections();
     echo.close();
+  }
+});
+
+async function tunnel(guard: GuardProxy, target: string) {
+  const client = connect(Number(new URL(guard.server).port), '127.0.0.1');
+  client.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n\r\n`);
+  const [reply] = await once(client, 'data') as [Buffer];
+  return { client, reply };
+}
+
+test('a name the resolver blocks is refused without reading as a private address', async () => {
+  const guard = await startGuardProxy({ lookupAll: (_host, done) => done(null, [{ address: '0.0.0.0', family: 4 }]) });
+  try {
+    const { client, reply } = await tunnel(guard, 'ads.test:443');
+    client.destroy();
+    assert.match(String(reply), /403/);
+    assert.deepEqual([...guard.refused], []);
+    assert.match(guardReason(guard, 'https://ads.test/', 'net::ERR_TUNNEL_CONNECTION_FAILED') ?? '', /blocked by the DNS resolver/);
+  } finally {
+    await guard.close();
+  }
+});
+
+test('a slow reader gets every byte of a tunnel the other end has closed', async () => {
+  const size = 8_000_000;
+  const source = createTcpServer((socket) => { socket.on('error', () => {}); socket.end(Buffer.alloc(size, 1)); });
+  await new Promise<void>((ok) => source.listen(0, '127.0.0.1', ok));
+  const guard = await startGuardProxy({ local: true });
+  try {
+    const { client, reply } = await tunnel(guard, `127.0.0.1:${(source.address() as AddressInfo).port}`);
+    let got = reply.length - (reply.indexOf('\r\n\r\n') + 4);
+    client.on('data', (chunk: Buffer) => { got += chunk.length; client.pause(); setTimeout(() => client.resume(), 2); });
+    await once(client, 'close');
+    assert.equal(got, size);
+  } finally {
+    await guard.close();
+    source.close();
   }
 });

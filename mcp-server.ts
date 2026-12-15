@@ -35,7 +35,7 @@ import { fromPage, leftOut, notReached, withWarnings } from "./lib/mcp/warnings.
 import { attachDom, takeDom } from "./lib/dom/sidecar.js";
 import { isThisMachine, refusedHop, refusedTarget } from "./lib/public-fetch.js";
 import { failedNavigation } from "./lib/extractors/failed-navigation.js";
-import { guardApplies, guardLaunch, guardReason, startGuardProxy, type GuardProxy } from "./lib/guard-proxy.js";
+import { guardApplies, guardLaunch, guardReason, PROXY_HINT, startGuardProxy, type GuardProxy } from "./lib/guard-proxy.js";
 import { checkRobotsTxt, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict, withScheme } from "./lib/robots.js";
 
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
@@ -113,10 +113,17 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
   const pwVersion = createRequire(import.meta.url)("playwright-core/package.json").version;
   const cdpEndpoint = process.env.BROWSER_CDP_ENDPOINT;
   let guard: GuardProxy | null = null;
+  let proxyHint = "";
   try {
     if (guardApplies()) {
-      guard = await startGuardProxy({ local: await isThisMachine(url) });
+      const local = await isThisMachine(url);
+      guard = await startGuardProxy({ local });
+      if (!local) proxyHint = ` ${PROXY_HINT}.`;
     }
+  } catch (err) {
+    return { ok: false, error: `The check for private addresses could not start: it needs to listen on 127.0.0.1. ${err.message}` };
+  }
+  try {
     const walled = guard && guardLaunch(guard);
     browser = cdpEndpoint
       ? await connectCdp(chromium, cdpEndpoint)
@@ -146,7 +153,7 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
     const landedRefused = await refusedHop(first.url, url);
     if (landedRefused) return { ok: false, error: `The page redirected to ${first.url}. ${landedRefused}` };
 
-    const reportRefused = () => { for (const host of guard?.refused ?? []) notReached(first, host); };
+    const reportRefused = () => notReached(first, guard?.refused ?? []);
 
     if (!isMultiPage(options)) {
       reportRefused();
@@ -205,7 +212,7 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
     const known = guardReason(guard, failedNavigation(err), msg);
     if (known) return { ok: false, error: known };
     if (msg.includes("timeout") || msg.includes("Timeout")) {
-      return { ok: false, error: `Extraction timed out for ${url}. Try with slow: true for heavy SPAs.` };
+      return { ok: false, error: `Extraction timed out for ${url}. Try with slow: true for heavy SPAs.${proxyHint}` };
     }
     if (msg.includes("net::ERR_NAME_NOT_RESOLVED")) {
       return { ok: false, error: `Could not resolve ${url}. Check the URL.` };

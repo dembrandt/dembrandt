@@ -30,9 +30,14 @@ export function leftOut(first: Extraction, url: string, reason: string): void {
   note(first, 'page', `${url}: ${reason}`);
 }
 
-export function notReached(first: Extraction, host: string): void {
-  if (first.meta?.errors?.some((e) => e.reason.includes(`led the browser to ${host},`))) return;
-  note(first, 'network', `the page asked for ${host}, a local or private address`);
+const NAMED_HOSTS = 5;
+
+/** The page picks these names, so only a few are repeated to the agent. */
+export function notReached(first: Extraction, refused: Iterable<string>): void {
+  const hosts = [...refused].filter((host) => !first.meta?.errors?.some((e) => e.reason.includes(`led the browser to ${host},`)));
+  if (hosts.length === 0) return;
+  const more = hosts.length > NAMED_HOSTS ? ` and ${hosts.length - NAMED_HOSTS} more` : '';
+  note(first, 'network', `the page asked for local or private addresses: ${hosts.slice(0, NAMED_HOSTS).map((host) => host.slice(0, 100)).join(', ')}${more}`);
 }
 
 /** Names the crawled page its failures belong to, since a merge keeps the failures and loses the page. */

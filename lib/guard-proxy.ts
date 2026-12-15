@@ -9,9 +9,14 @@ export type LookupAll = (host: string, done: (err: Error | null, addresses: Arra
 
 const systemLookup: LookupAll = (host, done) => lookup(host, { all: true }, done);
 const MAX_HEADER_BYTES = 256 * 1024;
+const MAX_REFUSED = 1000;
+const UNSPECIFIED = new Set(['0.0.0.0', '::']);
 const HOP_HEADERS = new Set(['connection', 'keep-alive', 'proxy-connection', 'proxy-authorization']);
 
 export class RefusedHost extends Error {}
+
+/** A blocking resolver answers with the unspecified address: nothing was asked of this network. */
+class BlockedName extends RefusedHost { code = 'EBLOCKED'; }
 
 export interface GuardProxy {
   server: string;
@@ -30,9 +35,11 @@ function forwarded(raw: string[]): string[] {
 
 const endpoint = (url: URL) => `${url.hostname}:${url.port || (url.protocol === 'https:' ? 443 : 80)}`;
 
-const NO_ANSWER = 'did not answer. If this network needs a proxy to reach the web, ask the user to set DEMBRANDT_ALLOW_PRIVATE_FETCH=1: the system proxy is then used, and private addresses are no longer refused';
+export const PROXY_HINT = 'If this network needs a proxy to reach the web, ask the user to set DEMBRANDT_ALLOW_PRIVATE_FETCH=1: the system proxy is then used, and private addresses are no longer refused';
+const NO_ANSWER = `did not answer. ${PROXY_HINT}`;
 const REASONS: Record<string, string> = {
   ECONNREFUSED: 'refused the connection',
+  EBLOCKED: 'is blocked by the DNS resolver of this network',
   ECONNRESET: 'closed the connection',
   ENOTFOUND: 'does not resolve. Check the URL',
   EAI_AGAIN: 'does not resolve. Check the URL',
@@ -81,6 +88,7 @@ export async function startGuardProxy({ local = false, lookupAll = systemLookup 
   const guardedLookup: LookupFunction = (host, options, done) => {
     lookupAll(host, (err, addresses) => {
       if (err) return done(err, []);
+      if (addresses.length > 0 && addresses.every((a) => UNSPECIFIED.has(a.address))) return done(new BlockedName(host), []);
       if (addresses.length === 0 || !addresses.every((a) => mayReach(a.address, local))) return done(new RefusedHost(host), []);
       if (options.all) done(null, addresses);
       else done(null, addresses[0].address, addresses[0].family);
@@ -93,7 +101,7 @@ export async function startGuardProxy({ local = false, lookupAll = systemLookup 
   };
   const note = (url: URL | null, err: NodeJS.ErrnoException) => {
     if (!url) return;
-    if (err instanceof RefusedHost) refused.add(url.hostname);
+    if (err instanceof RefusedHost && !(err instanceof BlockedName)) { if (refused.size < MAX_REFUSED) refused.add(url.hostname); }
     else failed.set(endpoint(url), err.code ?? err.message);
   };
 
@@ -145,7 +153,7 @@ export async function startGuardProxy({ local = false, lookupAll = systemLookup 
         client.pipe(upstream);
       });
       upstream.on('error', (err) => (ready ? client.destroy() : fail(err)));
-      upstream.on('close', () => { open.delete(upstream); if (ready) client.destroy(); });
+      upstream.on('close', () => { open.delete(upstream); if (ready && !upstream.readableEnded) client.destroy(); });
       client.on('close', () => upstream.destroy());
     } catch (err) {
       fail(err as Error);
