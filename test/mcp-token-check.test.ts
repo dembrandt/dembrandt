@@ -45,12 +45,15 @@ test('a length named after text is not a font size, and a font size named by siz
   const px = (value: string) => ({ $type: 'dimension', $value: value });
   const report = check(page(), [COLORS, { spacing: { text: px('12px'), body: px('14px') }, text: { lineHeight: px('24px') } }]);
   assert.match(report.notChecked ?? '', /fontSize/);
-  assert.equal(check(page(), { text: { size: px('16px') } }).categories.fontSize?.offToken, 0);
+  const sizes = [{ text: { size: px('16px') } }, { container: { fontSize: { sm: px('16px') } } }, { fontSizes: { containerTitle: px('16px') } }, { typography: { newsletter: { size: px('16px') } } }, { grid: { header: { $type: 'fontSize', $value: '16px' } } }];
+  for (const doc of sizes) assert.equal(check(page(), doc).categories.fontSize?.offToken, 0, JSON.stringify(doc));
 });
 
 test('a colour that cannot be read is named', () => {
   const wide = { $type: 'color', $value: { colorSpace: 'prophoto-rgb', components: [0.1, 0.2, 0.3] } };
-  assert.match(check(page(), [COLORS, { wide }]).unreadable ?? '', /wide$/);
+  const mixed = check(page(), [COLORS, { wide }]);
+  assert.match(mixed.unreadable ?? '', /wide$/);
+  assert.equal('skipped' in mixed, false);
   const only = tokenCheck(page(), { wide });
   assert.ok('error' in only && /colour space/.test(only.error));
   const named = { $type: 'color', $value: { colorSpace: 'RGB', components: [0, 0, 1] } };

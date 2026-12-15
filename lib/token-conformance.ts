@@ -9,6 +9,8 @@ export interface DesignToken {
   /** Lowercase hex for a colour, pixels for a dimension. A `dimension` is one whose name says neither radius nor font size. */
   value: string | number;
   source: string;
+  /** The document itself types it `fontSize`, so its name decides nothing. */
+  typed?: true;
 }
 
 export type ConformanceCategory = 'color' | 'radius' | 'fontSize';
@@ -151,7 +153,7 @@ export function readTokenDocument(doc: Json, source: string, others: readonly Js
       else onUnreadable(t.path);
     } else if (type === 'dimension' || type === 'fontSize') {
       const px = parseDimensionPx(resolved.value);
-      if (px !== null) tokens.push({ name: t.path, kind: type === 'fontSize' ? 'fontSize' : dimensionKind(t.path), value: px, source });
+      if (px !== null) tokens.push({ name: t.path, kind: type === 'fontSize' ? 'fontSize' : dimensionKind(t.path), value: px, source, ...(type === 'fontSize' && { typed: true as const }) });
     }
   }
   return tokens;
@@ -164,7 +166,9 @@ export function parseTokenFile(text: string, source: string, onUnreadable?: (nam
   } catch {
     throw new Error(`${source}: not valid JSON`);
   }
-  const tokens = readTokenDocument(doc, source, [], onUnreadable);
+  const unreadable: string[] = [];
+  const tokens = readTokenDocument(doc, source, [], (name) => { unreadable.push(name); onUnreadable?.(name); });
+  if (tokens.length === 0 && unreadable.length > 0) throw new Error(`${source}: no token could be read, unknown colour form or colour space: ${unreadable.slice(0, 5).join(', ')}`);
   if (tokens.length === 0) throw new Error(`${source}: no colour or dimension tokens found`);
   return tokens;
 }
