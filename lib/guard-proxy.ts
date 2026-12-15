@@ -8,6 +8,7 @@ import { mayReach } from './public-fetch.js';
 export type LookupAll = (host: string, done: (err: Error | null, addresses: Array<{ address: string; family: number }>) => void) => void;
 
 const systemLookup: LookupAll = (host, done) => lookup(host, { all: true }, done);
+const MAX_HEADER_BYTES = 256 * 1024;
 const HOP_HEADERS = new Set(['connection', 'keep-alive', 'proxy-connection', 'proxy-authorization']);
 
 export class RefusedHost extends Error {}
@@ -16,7 +17,7 @@ export interface GuardProxy {
   server: string;
   /** Hosts the browser asked for and was not let through to. */
   refused: ReadonlySet<string>;
-  /** The connection error code of each host that did not answer. */
+  /** The connection error code of each host:port that last failed to connect. */
   failed: ReadonlyMap<string, string>;
   close: () => Promise<void>;
 }
@@ -27,11 +28,43 @@ function forwarded(raw: string[]): string[] {
   return out;
 }
 
-/** The refused host behind a failed navigation, when that is why it failed. */
-export function refusedBy(guard: GuardProxy | null, message: string): string | null {
-  if (!guard || !/net::ERR_(EMPTY_RESPONSE|TUNNEL_CONNECTION_FAILED)/.test(message)) return null;
-  const host = [...guard.refused].at(-1);
-  return host ? `The page led the browser to ${host}, a local or private address.` : null;
+const endpoint = (url: URL) => `${url.hostname}:${url.port || (url.protocol === 'https:' ? 443 : 80)}`;
+
+const NO_ANSWER = 'did not answer. If this network needs a proxy to reach the web, ask the user to set DEMBRANDT_ALLOW_PRIVATE_FETCH=1: the system proxy is then used, and private addresses are no longer refused';
+const REASONS: Record<string, string> = {
+  ECONNREFUSED: 'refused the connection',
+  ECONNRESET: 'closed the connection',
+  ENOTFOUND: 'does not resolve. Check the URL',
+  EAI_AGAIN: 'does not resolve. Check the URL',
+  ETIMEDOUT: NO_ANSWER,
+  EHOSTUNREACH: NO_ANSWER,
+  ENETUNREACH: NO_ANSWER,
+};
+
+/** Why opening a page failed, when the guard knows. `failedUrl` is the address that failed, past any redirect. */
+export function guardReason(guard: GuardProxy | null, failedUrl: string | null, message: string): string | null {
+  if (!guard || !failedUrl || !/net::ERR_(EMPTY_RESPONSE|TUNNEL_CONNECTION_FAILED)/.test(message)) return null;
+  const url = new URL(failedUrl);
+  if (guard.refused.has(url.hostname)) {
+    return `The page led the browser to ${url.hostname}, a local or private address. To allow it, ask the user to set DEMBRANDT_ALLOW_PRIVATE_FETCH=1 in the MCP server config.`;
+  }
+  const reason = REASONS[guard.failed.get(endpoint(url)) ?? ''];
+  return reason ? `${endpoint(url)} ${reason}.` : null;
+}
+
+/** On Linux the browser takes its proxy from the environment. A network that needs one has no direct way out. */
+export function guardApplies(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): boolean {
+  if (env.DEMBRANDT_ALLOW_PRIVATE_FETCH === '1' || env.BROWSER_CDP_ENDPOINT) return false;
+  const proxied = ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy'].some((name) => env[name]);
+  return !(platform === 'linux' && proxied);
+}
+
+/** Launch settings that send everything through the guard. WebRTC would otherwise open UDP around any proxy. */
+export function guardLaunch(guard: GuardProxy) {
+  return {
+    proxy: { server: guard.server, bypass: '<-loopback>' },
+    args: ['--force-webrtc-ip-handling-policy=disable_non_proxied_udp'],
+  };
 }
 
 /**
@@ -58,18 +91,21 @@ export async function startGuardProxy({ local = false, lookupAll = systemLookup 
     if (isIP(host) && !mayReach(host, local)) throw new RefusedHost(host);
     return { host, port: Number(url.port || 80), lookup: guardedLookup };
   };
-  const note = (host: string, err: NodeJS.ErrnoException) => {
-    if (err instanceof RefusedHost) refused.add(host);
-    else failed.set(host, err.code ?? err.message);
+  const note = (url: URL | null, err: NodeJS.ErrnoException) => {
+    if (!url) return;
+    if (err instanceof RefusedHost) refused.add(url.hostname);
+    else failed.set(endpoint(url), err.code ?? err.message);
   };
 
-  const server = http.createServer((req, res) => {
-    let host = '';
-    const fail = (err: Error) => { note(host, err); res.destroy(); };
+  const server = http.createServer({ maxHeaderSize: MAX_HEADER_BYTES }, (req, res) => {
+    let url: URL | null = null;
+    const fail = (err: Error) => { note(url, err); res.destroy(); };
     try {
-      const url = new URL(req.url ?? '');
-      host = url.hostname;
-      const upstream = http.request({ ...target(url), agent, method: req.method, path: url.pathname + url.search, headers: forwarded(req.rawHeaders), setHost: false, insecureHTTPParser: true }, (answer) => {
+      const asked = new URL(req.url ?? '');
+      url = asked;
+      const path = (req.url ?? '').replace(/^[^:]+:\/\/[^/?#]*/, '') || '/';
+      const upstream = http.request({ ...target(asked), agent, method: req.method, path, headers: forwarded(req.rawHeaders), setHost: false, insecureHTTPParser: true, maxHeaderSize: MAX_HEADER_BYTES }, (answer) => {
+        failed.delete(endpoint(asked));
         try {
           res.writeHead(answer.statusCode ?? 502, answer.statusMessage, forwarded(answer.rawHeaders));
           answer.on('error', () => res.destroy());
@@ -79,6 +115,7 @@ export async function startGuardProxy({ local = false, lookupAll = systemLookup 
         }
       });
       upstream.on('error', fail);
+      upstream.on('upgrade', (_answer, socket) => { socket.destroy(); res.destroy(); });
       res.on('close', () => upstream.destroy());
       req.pipe(upstream);
     } catch (err) {
@@ -87,20 +124,21 @@ export async function startGuardProxy({ local = false, lookupAll = systemLookup 
   });
 
   server.on('connect', (req, client: net.Socket, head) => {
-    let host = '';
+    let url: URL | null = null;
     const fail = (err: Error) => {
-      note(host, err);
+      note(url, err);
       client.end(`HTTP/1.1 ${err instanceof RefusedHost ? '403 Forbidden' : '502 Bad Gateway'}\r\n\r\n`);
     };
     client.on('error', () => client.destroy());
     try {
-      const url = new URL(`http://${req.url}`);
-      host = url.hostname;
-      const upstream = net.connect(target(url));
+      const asked = new URL(`http://${req.url}`);
+      url = asked;
+      const upstream = net.connect(target(asked));
       open.add(upstream);
       let ready = false;
       upstream.once('connect', () => {
         ready = true;
+        failed.delete(endpoint(asked));
         client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
         if (head.length > 0) upstream.write(head);
         upstream.pipe(client);

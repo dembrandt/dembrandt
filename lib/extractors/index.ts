@@ -39,6 +39,7 @@ import { switchToDark } from './color-scheme.js';
 import type { Browser, Page } from 'playwright';
 import type { ExtractOptions, BrandingResult, Spinner, ExtractorError, WcagPair } from '../types.js';
 import type { VoiceResult } from '../voice/index.js';
+import { setFailedNavigation, trackNavigation } from './failed-navigation.js';
 import { authOrigins, authScopeWarning, credentialUrlFor, scopeHeaders } from './auth-scope.js';
 import { waitForSettled, type ReadinessPhase } from '../readiness.js';
 import { count } from '../plural.js';
@@ -450,6 +451,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
   }
 
   const page = await closingOnError(context.newPage());
+  const failedUrl = trackNavigation(page);
   const warnIfOffSite = () => {
     const unsent = authScopeWarning(page.url(), origins, !!httpCredentials || Object.keys(scopedHeaders).length > 0);
     if (!unsent || sessionWarnings.includes(unsent)) return;
@@ -1443,8 +1445,9 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         const statesFailing = wcag.filter(p => p.source === 'state' && !passesAA(p)).length;
         log(color.success(`  ✓ WCAG: ${staticPassing}/${staticTotal} pairs pass AA`) +
           (statesFailing ? color.warning(` · ${statesFailing} state pair(s) fail`) : ''));
-      } catch {
+      } catch (err) {
         spinner.stop();
+        extractorErrors.push({ stage: 'wcag', reason: err instanceof Error ? err.message : String(err) });
       }
 
       bindContrastToPalette(colors.palette, wcag);
@@ -1575,6 +1578,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
 
     return result;
   } catch (error) {
+    setFailedNavigation(error, failedUrl());
     spinner.fail("Extraction failed");
     console.error(`  ↳ Error during extraction: ${error.message}`);
     console.error(`  ↳ URL: ${url}`);

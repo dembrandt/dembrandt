@@ -1,12 +1,16 @@
 import type { Extraction } from './options.js';
 
+/** Every part of a run that failed or was refused, in words an agent can act on. */
 export function runWarnings(data: Extraction): string[] {
+  const { robotsWarnings = [], sessionWarnings = [], degraded = [], errors = [] } = data.meta ?? {};
   return [
-    ...(data.meta?.robotsWarnings ?? []),
-    ...(data.meta?.errors ?? []).map(({ stage, reason }) => {
+    ...sessionWarnings,
+    ...robotsWarnings,
+    ...degraded.map((stage) => `The ${stage} pass failed, so what it adds is missing from this answer.`),
+    ...errors.map(({ stage, reason }) => {
       if (stage === 'page') return `Page left out: ${reason}`;
       if (stage === 'network') return `Not loaded: ${reason}`;
-      return `${stage} could not be read, so its values are missing, not absent from the page: ${reason}`;
+      return `Reading ${stage} failed, so its values are missing or incomplete: ${reason}`;
     }),
   ];
 }
@@ -27,5 +31,12 @@ export function leftOut(first: Extraction, url: string, reason: string): void {
 }
 
 export function notReached(first: Extraction, host: string): void {
+  if (first.meta?.errors?.some((e) => e.reason.includes(`led the browser to ${host},`))) return;
   note(first, 'network', `the page asked for ${host}, a local or private address`);
+}
+
+/** Names the crawled page its failures belong to, since a merge keeps the failures and loses the page. */
+export function fromPage(page: Extraction): Extraction {
+  if (page.meta?.errors) page.meta.errors = page.meta.errors.map(({ stage, reason }) => ({ stage, reason: `on ${page.url}: ${reason}` }));
+  return page;
 }

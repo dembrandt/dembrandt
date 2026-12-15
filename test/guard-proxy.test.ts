@@ -1,10 +1,11 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer, type Server } from 'node:http';
+import { createServer, request, type Server } from 'node:http';
+import { createSocket } from 'node:dgram';
 import { networkInterfaces } from 'node:os';
 import type { AddressInfo } from 'node:net';
 import { chromium, type Browser } from 'playwright';
-import { refusedBy, startGuardProxy, type GuardProxy, type LookupAll } from '../lib/guard-proxy.js';
+import { guardApplies, guardLaunch, guardReason, startGuardProxy, type GuardProxy, type LookupAll } from '../lib/guard-proxy.js';
 
 const lan = Object.values(networkInterfaces()).flat().find((i) => i && i.family === 'IPv4' && !i.internal)?.address;
 const seen: string[] = [];
@@ -63,7 +64,6 @@ test('a frame, an image, a socket and a name that turns private never reach the 
 test('a redirect to a private host fails before the request is made', { skip: !lan && 'no network interface' }, async () => {
   const { response, refused } = await open('/hop', true);
   assert.ok(response instanceof Error);
-  assert.match(refusedBy({ refused: new Set(refused) } as unknown as GuardProxy, response.message) ?? '', /led the browser to/);
   assert.deepEqual(refused, [lan]);
   assert.ok(!seen.some((s) => s.includes('/secret')));
 });
@@ -75,4 +75,67 @@ test('a run for a public page reaches nothing on this machine', async () => {
     assert.deepEqual(refused, [host]);
   }
   assert.deepEqual(seen, []);
+});
+
+test('a page cannot open WebRTC around the guard', async () => {
+  const packets: number[] = [];
+  const socket = createSocket('udp4', (m) => packets.push(m.length));
+  await new Promise<void>((ok) => socket.bind(0, '127.0.0.1', ok));
+  const stun = `stun:127.0.0.1:${socket.address().port}`;
+  const probe = async (walled: boolean) => {
+    packets.length = 0;
+    const guard = await startGuardProxy({ local: true, lookupAll: names });
+    const launched = await chromium.launch(walled ? guardLaunch(guard) : { proxy: guardLaunch(guard).proxy });
+    try {
+      const page = await launched.newPage();
+      await page.goto(`http://127.0.0.1:${port}/plain`);
+      await page.evaluate(`(async () => { const pc = new RTCPeerConnection({ iceServers: [{ urls: ${JSON.stringify(stun)} }] }); pc.createDataChannel('x'); await pc.setLocalDescription(await pc.createOffer()); await new Promise((ok) => setTimeout(ok, 2000)); pc.close(); })()`);
+      return packets.length;
+    } finally {
+      await launched.close();
+      await guard.close();
+    }
+  };
+  try {
+    assert.ok((await probe(false)) > 0, 'the probe sends nothing even without the policy, so it proves nothing');
+    assert.equal(await probe(true), 0);
+  } finally {
+    socket.close();
+  }
+});
+
+test('a failed page is explained by its own address, never by another host the run was refused', () => {
+  const guard = { refused: new Set(['10.0.0.5']), failed: new Map([['dead.test:443', 'ENOTFOUND'], ['127.0.0.1:4000', 'ECONNREFUSED']]) } as unknown as GuardProxy;
+  const empty = 'page.goto: net::ERR_EMPTY_RESPONSE';
+  assert.match(guardReason(guard, 'http://10.0.0.5/x', empty) ?? '', /led the browser to 10\.0\.0\.5/);
+  assert.match(guardReason(guard, 'https://dead.test/', 'net::ERR_TUNNEL_CONNECTION_FAILED') ?? '', /dead\.test:443 does not resolve/);
+  assert.equal(guardReason(guard, 'http://127.0.0.1:3000/', empty), null);
+  assert.equal(guardReason(guard, 'http://127.0.0.1:4000/', 'Timeout 90000ms exceeded'), null);
+  assert.equal(guardReason(guard, null, empty), null);
+});
+
+test('the guard stands aside for an opt-out, a given browser, and a proxy the browser reads from the environment', () => {
+  assert.equal(guardApplies({}, 'linux'), true);
+  assert.equal(guardApplies({ HTTPS_PROXY: 'http://proxy:3128' }, 'darwin'), true);
+  assert.equal(guardApplies({ HTTPS_PROXY: 'http://proxy:3128' }, 'linux'), false);
+  assert.equal(guardApplies({ DEMBRANDT_ALLOW_PRIVATE_FETCH: '1' }, 'darwin'), false);
+  assert.equal(guardApplies({ BROWSER_CDP_ENDPOINT: 'http://localhost:9222' }, 'darwin'), false);
+});
+
+test('large headers and a bare question mark pass through unchanged', async () => {
+  const echo = createServer({ maxHeaderSize: 200_000 }, (req, res) => { res.writeHead(200, { 'x-big': 'b'.repeat(60_000), 'x-url': req.url ?? '' }); res.end('ok'); });
+  await new Promise<void>((ok) => echo.listen(0, '127.0.0.1', ok));
+  const guard = await startGuardProxy({ local: true });
+  const { port: to } = echo.address() as AddressInfo;
+  try {
+    const headers = await new Promise<Record<string, unknown>>((ok, bad) => {
+      request({ host: '127.0.0.1', port: Number(new URL(guard.server).port), path: `http://127.0.0.1:${to}/url?`, maxHeaderSize: 200_000 }, (res) => { res.resume(); ok(res.headers); }).on('error', bad).end();
+    });
+    assert.equal(headers['x-url'], '/url?');
+    assert.equal(String(headers['x-big']).length, 60_000);
+  } finally {
+    await guard.close();
+    echo.closeAllConnections();
+    echo.close();
+  }
 });
