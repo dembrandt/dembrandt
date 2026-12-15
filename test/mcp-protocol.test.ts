@@ -115,6 +115,10 @@ test('an extraction tool takes a url or a job_id and names both when given neith
   assert.match(unknown.content[0].text, /No job found with id: job_nope/);
 });
 
+test('compute_drift names its own parameter when an input is missing', async () => {
+  assert.match((await call('compute_drift', {})).content[0].text, /baseline or baselineJobId/);
+});
+
 test('an unknown job_id is a tool error, not a protocol error', async () => {
   const res = await call('get_findings', { job_id: 'job_nope' });
   assert.equal(res.isError, true);

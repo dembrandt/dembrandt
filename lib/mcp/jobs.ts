@@ -186,7 +186,7 @@ export function jobStatusView(id: string, job: Job<unknown>, includeResult: bool
   const view: Record<string, unknown> = { job_id: id, status: job.status, url: job.url };
   if (job.status === 'completed') {
     if (includeResult) view.result = job.result;
-    else view.next = 'Pass this job_id to get_color_palette, get_typography or another get_ tool to read one section, or to generate_design_md, export_dtcg, get_findings or another tool. Call again with include_result: true for the raw extraction.';
+    else view.next = 'Pass this job_id to get_color_palette, get_typography or another get_ tool to read one section, or to generate_design_md, export_dtcg, get_findings or another tool. Call again with include_result: true for the answer of the tool that started the job.';
   }
   return view;
 }
@@ -205,9 +205,10 @@ export function resolveExtraction<T>(
   jobId: string | undefined,
   label: string,
   queue: Pick<JobQueue<T>, 'get'>,
+  jobParam = 'job_id',
 ): Resolved<T> {
   if (inline && Object.keys(inline as object).length > 0) return { ok: true, value: inline };
-  if (!jobId) return { ok: false, error: `Pass either ${label} or job_id.` };
+  if (!jobId) return { ok: false, error: `Pass either ${label} or ${jobParam}.` };
   const job = queue.get(jobId);
   if (!job) return { ok: false, error: `No job found with id: ${jobId}` };
   if (job.status !== 'completed') return { ok: false, error: `Job ${jobId} is ${job.status}, not completed.${isPending(job.status) ? ' Wait on it with get_job_status.' : ''}` };

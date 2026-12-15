@@ -86,6 +86,7 @@ before(async () => {
   server = createServer((req, res) => {
     if (req.url === '/robots.txt') { res.writeHead(404); res.end(); return; }
     if (req.url === '/hop') { res.writeHead(302, { location: `http://0.0.0.0:${(server.address() as { port: number }).port}/` }); res.end(); return; }
+    if (req.url === '/broken') { req.socket.destroy(); return; }
     if (req.url === '/once') pageLoads++;
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(PAGE);
@@ -164,6 +165,14 @@ test('a crawl widens the tokens and leaves the structure the requested page\'s',
 test('the token tools still return no page structure', { timeout: 180_000 }, async () => {
   const tokens = await call('get_design_tokens', { url: origin, sync: true });
   assert.ok(!('dom' in tokens));
+});
+
+test('a crawl names the pages it left out, and why', { timeout: 180_000 }, async () => {
+  const result = await call('get_spacing', { url: origin, sync: true, paths: ['/broken', '/hop'] });
+  assert.ok(result.spacing, 'the pages that loaded are not returned');
+  assert.equal(result.warnings.length, 2);
+  assert.match(result.warnings.join('\n'), /Page left out: \S+\/broken: /);
+  assert.match(result.warnings.join('\n'), /Page left out: \S+\/hop: 0\.0\.0\.0 is a local or private address/);
 });
 
 test('a page that redirects to a private address is refused, not returned', { timeout: 180_000 }, async () => {

@@ -31,8 +31,9 @@ import type { Extraction, ExtractionRequest } from "./lib/mcp/options.js";
 import { JobQueue, jobStatusView, resolveExtraction } from "./lib/mcp/jobs.js";
 import { colorView } from "./lib/mcp/color-view.js";
 import { missingFromRun, pageStructure } from "./lib/mcp/page-structure.js";
+import { leftOut, withWarnings } from "./lib/mcp/warnings.js";
 import { attachDom, takeDom } from "./lib/dom/sidecar.js";
-import { refusedTarget } from "./lib/public-fetch.js";
+import { refusedHop, refusedTarget } from "./lib/public-fetch.js";
 import { checkRobotsTxt, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict, withScheme } from "./lib/robots.js";
 
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
@@ -134,7 +135,7 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
       first.meta.robotsWarnings = [`robots.txt disallows ${url} (rule: "${verdict.rule}")`];
     }
 
-    const landedRefused = await refusedTarget(first.url);
+    const landedRefused = await refusedHop(first.url, url);
     if (landedRefused) return { ok: false, error: `The page redirected to ${first.url}. ${landedRefused}` };
 
     if (!isMultiPage(options)) {
@@ -142,8 +143,12 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
       return { ok: true, data: first };
     }
 
-    let extraUrls = (await Promise.all((await additionalPages(first, url, options)).map(async (u) => ((await refusedTarget(u)) ? null : u))))
-      .filter((u): u is string => u !== null);
+    let extraUrls: string[] = [];
+    for (const u of await additionalPages(first, url, options)) {
+      const refusal = await refusedHop(u, url);
+      if (refusal) leftOut(first, u, refusal);
+      else extraUrls.push(u);
+    }
     delete first._discoveredLinks;
 
     if (extraUrls.length > 0) {
@@ -165,12 +170,15 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
       await new Promise((r) => setTimeout(r, 1500 + Math.random() * 1500));
       try {
         const pageResult: Extraction = await extractBranding(pageUrl, nullSpinner, browser, crawledPageOptions(options, version, url));
-        if (await refusedTarget(pageResult.url)) continue;
+        const refusal = await refusedHop(pageResult.url, url);
+        if (refusal || redirectedOffSite(pageResult.url, pageUrl, first.url)) {
+          leftOut(first, pageUrl, refusal ?? `it redirected to ${new URL(pageResult.url).host}`);
+          continue;
+        }
         delete pageResult._discoveredLinks;
-        if (redirectedOffSite(pageResult.url, pageUrl, first.url)) continue;
         results.push(pageResult);
-      } catch {
-        // A page that fails to load is dropped; the merge still carries the rest.
+      } catch (err) {
+        leftOut(first, pageUrl, err instanceof Error ? err.message.split("\n")[0] : String(err));
       }
     }
 
@@ -219,12 +227,13 @@ function toolHandler(pick, extraOptions = {}) {
   return async (params) => {
     const { url, job_id, sync, ...rest } = params;
     const opts = { ...rest, ...extraOptions };
+    const view = (data: Extraction) => withWarnings(pick(data, opts), data);
 
     if (job_id) {
       const source = resolveExtraction<Extraction>(undefined, job_id, "url", jobQueue);
       if (!source.ok) return errorResult(source.error);
       const missing = missingFromRun(source.value, opts);
-      return missing ? errorResult(missing) : jsonResult(pick(source.value, opts));
+      return missing ? errorResult(missing) : jsonResult(view(source.value));
     }
     if (!url) return errorResult("Pass url to open a page, or the job_id of a completed run to read from it.");
 
@@ -234,10 +243,10 @@ function toolHandler(pick, extraOptions = {}) {
     if (sync) {
       const result = await runExtraction(url, opts);
       if (!result.ok) return errorResult(result.error);
-      return jsonResult(pick(result.data, opts));
+      return jsonResult(view(result.data));
     }
 
-    const jobId = jobQueue.enqueue(url, opts, (data) => pick(data, opts));
+    const jobId = jobQueue.enqueue(url, opts, view);
     return jsonResult({ job_id: jobId, status: "queued" });
   };
 }
@@ -249,6 +258,7 @@ const INSTRUCTIONS = [
   "1. Start with get_design_tokens, or with get_page_structure when you also need the layout. It returns a job_id.",
   "2. Wait with get_job_status and wait_seconds: 50 until the status is completed. A run takes 15 to 40 seconds.",
   "3. Pass that job_id to the other tools: get_color_palette, get_typography and the other get_ tools read one section, get_findings and compute_drift judge it, export_ and generate_ tools write files.",
+  "Read warnings in an answer: they name what could not be read, which is not the same as a page without it.",
   "A whole extraction is large. Read the section you need instead of include_result: true.",
 ].join("\n");
 
@@ -435,9 +445,9 @@ async function main() {
     },
     READS_LOCAL,
     ({ baseline, candidate, baselineJobId, candidateJobId, failThreshold }: any) => {
-      const a = resolveExtraction(baseline, baselineJobId, "baseline", jobQueue);
+      const a = resolveExtraction(baseline, baselineJobId, "baseline", jobQueue, "baselineJobId");
       if (!a.ok) return errorResult(a.error);
-      const b = resolveExtraction(candidate, candidateJobId, "candidate", jobQueue);
+      const b = resolveExtraction(candidate, candidateJobId, "candidate", jobQueue, "candidateJobId");
       if (!b.ok) return errorResult(b.error);
       const report = computeDrift(a.value, b.value, failThreshold != null ? { failThreshold } : {});
       return jsonResult(report);
@@ -560,7 +570,7 @@ async function main() {
 
   server.tool(
     "check_robots",
-    "Ask whether robots.txt allows extracting a URL, before spending a browser run on it. Returns the verdict, the rule that decided it, and the robots.txt status. A 404 or 410 means no robots.txt and everything is allowed; any other unreadable response is treated as a refusal. Cheap and synchronous: one HTTP request, no browser.",
+    "Ask whether robots.txt allows extracting a URL, before spending a browser run on it. Optional: every run checks robots.txt itself and reports what it disallows under warnings. Returns the verdict, the rule that decided it, and the robots.txt status. A 404 or 410 means no robots.txt and everything is allowed; any other unreadable response is treated as a refusal. Cheap and synchronous: one HTTP request, no browser.",
     { url: z.string().describe("The URL you intend to extract") },
     READS_PAGE,
     async ({ url: target }: { url: string }) => {
@@ -582,11 +592,11 @@ async function main() {
 
   server.tool(
     "get_job_status",
-    "Wait for an async extraction job and report its status (queued/running/completed/failed/cancelled). Set wait_seconds to block until the job finishes instead of polling. The result is left out by default, since a full extraction runs to hundreds of kilobytes: hand the job_id to generate_design_md, export_dtcg, get_findings or the other tools, or set include_result for the raw extraction.",
+    "Wait for an async extraction job and report its status (queued/running/completed/failed/cancelled). Set wait_seconds to block until the job finishes instead of polling. The result is left out by default, since a full extraction runs to hundreds of kilobytes: hand the job_id to generate_design_md, export_dtcg, get_findings or the other tools, or set include_result for the answer of the tool that started the job.",
     {
       job_id: z.string().describe("The job_id returned by an extraction tool"),
       wait_seconds: z.number().int().min(0).max(50).default(0).describe("Block up to this many seconds for the job to finish; returns as soon as it does"),
-      include_result: z.boolean().default(false).describe("Include the raw extraction. Large: prefer passing job_id to another tool"),
+      include_result: z.boolean().default(false).describe("Include the answer of the tool that started the job. Can be large: prefer passing job_id to another tool"),
     },
     READS_LOCAL,
     async ({ job_id, wait_seconds, include_result }) => {
