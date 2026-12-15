@@ -1,8 +1,8 @@
 # Changelog
 
-## [0.48.0] - 2026-12-13
+## [0.48.0] - 2026-12-15
 
-A hardening release: safer under an agent, and no value moves.
+A hardening release: safer under an agent, and the primary colour holds.
 
 ### Security
 - The MCP server refuses a target that is not http or https, or that resolves to a private, link-local or cloud metadata address. The check runs again on where the page landed, on every crawled page and in `check_robots`. A host that does not resolve is refused, not let through. Loopback stays open for local development; `DEMBRANDT_ALLOW_PRIVATE_FETCH=1` in the server config opens the rest (#347)
