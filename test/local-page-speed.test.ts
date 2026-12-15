@@ -13,7 +13,8 @@ const LATE = `<!doctype html><title>x</title><body><p>Loading</p><script>fetch('
 const RENDER = `document.body.innerHTML = '<main style="width:600px;height:400px"><button style="background:#0f766e;color:#fff">Late button</button></main>'`;
 const TIMER = `<!doctype html><title>x</title><body><p>Loading</p><script>setTimeout(() => { ${RENDER} }, 5000)</script></body>`;
 const SOCKET = `<!doctype html><title>x</title><body><div id="root"></div><script>new WebSocket('ws://' + location.host).onmessage = () => { ${RENDER} }</script></body>`;
-const PAGES: Record<string, string> = { '/late': LATE, '/timer': TIMER, '/socket': SOCKET };
+const IMAGE = '<!doctype html><title>x</title><body><svg width="120" height="60"><rect width="120" height="60" fill="#0f766e"/></svg></body>';
+const PAGES: Record<string, string> = { '/late': LATE, '/timer': TIMER, '/socket': SOCKET, '/image': IMAGE };
 const loads: string[] = [];
 let server: Server;
 let origin: string;
@@ -47,6 +48,11 @@ test('a small finished local page is read once, without a second wait or a reloa
   assert.ok(Date.now() - start < 30_000, `took ${Date.now() - start}ms`);
   assert.equal(loads.filter((u) => u === '/small').length, 1);
   assert.ok(result.colors.palette.some((c) => c.normalized === '#7c3aed'));
+});
+
+test('a local page that shows only an image is not loaded again', { timeout: 180_000 }, async () => {
+  await extractBranding(`${origin}/image`, spinner, browser, { navigationTimeout: 90000 });
+  assert.equal(loads.filter((u) => u === '/image').length, 1);
 });
 
 test('a local page that is still fetching is waited for', { timeout: 180_000 }, async () => {

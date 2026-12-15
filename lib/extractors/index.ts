@@ -772,11 +772,14 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         log(color.success(`  ✓ Page fully loaded and stable`));
 
         spinner.start("Validating page content...");
-        const [contentLength, visibleLength] = await page.evaluate(() => [document.body.textContent.length, document.body.innerText.trim().length]);
+        const [contentLength, showsSomething] = await page.evaluate((): [number, boolean] => [
+          document.body.textContent.length,
+          document.body.innerText.trim().length > 0 || [...document.querySelectorAll('img, svg, canvas, video, input')].some((el) => el.getBoundingClientRect().width > 0),
+        ]);
         lastContentLength = contentLength;
         spinner.stop();
 
-        if (contentLength > 100 || (finishedLocally && visibleLength > 0)) {
+        if (contentLength > 100 || (finishedLocally && showsSomething)) {
           log(color.success(`  ✓ Content validated: ${contentLength} chars`));
           break;
         }
