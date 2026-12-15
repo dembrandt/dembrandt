@@ -9,7 +9,20 @@ const link = (text: string, y: number) => node('a', { b: [0, y, 80, 20], a: { hr
 test('alike siblings are written once with their count and the other labels', () => {
   const nav = groupRepeats(node('nav', { k: [link('Docs', 0), link('Blog', 20), link('Pricing', 40)] }));
   assert.equal(nav.k.length, 1);
-  assert.deepEqual((nav.k[0] as DomNode).a, { href: '/Docs', repeat: '3', others: 'Blog | Pricing' });
+  assert.deepEqual((nav.k[0] as DomNode).a, { href: '/Docs', repeat: '3', others: 'Blog (/Blog) | Pricing (/Pricing)' });
+});
+
+test('a menu keeps every address, and a card with several links claims none', () => {
+  const names = ['Home', 'Docs', 'Blog', 'Pricing', 'Jobs', 'Press', 'Help'];
+  const menu = groupRepeats(node('ul', { k: names.map((t, i) => node('li', { k: [link(t, i * 20)] })) }));
+  assert.equal((menu.k[0] as DomNode).a.others, names.slice(1).map((t) => `${t} (/${t})`).join(' | '));
+  const cards = groupRepeats(node('div', { k: ['One', 'Two', 'Three'].map((t) => node('div', { k: [link(t, 0), link(`${t}-more`, 20)] })) }));
+  assert.equal((cards.k[0] as DomNode).a.others, 'Two-more | Three-more');
+});
+
+test('a link with no text is listed by its address', () => {
+  const icons = groupRepeats(node('div', { k: ['/x', '/y', '/z'].map((href) => node('a', { a: { href }, k: [node('svg')] })) }));
+  assert.equal((icons.k[0] as DomNode).a.others, '/y | /z');
 });
 
 test('siblings of another shape break the run', () => {
@@ -185,4 +198,23 @@ test('unprintable characters are escaped, and a lone surrogate becomes a replace
   assert.match(yaml, /- "line\\u2028sep"/);
   assert.match(yaml, /- half � pair/);
   assert.match(yaml, /- emoji 😀 stays/);
+});
+
+test('a column of links claims no address, and a key stays short enough for YAML', () => {
+  const column = (t: string) => node('div', { k: [node('h3', { k: [t] }), node('ul', { k: ['one', 'two', 'three'].map((p, i) => link(`${t}/${p}`, i * 20)) })] });
+  const footer = groupRepeats(node('footer', { k: ['Product', 'Company', 'Legal'].map(column) }));
+  assert.equal((footer.k[0] as DomNode).a.others?.includes('('), false);
+  const far = Array.from({ length: 14 }, (_, i) => node('a', { a: { href: `https://example.test/${'x'.repeat(90)}/${i}` }, k: [`Page ${i}`] }));
+  const yaml = toDomYaml({ url: 'https://example.test/', meta: { pageHeight: 900, title: 'x', lang: 'en', description: null }, root: node('body', { k: [node('nav', { k: far })] }) });
+  assert.ok(yaml.split('\n').every((line) => line.length < 1024));
+  assert.match(yaml, /Page 4 \(https.* \| …/);
+});
+
+test('an address is named by its link, and by the card when every link says the same', () => {
+  const card = (title: string, text: string) => node('div', { k: [node('a', { a: { href: `/${title}` }, k: [text] }), node('p', { k: [`${title} and a longer line`] })] });
+  const others = (cards: DomNode[]) => (groupRepeats(node('div', { k: cards })).k[0] as DomNode).a.others;
+  assert.equal(others(['Hat', 'Cap', 'Bag'].map((t) => card(t, t))), 'Cap (/Cap) | Bag (/Bag)');
+  const rated = (t: string) => node('div', { k: [link(t, 0), ...Array.from({ length: 5 }, () => node('svg'))] });
+  assert.equal(others(['Hat', 'Cap', 'Bag'].map(rated)), 'Cap (/Cap) | Bag (/Bag)');
+  assert.equal(others(['Hat', 'Cap', 'Bag'].map((t) => card(t, 'Read more'))), 'Cap and a longer line (/Cap) | Bag and a longer line (/Bag)');
 });

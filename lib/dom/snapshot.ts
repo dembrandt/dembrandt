@@ -1,6 +1,9 @@
 import type { DomNode, DomRead } from './read.js';
 
 const MAX_OTHERS = 4;
+const MAX_OTHER_LINKS = 12;
+// YAML reads a key of at most 1024 characters.
+const MAX_KEY = 1000;
 const MIN_RUN = 3;
 const UNPRINTABLE = /[\u007f-\u009f\u2028\u2029\ufffe\uffff]/g;
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
@@ -18,6 +21,20 @@ const shape = (n: DomNode | string): string => (typeof n === 'string' ? 'T'
 
 const texts = (n: DomNode | string): string[] => (typeof n === 'string' ? [n] : [n.a.alt, n.a.aria, ...n.k.flatMap(texts)].filter(Boolean));
 const label = (n: DomNode) => texts(n).filter((t) => /[\p{L}\p{N}]/u.test(t)).sort((a, b) => b.length - a.length)[0];
+const links = (n: DomNode | string): DomNode[] => (typeof n === 'string' ? [] : [...(n.a.href ? [n] : []), ...n.k.flatMap(links)]);
+const repeatsLinks = (n: DomNode): boolean => n.k.some((c) => typeof c !== 'string' && ((Boolean(c.a.repeat) && links(c).length > 0) || repeatsLinks(c)));
+const address = (n: DomNode) => { const all = [...new Set(links(n).map((l) => l.a.href))]; return all.length === 1 && !repeatsLinks(n) ? cut(all[0], 120) : ''; };
+const linkLabel = (n: DomNode) => links(n).map(label).find(Boolean);
+
+/** An address is named by its own link, unless every link says the same, as "Read more" does. */
+function entries(members: DomNode[]): string[] {
+  const told = new Set(members.map(linkLabel)).size > 1;
+  return members.slice(1).map((n) => {
+    const href = address(n);
+    const text = cut((href && told ? linkLabel(n) : undefined) ?? label(n) ?? '', 60);
+    return text && href ? `${text} (${href})` : text || href;
+  }).filter(Boolean);
+}
 const isSeparator = (n: DomNode | string) => typeof n !== 'string' && n.t === 'hr';
 
 const bare = (n: DomNode) => (n.t === 'div' || n.t === 'span') && !Object.keys(n.a).length;
@@ -60,8 +77,9 @@ export function groupRepeats(n: DomNode): DomNode {
   const close = () => {
     if (run && run.members.length >= MIN_RUN) {
       const [first, ...rest] = run.members;
-      const labels = rest.map(label).filter(Boolean);
-      const others = [...labels.slice(0, MAX_OTHERS).map((t) => cut(t, 60)), ...(labels.length > MAX_OTHERS ? ['…'] : [])];
+      const named = entries(run.members);
+      const max = rest.every((m) => address(m) && texts(m).length <= 1) ? MAX_OTHER_LINKS : MAX_OTHERS;
+      const others = [...named.slice(0, max), ...(named.length > max ? ['…'] : [])];
       first.a = { ...first.a, ...(run.between ? { between: run.between } : {}), repeat: String(run.members.length), ...(others.length ? { others: others.join(' | ') } : {}) };
       k.push(first);
     } else if (run) {
@@ -95,9 +113,16 @@ function head(n: DomNode): string {
   return [`${skipped}${n.t}${repeat ? `*${repeat}` : ''}`, ...attrs].join(' ');
 }
 
+function keyOf(n: DomNode): string {
+  const key = q(head(n));
+  const others = n.a.others?.replace(/ \| …$/, '').split(' | ') ?? [];
+  if (key.length <= MAX_KEY || others.length < 2) return key;
+  return keyOf({ ...n, a: { ...n.a, others: [...others.slice(0, -1), '…'].join(' | ') } });
+}
+
 function lines(n: DomNode | string, pad: string, out: string[]): void {
   if (typeof n === 'string') { out.push(`${pad}- ${q(n)}`); return; }
-  const key = q(head(n));
+  const key = keyOf(n);
   if (!n.k.length) out.push(`${pad}- ${key}`);
   else if (n.k.length === 1 && typeof n.k[0] === 'string') out.push(`${pad}- ${key}: ${q(n.k[0])}`);
   else { out.push(`${pad}- ${key}:`); for (const k of n.k) lines(k, `${pad}  `, out); }
