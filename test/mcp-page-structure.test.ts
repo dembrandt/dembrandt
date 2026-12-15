@@ -74,6 +74,7 @@ const PAGE = `<!doctype html>
 
 let server: Server;
 let origin: string;
+let pageLoads = 0;
 let client: Client;
 
 const call = async (name: string, args: Record<string, unknown>) => {
@@ -85,6 +86,7 @@ before(async () => {
   server = createServer((req, res) => {
     if (req.url === '/robots.txt') { res.writeHead(404); res.end(); return; }
     if (req.url === '/hop') { res.writeHead(302, { location: `http://0.0.0.0:${(server.address() as { port: number }).port}/` }); res.end(); return; }
+    if (req.url === '/once') pageLoads++;
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(PAGE);
   });
@@ -118,6 +120,39 @@ test('a queued run hands the structure back through its job, and the job still f
 
   const dtcg = await call('export_dtcg', { job_id });
   assert.ok(Object.keys(dtcg).length > 0, 'the job no longer carries its extraction');
+});
+
+test('one run answers every extraction tool without loading the page again', { timeout: 180_000 }, async () => {
+  const { job_id } = await call('get_page_structure', { url: `${origin}/once` });
+  assert.equal((await call('get_job_status', { job_id, wait_seconds: 50 })).status, 'completed');
+  const loads = pageLoads;
+  assert.ok(loads > 0, 'the fixture did not count the run');
+
+  const sections: Record<string, string> = {
+    get_design_tokens: 'meta', get_color_palette: 'colors', get_typography: 'typography', get_component_styles: 'components',
+    get_surfaces: 'borderRadius', get_spacing: 'spacing', get_motion: 'motion', get_brand_identity: 'favicons',
+  };
+  for (const [tool, key] of Object.entries(sections)) {
+    const section = await call(tool, { job_id });
+    assert.ok(section[key], `${tool} read no ${key} from the job`);
+  }
+  for (let read = 0; read < 2; read++) {
+    assert.match((await call('get_page_structure', { job_id })).dom, /^format: 1\n/);
+  }
+  assert.equal(pageLoads, loads, 'reading a job opened the page again');
+});
+
+test('a run without structure or contrast says so instead of returning nothing', { timeout: 180_000 }, async () => {
+  const { job_id } = await call('get_spacing', { url: origin });
+  assert.equal((await call('get_job_status', { job_id, wait_seconds: 50 })).status, 'completed');
+  for (const [name, args, expected] of [
+    ['get_page_structure', { job_id }, /did not read the page structure/],
+    ['get_color_palette', { job_id, wcag: true }, /did not measure contrast/],
+  ] as const) {
+    const res = (await client.callTool({ name, arguments: args })) as { isError?: boolean; content: Array<{ text: string }> };
+    assert.equal(res.isError, true);
+    assert.match(res.content[0].text, expected);
+  }
 });
 
 test('a crawl widens the tokens and leaves the structure the requested page\'s', { timeout: 180_000 }, async () => {
