@@ -172,13 +172,13 @@ test('a crawl names the pages it left out, and why', { timeout: 180_000 }, async
   assert.ok(result.spacing, 'the pages that loaded are not returned');
   assert.equal(result.warnings.length, 2);
   assert.match(result.warnings.join('\n'), /Page left out: \S+\/broken: /);
-  assert.match(result.warnings.join('\n'), /Page left out: \S+\/hop: 0\.0\.0\.0 is a local or private address/);
+  assert.match(result.warnings.join('\n'), /Page left out: \S+\/hop: The page led the browser to 0\.0\.0\.0, a local or private address/);
 });
 
 test('a page that redirects to a private address is refused, not returned', { timeout: 180_000 }, async () => {
   const result = (await client.callTool({ name: 'get_page_structure', arguments: { url: `${origin}/hop`, sync: true } })) as { isError?: boolean; content: Array<{ text: string }> };
   const text = result.content.map((c) => c.text).join('\n');
   assert.equal(result.isError, true);
-  assert.match(text, /redirected to http:\/\/0\.0\.0\.0/);
+  assert.match(text, /led the browser to 0\.0\.0\.0, a local or private address/);
   assert.doesNotMatch(text, /Primary action/);
 });

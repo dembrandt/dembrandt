@@ -3,7 +3,11 @@ import type { Extraction } from './options.js';
 export function runWarnings(data: Extraction): string[] {
   return [
     ...(data.meta?.robotsWarnings ?? []),
-    ...(data.meta?.errors ?? []).map((e) => (e.stage === 'page' ? `Page left out: ${e.reason}` : `${e.stage} could not be read, so its values are missing, not absent from the page: ${e.reason}`)),
+    ...(data.meta?.errors ?? []).map(({ stage, reason }) => {
+      if (stage === 'page') return `Page left out: ${reason}`;
+      if (stage === 'network') return `Not loaded: ${reason}`;
+      return `${stage} could not be read, so its values are missing, not absent from the page: ${reason}`;
+    }),
   ];
 }
 
@@ -14,6 +18,14 @@ export function withWarnings(view: unknown, data: Extraction): unknown {
   return warnings.length > 0 ? { ...view, warnings } : view;
 }
 
+function note(first: Extraction, stage: string, reason: string): void {
+  if (first.meta) first.meta.errors = [...(first.meta.errors ?? []), { stage, reason }];
+}
+
 export function leftOut(first: Extraction, url: string, reason: string): void {
-  if (first.meta) first.meta.errors = [...(first.meta.errors ?? []), { stage: 'page', reason: `${url}: ${reason}` }];
+  note(first, 'page', `${url}: ${reason}`);
+}
+
+export function notReached(first: Extraction, host: string): void {
+  note(first, 'network', `the page asked for ${host}, a local or private address`);
 }

@@ -54,13 +54,23 @@ async function addressesOf(url: string, resolve: Resolve, signal?: AbortSignal |
 
 const isLoopback = (address: string) => LOOPBACK.check(embeddedV4(address), isIP(embeddedV4(address)) === 6 ? 'ipv6' : 'ipv4');
 
+export function mayReach(address: string, local: boolean): boolean {
+  return !isPrivateAddress(address) || (local && isLoopback(address));
+}
+
+/** Whether a URL names this machine. A host that does not resolve does not. */
+export async function isThisMachine(url: string, resolve: Resolve = resolveAll): Promise<boolean> {
+  const addresses = await addressesOf(url, resolve).catch((): string[] => []);
+  return addresses.length > 0 && addresses.every(isLoopback);
+}
+
 /** Why a page may not lead the browser here, or null when it may. Only a page on this machine leads to this machine. */
 export async function refusedHop(url: string, from: string, env: NodeJS.ProcessEnv = process.env, resolve: Resolve = resolveAll): Promise<string | null> {
   const refused = await refusedTarget(url, env, resolve);
   if (refused || env.DEMBRANDT_ALLOW_PRIVATE_FETCH === '1') return refused;
-  const [there, here] = await Promise.all([url, from].map((u) => addressesOf(u, resolve).catch((): string[] => [])));
+  const there = await addressesOf(url, resolve).catch((): string[] => []);
   if (there.length > 0 && !there.some(isLoopback)) return null;
-  if (here.length > 0 && here.every(isLoopback)) return null;
+  if (await isThisMachine(from, resolve)) return null;
   return `${new URL(url).hostname} is this machine, and ${new URL(from).hostname} is not. To extract a local page, pass its own address as url.`;
 }
 

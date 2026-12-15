@@ -31,9 +31,10 @@ import type { Extraction, ExtractionRequest } from "./lib/mcp/options.js";
 import { JobQueue, jobStatusView, resolveExtraction } from "./lib/mcp/jobs.js";
 import { colorView } from "./lib/mcp/color-view.js";
 import { missingFromRun, pageStructure } from "./lib/mcp/page-structure.js";
-import { leftOut, withWarnings } from "./lib/mcp/warnings.js";
+import { leftOut, notReached, withWarnings } from "./lib/mcp/warnings.js";
 import { attachDom, takeDom } from "./lib/dom/sidecar.js";
-import { refusedHop, refusedTarget } from "./lib/public-fetch.js";
+import { isThisMachine, refusedHop, refusedTarget } from "./lib/public-fetch.js";
+import { refusedBy, startGuardProxy, type GuardProxy } from "./lib/guard-proxy.js";
 import { checkRobotsTxt, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict, withScheme } from "./lib/robots.js";
 
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
@@ -110,11 +111,16 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
   }
   const pwVersion = createRequire(import.meta.url)("playwright-core/package.json").version;
   const cdpEndpoint = process.env.BROWSER_CDP_ENDPOINT;
+  let guard: GuardProxy | null = null;
   try {
+    if (!cdpEndpoint && process.env.DEMBRANDT_ALLOW_PRIVATE_FETCH !== "1") {
+      guard = await startGuardProxy({ local: await isThisMachine(url) });
+    }
     browser = cdpEndpoint
       ? await connectCdp(chromium, cdpEndpoint)
-      : await chromium.launch({ headless: true, args: launchArgs(options.noSandbox) });
+      : await chromium.launch({ headless: true, args: launchArgs(options.noSandbox), ...(guard && { proxy: { server: guard.server, bypass: "<-loopback>" } }) });
   } catch (err) {
+    await guard?.close();
     if (cdpEndpoint) return { ok: false, error: `Could not connect to BROWSER_CDP_ENDPOINT.\n\n${err.message}` };
     const sandboxHint = options.noSandbox
       ? ""
@@ -134,6 +140,8 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
     if (verdict.action === "warn" && first.meta) {
       first.meta.robotsWarnings = [`robots.txt disallows ${url} (rule: "${verdict.rule}")`];
     }
+
+    for (const host of guard?.refused ?? []) notReached(first, host);
 
     const landedRefused = await refusedHop(first.url, url);
     if (landedRefused) return { ok: false, error: `The page redirected to ${first.url}. ${landedRefused}` };
@@ -178,7 +186,8 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
         delete pageResult._discoveredLinks;
         results.push(pageResult);
       } catch (err) {
-        leftOut(first, pageUrl, err instanceof Error ? err.message.split("\n")[0] : String(err));
+        const msg = err instanceof Error ? err.message : String(err);
+        leftOut(first, pageUrl, refusedBy(guard, msg) ?? msg.split("\n")[0]);
       }
     }
 
@@ -189,6 +198,13 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
     return { ok: true, data: merged };
   } catch (err) {
     const msg = err.message || String(err);
+    const wall = refusedBy(guard, msg);
+    if (wall) {
+      return { ok: false, error: `${wall} To allow it, ask the user to set DEMBRANDT_ALLOW_PRIVATE_FETCH=1 in the MCP server config.` };
+    }
+    if (guard?.failed.get(new URL(url).hostname) === "ECONNREFUSED") {
+      return { ok: false, error: `Connection refused by ${url}.` };
+    }
     if (msg.includes("timeout") || msg.includes("Timeout")) {
       return { ok: false, error: `Extraction timed out for ${url}. Try with slow: true for heavy SPAs.` };
     }
@@ -201,6 +217,7 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
     return { ok: false, error: `Extraction failed for ${url}: ${msg}` };
   } finally {
     await browser.close().catch(() => {});
+    await guard?.close();
   }
 }
 
