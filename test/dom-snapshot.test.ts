@@ -199,3 +199,20 @@ test('unprintable characters are escaped, and a lone surrogate becomes a replace
   assert.match(yaml, /- half � pair/);
   assert.match(yaml, /- emoji 😀 stays/);
 });
+
+test('a column of links claims no address, and a key stays short enough for YAML', () => {
+  const column = (t: string) => node('div', { k: [node('h3', { k: [t] }), node('ul', { k: ['one', 'two', 'three'].map((p, i) => link(`${t}/${p}`, i * 20)) })] });
+  const footer = groupRepeats(node('footer', { k: ['Product', 'Company', 'Legal'].map(column) }));
+  assert.equal((footer.k[0] as DomNode).a.others?.includes('('), false);
+  const far = Array.from({ length: 14 }, (_, i) => node('a', { a: { href: `https://example.test/${'x'.repeat(90)}/${i}` }, k: [`Page ${i}`] }));
+  const yaml = toDomYaml({ url: 'https://example.test/', meta: { pageHeight: 900, title: 'x', lang: 'en', description: null }, root: node('body', { k: [node('nav', { k: far })] }) });
+  assert.ok(yaml.split('\n').every((line) => line.length < 1024));
+  assert.match(yaml, /Page 4 \(https.* \| …/);
+});
+
+test('an address is named by its link, and by the card when every link says the same', () => {
+  const card = (title: string, text: string) => node('div', { k: [node('a', { a: { href: `/${title}` }, k: [text] }), node('p', { k: [`${title} and a longer line`] })] });
+  const others = (cards: DomNode[]) => (groupRepeats(node('div', { k: cards })).k[0] as DomNode).a.others;
+  assert.equal(others(['Hat', 'Cap', 'Bag'].map((t) => card(t, t))), 'Cap (/Cap) | Bag (/Bag)');
+  assert.equal(others(['Hat', 'Cap', 'Bag'].map((t) => card(t, 'Read more'))), 'Cap and a longer line (/Cap) | Bag and a longer line (/Bag)');
+});
