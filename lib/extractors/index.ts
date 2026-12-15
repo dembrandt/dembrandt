@@ -1443,8 +1443,9 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         const statesFailing = wcag.filter(p => p.source === 'state' && !passesAA(p)).length;
         log(color.success(`  ✓ WCAG: ${staticPassing}/${staticTotal} pairs pass AA`) +
           (statesFailing ? color.warning(` · ${statesFailing} state pair(s) fail`) : ''));
-      } catch {
+      } catch (err) {
         spinner.stop();
+        extractorErrors.push({ stage: 'wcag', reason: err instanceof Error ? err.message : String(err) });
       }
 
       bindContrastToPalette(colors.palette, wcag);

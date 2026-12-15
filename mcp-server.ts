@@ -32,7 +32,7 @@ import { JobQueue, jobStatusView, resolveExtraction } from "./lib/mcp/jobs.js";
 import { colorView } from "./lib/mcp/color-view.js";
 import { missingFromRun, pageStructure } from "./lib/mcp/page-structure.js";
 import { MAX_TOKEN_DOCS, tokenCheck } from "./lib/mcp/token-check.js";
-import { leftOut, withWarnings } from "./lib/mcp/warnings.js";
+import { fromPage, leftOut, withWarnings } from "./lib/mcp/warnings.js";
 import { attachDom, takeDom } from "./lib/dom/sidecar.js";
 import { refusedHop, refusedTarget } from "./lib/public-fetch.js";
 import { checkRobotsTxt, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict, withScheme } from "./lib/robots.js";
@@ -177,7 +177,7 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
           continue;
         }
         delete pageResult._discoveredLinks;
-        results.push(pageResult);
+        results.push(fromPage(pageResult));
       } catch (err) {
         leftOut(first, pageUrl, err instanceof Error ? err.message.split("\n")[0] : String(err));
       }
@@ -230,6 +230,7 @@ function toolHandler(pick, extraOptions = {}) {
     const opts = { ...rest, ...extraOptions };
     const view = (data: Extraction) => withWarnings(pick(data, opts), data);
 
+    if (job_id && url) return errorResult("Pass url to open a page or job_id to read a completed run, not both.");
     if (job_id) {
       const source = resolveExtraction<Extraction>(undefined, job_id, "url", jobQueue);
       if (!source.ok) return errorResult(source.error);
@@ -255,10 +256,11 @@ function toolHandler(pick, extraOptions = {}) {
 // ── Server entry ───────────────────────────────────────────────────────
 
 const INSTRUCTIONS = [
-  "Dembrandt measures the design of a live web page in a real browser. One run measures everything, so open each page once.",
+  "Dembrandt measures the design of a live web page in a real browser. One run answers every get_ tool, so open each page once.",
   "1. Start with get_design_tokens, or with get_page_structure when you also need the layout. It returns a job_id.",
   "2. Wait with get_job_status and wait_seconds: 50 until the status is completed. A run takes 15 to 40 seconds.",
-  "3. Pass that job_id to the other tools: get_color_palette, get_typography and the other get_ tools read one section, get_findings, check_tokens and compute_drift judge it, export_ and generate_ tools write files.",
+  "3. Pass that job_id to the other tools: get_color_palette, get_typography and the other get_ tools read one section, get_findings, check_tokens and compute_drift judge it, export_ and generate_ tools return file contents for you to write.",
+  "Dark colors, mobile colors, contrast and page structure are measured only when the run asks for them: set darkMode, mobile or wcag, or start with get_page_structure. Never repeat these on a job_id that was run without them.",
   "Read warnings in an answer: they name what could not be read, which is not the same as a page without it.",
   "A whole extraction is large. Read the section you need instead of include_result: true.",
 ].join("\n");
@@ -312,8 +314,8 @@ async function main() {
   const job_id = z.string().optional().describe("Completed run to read instead of url. Browser and crawl options do not apply");
   const slow = z.boolean().optional().default(false).describe("3x timeouts for heavy SPAs");
   const sync = z.boolean().optional().default(false).describe("Wait for the result instead of returning a job_id. The run cannot be reused");
-  const mobile = z.boolean().optional().default(false).describe("Use a mobile viewport");
-  const darkMode = z.boolean().optional().default(false).describe("Render with prefers-color-scheme: dark");
+  const mobile = z.boolean().optional().default(false).describe("Also read the colors of a mobile viewport. Type, spacing and the rest stay desktop");
+  const darkMode = z.boolean().optional().default(false).describe("Also read the dark theme: adds its colors, buttons and links, and takes the semantic roles from it. Type and spacing stay light");
   const cookie = z.string().optional().describe('Cookie string for authenticated pages, e.g. "session=abc; token=xyz"');
   const cookieFile = z.string().optional().describe("Path to a cookie export (JSON, Playwright storageState or cookies.txt). Refused unless the server config allows it; prefer cookie");
   const basicAuth = z.string().optional().describe('HTTP Basic credentials as "user:password", for the requested site only');
@@ -331,7 +333,7 @@ async function main() {
 
   server.tool(
     "get_design_tokens",
-    "Extract the full design system from a live website: colors with semantic roles and CSS variables, type scale, spacing, radii, borders, shadows, component styles, breakpoints, logo, favicons, frameworks and icon systems. The best first call: every other get_ tool reads one section of the same run. The whole result is large." + REUSE,
+    "Extract the full design system from a live website: colors with semantic roles and CSS variables, type scale, spacing, radii, borders, shadows, component styles, breakpoints, logo, favicons, frameworks and icon systems. The best first call: every other get_ tool except get_page_structure reads one section of the same run. The whole result is large." + REUSE,
     {
       url, job_id, sync, ...browserParams, ...crawlParams,
       wcag: z.boolean().optional().default(false).describe("Measure WCAG contrast of the rendered text"),
@@ -479,7 +481,7 @@ async function main() {
     READS_LOCAL,
     ({ result, job_id }: any) => {
       const source = resolveExtraction(result, job_id, "result", jobQueue);
-      return source.ok ? jsonResult(computeFindings(source.value)) : errorResult(source.error);
+      return source.ok ? jsonResult(withWarnings(computeFindings(source.value), source.value)) : errorResult(source.error);
     },
   );
 
@@ -622,7 +624,8 @@ async function main() {
       const job = await jobQueue.settled(job_id, wait_seconds * 1000);
       if (!job) return errorResult(`No job found with id: ${job_id}`);
       if (job.status === "failed") return errorResult(`Job failed: ${job.error}`);
-      return jsonResult(jobStatusView(job_id, job, include_result));
+      const status = jobStatusView(job_id, job, include_result);
+      return jsonResult(job.full && !include_result ? withWarnings(status, job.full) : status);
     },
   );
 

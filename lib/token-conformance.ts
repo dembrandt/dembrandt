@@ -64,11 +64,24 @@ function parseDimensionPx(value: Json | undefined): number | null {
   return null;
 }
 
+const PERCENT_SPACES = ['hsl', 'hwb'];
+const PLAIN_SPACES = ['lab', 'lch', 'oklab', 'oklch'];
+
+/** A component token in any space but sRGB, as the CSS that names the same colour. */
+function cssColor(space: Json | undefined, components: Json | undefined): string | null {
+  if (typeof space !== 'string' || space === 'srgb' || !Array.isArray(components) || components.length < 3) return null;
+  const [a, b, c] = components;
+  if (PERCENT_SPACES.includes(space)) return `${space}(${a} ${b === 'none' ? b : `${b}%`} ${c === 'none' ? c : `${c}%`})`;
+  return PLAIN_SPACES.includes(space) ? `${space}(${a} ${b} ${c})` : `color(${space} ${a} ${b} ${c})`;
+}
+
 function parseColorHex(value: Json | undefined): string | null {
   if (typeof value === 'string') return convertColor(value)?.hex ?? null;
   if (!isObject(value)) return null;
   if (typeof value.hex === 'string') return convertColor(value.hex)?.hex ?? null;
   const c = value.components;
+  const css = cssColor(value.colorSpace, c);
+  if (css) return convertColor(css)?.hex ?? null;
   if (Array.isArray(c) && c.length >= 3 && c.slice(0, 3).every((n) => typeof n === 'number')) {
     const to255 = (n: Json) => Math.round(Math.min(1, Math.max(0, n as number)) * 255);
     return convertColor(`rgb(${to255(c[0])}, ${to255(c[1])}, ${to255(c[2])})`)?.hex ?? null;
@@ -113,12 +126,15 @@ function resolveAlias(value: Json, byPath: Map<string, RawToken>, depth = 0): { 
  * Flatten a DTCG document into colour and dimension tokens. Groups pass their
  * `$type` down, `{group.token}` aliases resolve through the whole file, and a
  * typography composite contributes its `fontSize`. Anything else is skipped.
+ * An alias the document does not hold itself is looked up in `others`.
  */
-export function readTokenDocument(doc: Json, source: string): DesignToken[] {
+export function readTokenDocument(doc: Json, source: string, others: readonly Json[] = []): DesignToken[] {
   if (!isObject(doc)) return [];
   const raw: RawToken[] = [];
   collectTokens(doc, [], null, raw);
-  const byPath = new Map(raw.map((t) => [t.path, t]));
+  const borrowed: RawToken[] = [];
+  for (const other of others) if (isObject(other)) collectTokens(other, [], null, borrowed);
+  const byPath = new Map([...borrowed, ...raw].map((t) => [t.path, t]));
   const tokens: DesignToken[] = [];
   for (const t of raw) {
     const resolved = resolveAlias(t.value, byPath);
