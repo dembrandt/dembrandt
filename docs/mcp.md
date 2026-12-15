@@ -55,7 +55,7 @@ Extraction returns a `job_id`. Wait on it with `get_job_status` (`wait_seconds` 
 
 An answer carries `warnings` when part of the run failed, a crawled page was left out or robots.txt disallows the page, so an empty section is not mistaken for a page without it.
 
-The same id works with the pure tools, instead of passing the extraction back as an argument: `compute_drift`, `get_findings`, `export_dtcg`, `export_tailwind`, `export_shadcn`, `generate_design_md`, `render_report`. `validate_dtcg` checks a token file, `check_contrast` grades colour pairs you name, and `check_robots` asks whether a page may be read. `list_jobs` and `cancel_job` manage the queue; only a queued job can be cancelled. The status leaves the extraction out; set `include_result: true` for the answer of the tool that started the job.
+The same id works with the pure tools, instead of passing the extraction back as an argument: `compute_drift`, `get_findings`, `export_dtcg`, `export_tailwind`, `export_shadcn`, `generate_design_md`, `render_report`. `check_tokens` answers as `--tokens` does: it lists the rendered colours, radii and font sizes that match none of your tokens, with the nearest token for each. `validate_dtcg` checks a token file, `check_contrast` grades colour pairs you name, and `check_robots` asks whether a page may be read. `list_jobs` and `cancel_job` manage the queue; only a queued job can be cancelled. The status leaves the extraction out; set `include_result: true` for the answer of the tool that started the job.
 
 The server honours robots.txt the same way the CLI does; see [ci.md](ci.md) for `DEMBRANDT_ENFORCE_ROBOTS`.
 
