@@ -29,6 +29,7 @@ import { mergeResults } from "./lib/merger.js";
 import { additionalPages, cookieFilePolicyError, crawledPageOptions, discoveryBudget, extractOptions, isMultiPage, launchArgs } from "./lib/mcp/options.js";
 import type { Extraction, ExtractionRequest } from "./lib/mcp/options.js";
 import { JobQueue, jobStatusView, resolveExtraction } from "./lib/mcp/jobs.js";
+import { colorView } from "./lib/mcp/color-view.js";
 import { missingFromRun, pageStructure } from "./lib/mcp/page-structure.js";
 import { attachDom, takeDom } from "./lib/dom/sidecar.js";
 import { refusedTarget } from "./lib/public-fetch.js";
@@ -196,7 +197,7 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
 }
 
 function jsonResult(data: unknown) {
-  return { content: [{ type: "text" as const, text: JSON.stringify(stripAssetBytes(data), null, 2) }] };
+  return { content: [{ type: "text" as const, text: JSON.stringify(stripAssetBytes(data)) }] };
 }
 
 function errorResult(message: string) {
@@ -223,7 +224,7 @@ function toolHandler(pick, extraOptions = {}) {
       const source = resolveExtraction<Extraction>(undefined, job_id, "url", jobQueue);
       if (!source.ok) return errorResult(source.error);
       const missing = missingFromRun(source.value, opts);
-      return missing ? errorResult(missing) : jsonResult(pick(source.value));
+      return missing ? errorResult(missing) : jsonResult(pick(source.value, opts));
     }
     if (!url) return errorResult("Pass url to open a page, or the job_id of a completed run to read from it.");
 
@@ -233,10 +234,10 @@ function toolHandler(pick, extraOptions = {}) {
     if (sync) {
       const result = await runExtraction(url, opts);
       if (!result.ok) return errorResult(result.error);
-      return jsonResult(pick(result.data));
+      return jsonResult(pick(result.data, opts));
     }
 
-    const jobId = jobQueue.enqueue(url, opts, pick);
+    const jobId = jobQueue.enqueue(url, opts, (data) => pick(data, opts));
     return jsonResult({ job_id: jobId, status: "queued" });
   };
 }
@@ -296,21 +297,21 @@ async function main() {
   // ── Shared params ──────────────────────────────────────────────────────
 
   const REUSE = " Pass the job_id of an earlier run to read this without opening a browser. Pass url to start a new run: it returns a job_id for get_job_status and the other tools.";
-  const url = z.string().optional().describe("Website URL (e.g. example.com). Starts a new browser run; leave it out when passing job_id");
-  const job_id = z.string().optional().describe("job_id of a completed run to read instead of opening the page again. The browser and crawl options do not apply to it");
+  const url = z.string().optional().describe("Website URL (e.g. example.com). Starts a browser run");
+  const job_id = z.string().optional().describe("Completed run to read instead of url. Browser and crawl options do not apply");
   const slow = z.boolean().optional().default(false).describe("3x timeouts for heavy SPAs");
-  const sync = z.boolean().optional().default(false).describe("Wait for the result directly instead of returning a job_id. Blocks 15-40s for one page, and proportionally longer for a multi-page crawl.");
-  const mobile = z.boolean().optional().default(false).describe("Extract from a mobile viewport instead of desktop");
-  const darkMode = z.boolean().optional().default(false).describe("Extract the dark theme: the page is rendered with prefers-color-scheme: dark");
+  const sync = z.boolean().optional().default(false).describe("Wait for the result instead of returning a job_id. The run cannot be reused");
+  const mobile = z.boolean().optional().default(false).describe("Use a mobile viewport");
+  const darkMode = z.boolean().optional().default(false).describe("Render with prefers-color-scheme: dark");
   const cookie = z.string().optional().describe('Cookie string for authenticated pages, e.g. "session=abc; token=xyz"');
-  const cookieFile = z.string().optional().describe("Path to a cookie export: JSON array, Playwright storageState (cookies + localStorage), or Netscape cookies.txt. Refused unless the server config sets DEMBRANDT_MCP_ALLOW_COOKIE_FILE=1; pass cookie instead otherwise");
+  const cookieFile = z.string().optional().describe("Path to a cookie export (JSON, Playwright storageState or cookies.txt). Refused unless the server config allows it; prefer cookie");
   const basicAuth = z.string().optional().describe('HTTP Basic credentials as "user:password", for the requested site only');
   const header = z.union([z.string(), z.array(z.string())]).optional().describe('Extra HTTP header for the requested site only, e.g. "Authorization: Bearer eyJ...", or a list of them');
   const userAgent = z.string().optional().describe("Custom user agent string");
-  const noSandbox = z.boolean().optional().default(false).describe("Disable the browser sandbox, required inside Docker and most CI containers");
-  const pages = z.number().int().min(1).max(20).optional().default(1).describe("Extract up to N pages and merge them into one token set. Pages are discovered from DOM links, or from sitemap.xml when sitemap is true. Merged tokens are markedly stronger than a single page.");
-  const paths = z.array(z.string()).max(20).optional().describe('Explicit extra paths on the same domain to extract and merge, e.g. ["/pricing", "/docs"]. Overrides page discovery.');
-  const sitemap = z.boolean().optional().default(false).describe("Discover the extra pages from sitemap.xml instead of DOM links. Alone it takes up to 20 pages; set pages to cap it");
+  const noSandbox = z.boolean().optional().default(false).describe("Needed in Docker and most CI containers");
+  const pages = z.number().int().min(1).max(20).optional().default(1).describe("Merge up to N pages, found from links. Stronger tokens than one page, and slower");
+  const paths = z.array(z.string()).max(20).optional().describe('Extra paths to merge, e.g. ["/pricing", "/docs"]. Overrides page discovery');
+  const sitemap = z.boolean().optional().default(false).describe("Find the pages from sitemap.xml. Takes up to 20 unless pages caps it");
 
   const crawlParams = { pages, paths, sitemap };
   const browserParams = { slow, mobile, darkMode, cookie, cookieFile, basicAuth, header, userAgent, noSandbox };
@@ -319,10 +320,10 @@ async function main() {
 
   server.tool(
     "get_design_tokens",
-    "Extract the full design system from a live website. Launches a real browser, navigates to the site, and returns production-ready design tokens: color palette (hex, RGB, LCH, OKLCH) with semantic roles and CSS custom properties, typography scale (families, fallbacks, sizes, weights, line heights, letter spacing by context), spacing system with grid detection, border radii, border patterns, box shadows for elevation, component styles (buttons with hover/focus states, inputs, links, badges), responsive breakpoints, logo and favicons, site name, the frameworks and libraries that build the UI, and icon systems." + REUSE,
+    "Extract the full design system from a live website: colors with semantic roles and CSS variables, type scale, spacing, radii, borders, shadows, component styles, breakpoints, logo, favicons, frameworks and icon systems. The best first call: every other get_ tool reads one section of the same run. The whole result is large." + REUSE,
     {
       url, job_id, sync, ...browserParams, ...crawlParams,
-      wcag: z.boolean().optional().default(false).describe("Include WCAG contrast of the text and background pairs rendered on the page"),
+      wcag: z.boolean().optional().default(false).describe("Measure WCAG contrast of the rendered text"),
     },
     READS_PAGE,
     toolHandler((d) => d),
@@ -330,19 +331,19 @@ async function main() {
 
   server.tool(
     "get_color_palette",
-    "Extract brand colors from a live website. Returns semantic colors (primary, secondary, accent, plus background and text promoted from the page surface and body text), full palette ranked by usage frequency and confidence (high/medium/low), CSS custom properties with their design-system names, and hover/focus state colors discovered by simulating real user interactions. Each color in hex, RGB, LCH, and OKLCH." + REUSE,
+    "Colors of a live website: semantic roles (primary, secondary, accent, background, text) and the palette ranked by use, each with its confidence and the CSS variables that name it, in hex, RGB, LCH and OKLCH. Counts what it leaves out; full: true returns everything." + REUSE,
     {
       url, job_id, sync, ...browserParams, ...crawlParams,
-      darkMode: z.boolean().optional().default(false).describe("Also extract dark mode palette"),
-      wcag: z.boolean().optional().default(false).describe("Include WCAG contrast of the text and background pairs rendered on the page"),
+      full: z.boolean().optional().default(false).describe("Also return every CSS variable, the counts per landmark and the raw detections. Several times larger"),
+      wcag: z.boolean().optional().default(false).describe("Measure WCAG contrast of the rendered text"),
     },
     READS_PAGE,
-    toolHandler((d) => ({ url: d.url, colors: d.colors, ...(d.wcag ? { wcag: d.wcag } : {}) })),
+    toolHandler((d, asked) => colorView(d, asked.full)),
   );
 
   server.tool(
     "get_typography",
-    "Extract typography from a live website. Returns every font family with its fallback stack, the complete type scale grouped by context (heading, body, text, button, link, caption) with pixel and rem sizes, weights, line heights, letter spacing, and text transforms. The body context marks the dominant reading-text font; text marks other body-eligible copy. Also reports font sources: Google Fonts URLs, Adobe Fonts usage, and variable font detection." + REUSE,
+    "Typography of a live website: font families with fallbacks, the type scale by context (heading, body, text, button, link, caption) with sizes, weights, line heights and letter spacing, and font sources. body marks the dominant reading text." + REUSE,
     { url, job_id, sync, ...browserParams, ...crawlParams },
     READS_PAGE,
     toolHandler((d) => ({ url: d.url, typography: d.typography })),
@@ -350,7 +351,7 @@ async function main() {
 
   server.tool(
     "get_component_styles",
-    "Extract UI component styles from a live website. Returns button variants with default, hover, active, and focus states (background, text color, padding, border radius, border, shadow, outline, opacity), input field styles (border, focus ring, padding, placeholder), link styles (color, text decoration, hover changes), and badge/tag styles." + REUSE,
+    "Component styles of a live website: button variants with default, hover, active and focus states, input fields with their focus state, links, and badges." + REUSE,
     { url, job_id, sync, ...browserParams, ...crawlParams },
     READS_PAGE,
     toolHandler((d) => ({ url: d.url, components: d.components })),
@@ -358,7 +359,7 @@ async function main() {
 
   server.tool(
     "get_surfaces",
-    "Extract surface treatment tokens from a live website: border radii with element context (which radii are used on buttons vs cards vs inputs vs modals), border patterns (width + style + color combinations), and box shadow elevation levels." + REUSE,
+    "Surface styles of a live website: border radii by element (buttons, cards, inputs, modals), border patterns, and box shadows by elevation." + REUSE,
     { url, job_id, sync, ...browserParams, ...crawlParams },
     READS_PAGE,
     toolHandler((d) => ({
@@ -371,7 +372,7 @@ async function main() {
 
   server.tool(
     "get_spacing",
-    "Extract the spacing system from a live website: common margin and padding values sorted by frequency, pixel and rem values, and grid system detection (4px, 8px, or custom scale)." + REUSE,
+    "Spacing system of a live website: margin and padding values by frequency in px and rem, and the detected grid (4px, 8px or custom)." + REUSE,
     { url, job_id, sync, ...browserParams, ...crawlParams },
     READS_PAGE,
     toolHandler((d) => ({ url: d.url, spacing: d.spacing })),
@@ -379,7 +380,7 @@ async function main() {
 
   server.tool(
     "get_motion",
-    "Extract the motion system from a live website: transition and animation durations with their usage counts, easing curves, the durations and easings used per component context (button, link, nav, card, modal), named keyframe animations, and the hover patterns discovered by simulating real interaction. Also returns gradients, which travel with motion as the decorative layer." + REUSE,
+    "Motion of a live website: durations and easings with their use per component, named keyframes, hover patterns, and gradients." + REUSE,
     { url, job_id, sync, ...browserParams, ...crawlParams },
     READS_PAGE,
     toolHandler((d) => ({ url: d.url, motion: d.motion, gradients: d.gradients })),
@@ -387,7 +388,7 @@ async function main() {
 
   server.tool(
     "get_brand_identity",
-    "Extract brand identity from a live website: site name, logo (source, dimensions, safe zone), all favicon variants (icon, apple-touch-icon, og:image, twitter:image with sizes and URLs), what builds the UI with versions where recoverable (JS and meta frameworks, CSS frameworks, component libraries, site builders), icon systems, and responsive breakpoints." + REUSE,
+    "Brand identity of a live website: site name, logo with size and safe zone, favicons and share images, the frameworks and libraries that build the UI, icon systems, and breakpoints." + REUSE,
     { url, job_id, sync, ...browserParams, ...crawlParams },
     READS_PAGE,
     toolHandler((d) => ({

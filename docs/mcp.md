@@ -51,6 +51,8 @@ Extraction tools: `get_design_tokens`, `get_color_palette`, `get_typography`, `g
 
 Extraction returns a `job_id`. Wait on it with `get_job_status` (`wait_seconds` blocks until the job finishes, up to 50). One run measures everything, so open a page once and pass its `job_id` to any other extraction tool to read that section without a browser. Page structure and contrast are measured only when asked for: start with `get_page_structure`, or with `wcag: true`, when you need them.
 
+`get_color_palette` returns the roles and the ranked palette, and counts what it leaves out under `omitted`. Pass `full: true` for every CSS variable, the counts per landmark and the raw detections.
+
 The same id works with the pure tools, instead of passing the extraction back as an argument: `compute_drift`, `get_findings`, `export_dtcg`, `export_tailwind`, `export_shadcn`, `generate_design_md`, `render_report`. `validate_dtcg` checks a token file, `check_contrast` grades colour pairs you name, and `check_robots` asks whether a page may be read. `list_jobs` and `cancel_job` manage the queue; only a queued job can be cancelled. The status leaves the extraction out; set `include_result: true` for the raw result.
 
 The server honours robots.txt the same way the CLI does; see [ci.md](ci.md) for `DEMBRANDT_ENFORCE_ROBOTS`.
