@@ -23,6 +23,7 @@ const TOOL_FOR_FLAG: Record<string, string> = {
   '--html': 'render_report',
   '--compare': 'compute_drift',
   '--dom': 'get_page_structure',
+  '--tokens': 'check_tokens',
 };
 
 /** A CLI flag answered by a parameter on the extraction tools. */
@@ -42,7 +43,6 @@ const PARAM_FOR_FLAG: Record<string, string> = {
 
 /** Deliberately CLI-only. */
 const CLI_ONLY: Record<string, string> = {
-  '--tokens': 'Reads token files from the caller\'s disk; an agent passes the DTCG document to a pure tool instead.',
   '--max-off-token': 'An exit-code gate for pipelines; an agent reads the counts in the report.',
   '--tokens-report': 'Writes a Markdown page to disk for a wiki; an agent writes the file itself.',
   '--annotations': 'CI log commands, read only by a CI runner.',

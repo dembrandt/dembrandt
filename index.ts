@@ -693,7 +693,9 @@ program
 
       if (opts.tokens?.length) {
         try {
-          const tokens = opts.tokens.flatMap((p: string) => parseTokenFile(readFileSync(resolve(process.cwd(), p), "utf-8"), p));
+          const unreadable: string[] = [];
+          const tokens = opts.tokens.flatMap((p: string) => parseTokenFile(readFileSync(resolve(process.cwd(), p), "utf-8"), p, (name) => unreadable.push(name)));
+          if (unreadable.length > 0) savedNotices.push(color.warning(`⟂ ${count(unreadable.length, 'colour token')} could not be read: ${unreadable.slice(0, 5).join(', ')}`));
           const report = checkConformance(result, tokens, { commit: commitFromEnv() });
           result.tokenConformance = report;
           const over = opts.maxOffToken !== undefined && report.offToken.length > opts.maxOffToken;

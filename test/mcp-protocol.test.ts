@@ -21,6 +21,7 @@ interface ToolDefinition {
   name: string;
   description: string;
   inputSchema: { type: string; properties?: Record<string, unknown>; required?: string[] };
+  annotations?: { readOnlyHint?: boolean; openWorldHint?: boolean };
 }
 
 interface ToolCallResult {
@@ -58,7 +59,7 @@ test('every tool compiles to a valid schema', () => {
   // zod 4 rejects some zod 3 spellings at schema-build time, and the failure
   // takes down tools/list for every tool at once: one bad parameter breaks the
   // whole server, which is how #158 shipped a compute_drift nobody could call.
-  assert.equal(tools.length, 22, `the tool set changed: ${tools.map(t => t.name).join(', ')}`);
+  assert.equal(tools.length, 23, `the tool set changed: ${tools.map(t => t.name).join(', ')}`);
   for (const tool of tools) {
     assert.equal(tool.inputSchema.type, 'object', `${tool.name} has no object schema`);
     assert.ok(tool.description.length > 40, `${tool.name} needs a usable description`);
@@ -91,6 +92,42 @@ test('pure tools accept a job_id in place of an inline extraction', () => {
   const drift = tools.find(t => t.name === 'compute_drift');
   const driftProps = Object.keys(drift?.inputSchema.properties ?? {});
   assert.ok(driftProps.includes('baselineJobId') && driftProps.includes('candidateJobId'));
+});
+
+test('the server tells an agent to open a page once and reuse the job', () => {
+  assert.match(client.getInstructions() ?? '', /open each page once/);
+});
+
+test('every tool says whether it only reads, and whether it reaches the web', () => {
+  for (const tool of tools) {
+    const reachesWeb = 'url' in (tool.inputSchema.properties ?? {});
+    assert.equal(tool.annotations?.readOnlyHint, tool.name !== 'cancel_job', `${tool.name} readOnlyHint`);
+    assert.equal(tool.annotations?.openWorldHint, reachesWeb, `${tool.name} openWorldHint`);
+  }
+});
+
+test('an extraction tool takes a url or a job_id and names both when given neither', async () => {
+  const missing = await call('get_typography', {});
+  assert.equal(missing.isError, true);
+  assert.match(missing.content[0].text, /url.*job_id/);
+  const unknown = await call('get_typography', { job_id: 'job_nope' });
+  assert.equal(unknown.isError, true);
+  assert.match(unknown.content[0].text, /No job found with id: job_nope/);
+});
+
+test('check_tokens names off-token values and refuses a file it cannot read tokens from', async () => {
+  const result = { url: 'https://x/', colors: { palette: [{ color: '#ff0000', normalized: '#ff0000', count: 3 }] } };
+  const tokens = { brand: { $type: 'color', $value: '#0000ff' } };
+  const report = JSON.parse((await call('check_tokens', { result, tokens })).content[0].text);
+  assert.equal(report.offToken[0].value, '#ff0000');
+  assert.equal(report.offToken[0].nearest.name, 'brand');
+  const empty = await call('check_tokens', { result, tokens: { a: 1 } });
+  assert.equal(empty.isError, true);
+  assert.match(empty.content[0].text, /no colour or dimension tokens/);
+});
+
+test('compute_drift names its own parameter when an input is missing', async () => {
+  assert.match((await call('compute_drift', {})).content[0].text, /baseline or baselineJobId/);
 });
 
 test('an unknown job_id is a tool error, not a protocol error', async () => {

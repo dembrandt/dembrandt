@@ -39,8 +39,10 @@ import { switchToDark } from './color-scheme.js';
 import type { Browser, Page } from 'playwright';
 import type { ExtractOptions, BrandingResult, Spinner, ExtractorError, WcagPair } from '../types.js';
 import type { VoiceResult } from '../voice/index.js';
+import { setFailedNavigation, trackNavigation } from './failed-navigation.js';
 import { authOrigins, authScopeWarning, credentialUrlFor, scopeHeaders } from './auth-scope.js';
-import { waitForSettled, type ReadinessPhase } from '../readiness.js';
+import { pageIsLocal } from '../public-fetch.js';
+import { isFinished, waitForSettled, type ReadinessPhase } from '../readiness.js';
 import { count } from '../plural.js';
 
 // Gaussian noise via Box-Muller
@@ -450,6 +452,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
   }
 
   const page = await closingOnError(context.newPage());
+  const failedUrl = trackNavigation(page);
   const warnIfOffSite = () => {
     const unsent = authScopeWarning(page.url(), origins, !!httpCredentials || Object.keys(scopedHeaders).length > 0);
     if (!unsent || sessionWarnings.includes(unsent)) return;
@@ -535,7 +538,8 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         try {
           await page.waitForFunction(
             () => document.body && document.body.children.length > 0,
-            { timeout: (options.navigationTimeout || 20000) * timeoutMultiplier }
+            undefined,
+            { timeout: Math.min((options.navigationTimeout || 20000) * timeoutMultiplier, 30000) }
           );
           spinner.stop();
           log(color.success(`  ✓ Body content rendered`));
@@ -560,20 +564,23 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
           if (style.visibility === 'hidden' || style.display === 'none' || parseFloat(style.opacity) === 0) return false;
           return true;
         });
+        const finishedLocally = pageIsLocal(page.url()) && isFinished(readiness.hydration);
         try {
-          await page.waitForFunction(hasRenderedContent, { timeout: 10000 * timeoutMultiplier });
+          await page.waitForFunction(hasRenderedContent, undefined, { timeout: 10000 * timeoutMultiplier });
           spinner.stop();
           log(color.success(`  ✓ Main content detected`));
         } catch {
           spinner.stop();
-          if (timeoutMultiplier === 1) {
+          if (finishedLocally) {
+            log(color.success(`  ✓ Small page, already finished`));
+          } else if (timeoutMultiplier === 1) {
             timeoutMultiplier = 3;
             console.log(color.warning(`  ! Main content slow to render, switching to --slow-equivalent timeouts for the rest of this run...`));
           } else {
             console.log(color.warning(`  ! Main content still slow, giving it one more moment...`));
           }
-          try {
-            await page.waitForFunction(hasRenderedContent, { timeout: 10000 * timeoutMultiplier });
+          if (!finishedLocally) try {
+            await page.waitForFunction(hasRenderedContent, undefined, { timeout: 10000 * timeoutMultiplier });
             log(color.success(`  ✓ Main content detected on retry`));
           } catch {
             console.log(color.warning(`  ! Main content timeout (continuing)`));
@@ -767,11 +774,14 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         log(color.success(`  ✓ Page fully loaded and stable`));
 
         spinner.start("Validating page content...");
-        const contentLength = await page.evaluate(() => document.body.textContent.length);
+        const [contentLength, showsSomething] = await page.evaluate((): [number, boolean] => [
+          document.body.textContent.length,
+          document.body.innerText.trim().length > 0 || [...document.querySelectorAll('img, svg, canvas, video, input')].some((el) => el.getBoundingClientRect().width > 0),
+        ]);
         lastContentLength = contentLength;
         spinner.stop();
 
-        if (contentLength > 100) {
+        if (contentLength > 100 || (finishedLocally && showsSomething)) {
           log(color.success(`  ✓ Content validated: ${contentLength} chars`));
           break;
         }
@@ -1443,8 +1453,9 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         const statesFailing = wcag.filter(p => p.source === 'state' && !passesAA(p)).length;
         log(color.success(`  ✓ WCAG: ${staticPassing}/${staticTotal} pairs pass AA`) +
           (statesFailing ? color.warning(` · ${statesFailing} state pair(s) fail`) : ''));
-      } catch {
+      } catch (err) {
         spinner.stop();
+        extractorErrors.push({ stage: 'wcag', reason: err instanceof Error ? err.message : String(err) });
       }
 
       bindContrastToPalette(colors.palette, wcag);
@@ -1575,6 +1586,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
 
     return result;
   } catch (error) {
+    setFailedNavigation(error, failedUrl());
     spinner.fail("Extraction failed");
     console.error(`  ↳ Error during extraction: ${error.message}`);
     console.error(`  ↳ URL: ${url}`);

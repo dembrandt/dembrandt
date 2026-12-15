@@ -14,8 +14,8 @@ const LOCAL_V4: Array<[string, number]> = [
 const LOCAL_V6: Array<[string, number]> = [['::1', 128], ['fc00::', 7], ['fe80::', 10]];
 const LOCAL = ranges(LOCAL_V4, LOCAL_V6);
 const PRIVATE = ranges(
-  [...LOCAL_V4, ['192.0.0.0', 24], ['224.0.0.0', 3]],
-  [...LOCAL_V6, ['::', 96], ['64:ff9b:1::', 48], ['2002::', 16], ['fec0::', 10], ['ff00::', 8]],
+  [...LOCAL_V4, ['192.0.0.0', 24], ['168.63.129.16', 32], ['224.0.0.0', 3]],
+  [...LOCAL_V6, ['::', 96], ['::ffff:0:0:0', 96], ['2001::', 32], ['64:ff9b:1::', 48], ['2002::', 16], ['fec0::', 10], ['ff00::', 8]],
 );
 
 const LOOPBACK = ranges([['127.0.0.0', 8]], [['::1', 128]]);
@@ -52,6 +52,28 @@ async function addressesOf(url: string, resolve: Resolve, signal?: AbortSignal |
   });
 }
 
+const isLoopback = (address: string) => LOOPBACK.check(embeddedV4(address), isIP(embeddedV4(address)) === 6 ? 'ipv6' : 'ipv4');
+
+export function mayReach(address: string, local: boolean): boolean {
+  return !isPrivateAddress(address) || (local && isLoopback(address));
+}
+
+/** Whether a URL names this machine. A host that does not resolve does not. */
+export async function isThisMachine(url: string, resolve: Resolve = resolveAll): Promise<boolean> {
+  const addresses = await addressesOf(url, resolve).catch((): string[] => []);
+  return addresses.length > 0 && addresses.every(isLoopback);
+}
+
+/** Why a page may not lead the browser here, or null when it may. Only a page on this machine leads to this machine. */
+export async function refusedHop(url: string, from: string, env: NodeJS.ProcessEnv = process.env, resolve: Resolve = resolveAll): Promise<string | null> {
+  const refused = await refusedTarget(url, env, resolve);
+  if (refused || env.DEMBRANDT_ALLOW_PRIVATE_FETCH === '1') return refused;
+  const there = await addressesOf(url, resolve).catch((): string[] => []);
+  if (there.length > 0 && !there.some(isLoopback)) return null;
+  if (await isThisMachine(from, resolve)) return null;
+  return `${new URL(url).hostname} is this machine, and ${new URL(from).hostname} is not. To extract a local page, pass its own address as url.`;
+}
+
 /** Why an MCP client may not send the browser to this URL, or null when it may. */
 export async function refusedTarget(url: string, env: NodeJS.ProcessEnv = process.env, resolve: Resolve = resolveAll): Promise<string | null> {
   let target: URL;
@@ -60,9 +82,9 @@ export async function refusedTarget(url: string, env: NodeJS.ProcessEnv = proces
   if (env.DEMBRANDT_ALLOW_PRIVATE_FETCH === '1') return null;
   const addresses = await addressesOf(url, resolve).catch(() => null);
   if (!addresses?.length) return `${target.hostname} does not resolve, so it cannot be checked against private addresses.`;
-  const exposed = addresses.filter((a) => isPrivateAddress(a) && !LOOPBACK.check(embeddedV4(a), isIP(embeddedV4(a)) === 6 ? 'ipv6' : 'ipv4'));
+  const exposed = addresses.filter((a) => isPrivateAddress(a) && !isLoopback(a));
   if (exposed.length === 0) return null;
-  return `${target.hostname} is a local or private address. To extract it, set DEMBRANDT_ALLOW_PRIVATE_FETCH=1 in the MCP server config.`;
+  return `${target.hostname} is a local or private address. To extract it, ask the user to set DEMBRANDT_ALLOW_PRIVATE_FETCH=1 in the MCP server config.`;
 }
 
 const MAX_REDIRECTS = 5;

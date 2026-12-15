@@ -29,9 +29,14 @@ import { mergeResults } from "./lib/merger.js";
 import { additionalPages, cookieFilePolicyError, crawledPageOptions, discoveryBudget, extractOptions, isMultiPage, launchArgs } from "./lib/mcp/options.js";
 import type { Extraction, ExtractionRequest } from "./lib/mcp/options.js";
 import { JobQueue, jobStatusView, resolveExtraction } from "./lib/mcp/jobs.js";
-import { pageStructure } from "./lib/mcp/page-structure.js";
+import { colorView } from "./lib/mcp/color-view.js";
+import { missingFromRun, pageStructure } from "./lib/mcp/page-structure.js";
+import { MAX_TOKEN_DOCS, tokenCheck } from "./lib/mcp/token-check.js";
+import { fromPage, leftOut, notReached, withWarnings } from "./lib/mcp/warnings.js";
 import { attachDom, takeDom } from "./lib/dom/sidecar.js";
-import { refusedTarget } from "./lib/public-fetch.js";
+import { isThisMachine, refusedHop, refusedTarget } from "./lib/public-fetch.js";
+import { failedNavigation } from "./lib/extractors/failed-navigation.js";
+import { guardApplies, guardLaunch, guardReason, PROXY_HINT, startGuardProxy, type GuardProxy } from "./lib/guard-proxy.js";
 import { checkRobotsTxt, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict, withScheme } from "./lib/robots.js";
 
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
@@ -108,11 +113,24 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
   }
   const pwVersion = createRequire(import.meta.url)("playwright-core/package.json").version;
   const cdpEndpoint = process.env.BROWSER_CDP_ENDPOINT;
+  let guard: GuardProxy | null = null;
+  let proxyHint = "";
   try {
+    if (guardApplies()) {
+      const local = await isThisMachine(url);
+      guard = await startGuardProxy({ local });
+      if (!local) proxyHint = ` ${PROXY_HINT}.`;
+    }
+  } catch (err) {
+    return { ok: false, error: `The check for private addresses could not start: it needs to listen on 127.0.0.1. ${err.message}` };
+  }
+  try {
+    const walled = guard && guardLaunch(guard);
     browser = cdpEndpoint
       ? await connectCdp(chromium, cdpEndpoint)
-      : await chromium.launch({ headless: true, args: launchArgs(options.noSandbox) });
+      : await chromium.launch({ headless: true, args: [...launchArgs(options.noSandbox), ...(walled?.args ?? [])], ...(walled && { proxy: walled.proxy }) });
   } catch (err) {
+    await guard?.close();
     if (cdpEndpoint) return { ok: false, error: `Could not connect to BROWSER_CDP_ENDPOINT.\n\n${err.message}` };
     const sandboxHint = options.noSandbox
       ? ""
@@ -133,16 +151,23 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
       first.meta.robotsWarnings = [`robots.txt disallows ${url} (rule: "${verdict.rule}")`];
     }
 
-    const landedRefused = await refusedTarget(first.url);
+    const landedRefused = await refusedHop(first.url, url);
     if (landedRefused) return { ok: false, error: `The page redirected to ${first.url}. ${landedRefused}` };
 
+    const reportRefused = () => notReached(first, guard?.refused ?? []);
+
     if (!isMultiPage(options)) {
+      reportRefused();
       delete first._discoveredLinks;
       return { ok: true, data: first };
     }
 
-    let extraUrls = (await Promise.all((await additionalPages(first, url, options)).map(async (u) => ((await refusedTarget(u)) ? null : u))))
-      .filter((u): u is string => u !== null);
+    let extraUrls: string[] = [];
+    for (const u of await additionalPages(first, url, options)) {
+      const refusal = await refusedHop(u, url);
+      if (refusal) leftOut(first, u, refusal);
+      else extraUrls.push(u);
+    }
     delete first._discoveredLinks;
 
     if (extraUrls.length > 0) {
@@ -164,15 +189,20 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
       await new Promise((r) => setTimeout(r, 1500 + Math.random() * 1500));
       try {
         const pageResult: Extraction = await extractBranding(pageUrl, nullSpinner, browser, crawledPageOptions(options, version, url));
-        if (await refusedTarget(pageResult.url)) continue;
+        const refusal = await refusedHop(pageResult.url, url);
+        if (refusal || redirectedOffSite(pageResult.url, pageUrl, first.url)) {
+          leftOut(first, pageUrl, refusal ?? `it redirected to ${new URL(pageResult.url).host}`);
+          continue;
+        }
         delete pageResult._discoveredLinks;
-        if (redirectedOffSite(pageResult.url, pageUrl, first.url)) continue;
-        results.push(pageResult);
-      } catch {
-        // A page that fails to load is dropped; the merge still carries the rest.
+        results.push(fromPage(pageResult));
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        leftOut(first, pageUrl, guardReason(guard, failedNavigation(err), msg) ?? msg.split("\n")[0]);
       }
     }
 
+    reportRefused();
     if (results.length === 1) return { ok: true, data: first };
     const merged = mergeResults(results);
     const dom = takeDom(first);
@@ -180,8 +210,10 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
     return { ok: true, data: merged };
   } catch (err) {
     const msg = err.message || String(err);
+    const known = guardReason(guard, failedNavigation(err), msg);
+    if (known) return { ok: false, error: known };
     if (msg.includes("timeout") || msg.includes("Timeout")) {
-      return { ok: false, error: `Extraction timed out for ${url}. Try with slow: true for heavy SPAs.` };
+      return { ok: false, error: `Extraction timed out for ${url}. Try with slow: true for heavy SPAs.${proxyHint}` };
     }
     if (msg.includes("net::ERR_NAME_NOT_RESOLVED")) {
       return { ok: false, error: `Could not resolve ${url}. Check the URL.` };
@@ -192,11 +224,12 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
     return { ok: false, error: `Extraction failed for ${url}: ${msg}` };
   } finally {
     await browser.close().catch(() => {});
+    await guard?.close();
   }
 }
 
 function jsonResult(data: unknown) {
-  return { content: [{ type: "text" as const, text: JSON.stringify(stripAssetBytes(data), null, 2) }] };
+  return { content: [{ type: "text" as const, text: JSON.stringify(stripAssetBytes(data)) }] };
 }
 
 function errorResult(message: string) {
@@ -216,23 +249,47 @@ cleanupTimer.unref();
  */
 function toolHandler(pick, extraOptions = {}) {
   return async (params) => {
-    const { url, sync, ...rest } = params;
+    const { url, job_id, sync, ...rest } = params;
     const opts = { ...rest, ...extraOptions };
+    const view = (data: Extraction) => withWarnings(pick(data, opts), data);
+
+    if (job_id && url) return errorResult("Pass url to open a page or job_id to read a completed run, not both.");
+    if (job_id) {
+      const source = resolveExtraction<Extraction>(undefined, job_id, "url", jobQueue);
+      if (!source.ok) return errorResult(source.error);
+      const missing = missingFromRun(source.value, opts);
+      return missing ? errorResult(missing) : jsonResult(view(source.value));
+    }
+    if (!url) return errorResult("Pass url to open a page, or the job_id of a completed run to read from it.");
+
     const refused = cookieFilePolicyError(opts);
     if (refused) return errorResult(refused);
 
     if (sync) {
       const result = await runExtraction(url, opts);
       if (!result.ok) return errorResult(result.error);
-      return jsonResult(pick(result.data));
+      return jsonResult(view(result.data));
     }
 
-    const jobId = jobQueue.enqueue(url, opts, pick);
+    const jobId = jobQueue.enqueue(url, opts, view);
     return jsonResult({ job_id: jobId, status: "queued" });
   };
 }
 
 // ── Server entry ───────────────────────────────────────────────────────
+
+const INSTRUCTIONS = [
+  "Dembrandt measures the design of a live web page in a real browser. One run answers every get_ tool, so open each page once.",
+  "1. Start with get_design_tokens, or with get_page_structure when you also need the layout. It returns a job_id.",
+  "2. Wait with get_job_status and wait_seconds: 50 until the status is completed. A run takes 15 to 40 seconds.",
+  "3. Pass that job_id to the other tools: get_color_palette, get_typography and the other get_ tools read one section, get_findings, check_tokens and compute_drift judge it, export_ and generate_ tools return file contents for you to write.",
+  "Dark colors, mobile colors, contrast and page structure are measured only when the run asks for them: set darkMode, mobile or wcag, or start with get_page_structure. Never repeat these on a job_id that was run without them.",
+  "Read warnings in an answer: they name what could not be read, which is not the same as a page without it.",
+  "A whole extraction is large. Read the section you need instead of include_result: true.",
+].join("\n");
+
+const READS_PAGE = { readOnlyHint: true, openWorldHint: true };
+const READS_LOCAL = { readOnlyHint: true, openWorldHint: false };
 
 interface ContrastPair {
   foreground: string;
@@ -271,24 +328,26 @@ async function main() {
   console.warn = () => {};
   console.error = () => {};
 
-  const server = new McpServer({ name: "dembrandt", version });
+  const server = new McpServer({ name: "dembrandt", version }, { instructions: INSTRUCTIONS });
 
   // ── Shared params ──────────────────────────────────────────────────────
 
-  const url = z.string().describe("Website URL (e.g. example.com)");
+  const REUSE = " Pass the job_id of an earlier run to read this without opening a browser. Pass url to start a new run: it returns a job_id for get_job_status and the other tools.";
+  const url = z.string().optional().describe("Website URL (e.g. example.com). Starts a browser run");
+  const job_id = z.string().optional().describe("Completed run to read instead of url. Browser and crawl options do not apply");
   const slow = z.boolean().optional().default(false).describe("3x timeouts for heavy SPAs");
-  const sync = z.boolean().optional().default(false).describe("Wait for the result directly instead of returning a job_id. Blocks 15-40s for one page, and proportionally longer for a multi-page crawl.");
-  const mobile = z.boolean().optional().default(false).describe("Extract from a mobile viewport instead of desktop");
-  const darkMode = z.boolean().optional().default(false).describe("Extract the dark theme: the page is rendered with prefers-color-scheme: dark");
+  const sync = z.boolean().optional().default(false).describe("Wait for the result instead of returning a job_id. The run cannot be reused");
+  const mobile = z.boolean().optional().default(false).describe("Also read the colors of a mobile viewport. Type, spacing and the rest stay desktop");
+  const darkMode = z.boolean().optional().default(false).describe("Also read the dark theme: adds its colors, buttons and links, and takes the semantic roles from it. Type and spacing stay light");
   const cookie = z.string().optional().describe('Cookie string for authenticated pages, e.g. "session=abc; token=xyz"');
-  const cookieFile = z.string().optional().describe("Path to a cookie export: JSON array, Playwright storageState (cookies + localStorage), or Netscape cookies.txt. Refused unless the server config sets DEMBRANDT_MCP_ALLOW_COOKIE_FILE=1; pass cookie instead otherwise");
+  const cookieFile = z.string().optional().describe("Path to a cookie export (JSON, Playwright storageState or cookies.txt). Refused unless the server config allows it; prefer cookie");
   const basicAuth = z.string().optional().describe('HTTP Basic credentials as "user:password", for the requested site only');
   const header = z.union([z.string(), z.array(z.string())]).optional().describe('Extra HTTP header for the requested site only, e.g. "Authorization: Bearer eyJ...", or a list of them');
   const userAgent = z.string().optional().describe("Custom user agent string");
-  const noSandbox = z.boolean().optional().default(false).describe("Disable the browser sandbox, required inside Docker and most CI containers");
-  const pages = z.number().int().min(1).max(20).optional().default(1).describe("Extract up to N pages and merge them into one token set. Pages are discovered from DOM links, or from sitemap.xml when sitemap is true. Merged tokens are markedly stronger than a single page.");
-  const paths = z.array(z.string()).max(20).optional().describe('Explicit extra paths on the same domain to extract and merge, e.g. ["/pricing", "/docs"]. Overrides page discovery.');
-  const sitemap = z.boolean().optional().default(false).describe("Discover the extra pages from sitemap.xml instead of DOM links. Alone it takes up to 20 pages; set pages to cap it");
+  const noSandbox = z.boolean().optional().default(false).describe("Needed in Docker and most CI containers");
+  const pages = z.number().int().min(1).max(20).optional().default(1).describe("Merge up to N pages, found from links. Stronger tokens than one page, and slower");
+  const paths = z.array(z.string()).max(20).optional().describe('Extra paths to merge, e.g. ["/pricing", "/docs"]. Overrides page discovery');
+  const sitemap = z.boolean().optional().default(false).describe("Find the pages from sitemap.xml. Takes up to 20 unless pages caps it");
 
   const crawlParams = { pages, paths, sitemap };
   const browserParams = { slow, mobile, darkMode, cookie, cookieFile, basicAuth, header, userAgent, noSandbox };
@@ -297,43 +356,48 @@ async function main() {
 
   server.tool(
     "get_design_tokens",
-    "Extract the full design system from a live website. Launches a real browser, navigates to the site, and returns production-ready design tokens: color palette (hex, RGB, LCH, OKLCH) with semantic roles and CSS custom properties, typography scale (families, fallbacks, sizes, weights, line heights, letter spacing by context), spacing system with grid detection, border radii, border patterns, box shadows for elevation, component styles (buttons with hover/focus states, inputs, links, badges), responsive breakpoints, logo and favicons, site name, the frameworks and libraries that build the UI, and icon systems. Set pages > 1 to crawl and merge several pages, which yields a markedly stronger token set than a single page. Returns a job_id by default: wait on it with get_job_status, and pass the same job_id to compute_drift, get_findings, export_dtcg, generate_design_md or render_report instead of resending the extraction.",
+    "Extract the full design system from a live website: colors with semantic roles and CSS variables, type scale, spacing, radii, borders, shadows, component styles, breakpoints, logo, favicons, frameworks and icon systems. The best first call: every other get_ tool except get_page_structure reads one section of the same run. The whole result is large." + REUSE,
     {
-      url, sync, ...browserParams, ...crawlParams,
-      wcag: z.boolean().optional().default(false).describe("Include WCAG contrast of the text and background pairs rendered on the page"),
+      url, job_id, sync, ...browserParams, ...crawlParams,
+      wcag: z.boolean().optional().default(false).describe("Measure WCAG contrast of the rendered text"),
     },
+    READS_PAGE,
     toolHandler((d) => d),
   );
 
   server.tool(
     "get_color_palette",
-    "Extract brand colors from a live website. Returns semantic colors (primary, secondary, accent, plus background and text promoted from the page surface and body text), full palette ranked by usage frequency and confidence (high/medium/low), CSS custom properties with their design-system names, and hover/focus state colors discovered by simulating real user interactions. Each color in hex, RGB, LCH, and OKLCH. Set pages > 1 to crawl and merge several pages, which yields a markedly stronger token set than a single page. Returns a job_id by default: wait on it with get_job_status, and pass the same job_id to compute_drift, get_findings, export_dtcg, generate_design_md or render_report instead of resending the extraction.",
+    "Colors of a live website: semantic roles (primary, secondary, accent, background, text) and the palette ranked by use, each with its confidence and the CSS variables that name it, in hex, RGB, LCH and OKLCH. Counts what it leaves out; full: true returns everything." + REUSE,
     {
-      url, sync, ...browserParams, ...crawlParams,
-      darkMode: z.boolean().optional().default(false).describe("Also extract dark mode palette"),
-      wcag: z.boolean().optional().default(false).describe("Include WCAG contrast of the text and background pairs rendered on the page"),
+      url, job_id, sync, ...browserParams, ...crawlParams,
+      full: z.boolean().optional().default(false).describe("Also return every CSS variable, the counts per landmark and the raw detections. Several times larger"),
+      wcag: z.boolean().optional().default(false).describe("Measure WCAG contrast of the rendered text"),
     },
-    toolHandler((d) => ({ url: d.url, colors: d.colors, ...(d.wcag ? { wcag: d.wcag } : {}) })),
+    READS_PAGE,
+    toolHandler((d, asked) => colorView(d, asked.full)),
   );
 
   server.tool(
     "get_typography",
-    "Extract typography from a live website. Returns every font family with its fallback stack, the complete type scale grouped by context (heading, body, text, button, link, caption) with pixel and rem sizes, weights, line heights, letter spacing, and text transforms. The body context marks the dominant reading-text font; text marks other body-eligible copy. Also reports font sources: Google Fonts URLs, Adobe Fonts usage, and variable font detection. Set pages > 1 to crawl and merge several pages, which yields a markedly stronger token set than a single page. Returns a job_id by default: wait on it with get_job_status, and pass the same job_id to compute_drift, get_findings, export_dtcg, generate_design_md or render_report instead of resending the extraction.",
-    { url, sync, ...browserParams, ...crawlParams },
+    "Typography of a live website: font families with fallbacks, the type scale by context (heading, body, text, button, link, caption) with sizes, weights, line heights and letter spacing, and font sources. body marks the dominant reading text." + REUSE,
+    { url, job_id, sync, ...browserParams, ...crawlParams },
+    READS_PAGE,
     toolHandler((d) => ({ url: d.url, typography: d.typography })),
   );
 
   server.tool(
     "get_component_styles",
-    "Extract UI component styles from a live website. Returns button variants with default, hover, active, and focus states (background, text color, padding, border radius, border, shadow, outline, opacity), input field styles (border, focus ring, padding, placeholder), link styles (color, text decoration, hover changes), and badge/tag styles. Set pages > 1 to crawl and merge several pages, which yields a markedly stronger token set than a single page. Returns a job_id by default: wait on it with get_job_status, and pass the same job_id to compute_drift, get_findings, export_dtcg, generate_design_md or render_report instead of resending the extraction.",
-    { url, sync, ...browserParams, ...crawlParams },
+    "Component styles of a live website: button variants with default, hover, active and focus states, input fields with their focus state, links, and badges." + REUSE,
+    { url, job_id, sync, ...browserParams, ...crawlParams },
+    READS_PAGE,
     toolHandler((d) => ({ url: d.url, components: d.components })),
   );
 
   server.tool(
     "get_surfaces",
-    "Extract surface treatment tokens from a live website: border radii with element context (which radii are used on buttons vs cards vs inputs vs modals), border patterns (width + style + color combinations), and box shadow elevation levels. Set pages > 1 to crawl and merge several pages, which yields a markedly stronger token set than a single page. Returns a job_id by default: wait on it with get_job_status, and pass the same job_id to compute_drift, get_findings, export_dtcg, generate_design_md or render_report instead of resending the extraction.",
-    { url, sync, ...browserParams, ...crawlParams },
+    "Surface styles of a live website: border radii by element (buttons, cards, inputs, modals), border patterns, and box shadows by elevation." + REUSE,
+    { url, job_id, sync, ...browserParams, ...crawlParams },
+    READS_PAGE,
     toolHandler((d) => ({
       url: d.url,
       borderRadius: d.borderRadius,
@@ -344,22 +408,25 @@ async function main() {
 
   server.tool(
     "get_spacing",
-    "Extract the spacing system from a live website: common margin and padding values sorted by frequency, pixel and rem values, and grid system detection (4px, 8px, or custom scale). Set pages > 1 to crawl and merge several pages, which yields a markedly stronger token set than a single page. Returns a job_id by default: wait on it with get_job_status, and pass the same job_id to compute_drift, get_findings, export_dtcg, generate_design_md or render_report instead of resending the extraction.",
-    { url, sync, ...browserParams, ...crawlParams },
+    "Spacing system of a live website: margin and padding values by frequency in px and rem, and the detected grid (4px, 8px or custom)." + REUSE,
+    { url, job_id, sync, ...browserParams, ...crawlParams },
+    READS_PAGE,
     toolHandler((d) => ({ url: d.url, spacing: d.spacing })),
   );
 
   server.tool(
     "get_motion",
-    "Extract the motion system from a live website: transition and animation durations with their usage counts, easing curves, the durations and easings used per component context (button, link, nav, card, modal), named keyframe animations, and the hover patterns discovered by simulating real interaction. Also returns gradients, which travel with motion as the decorative layer. Set pages > 1 to crawl and merge several pages, which yields a markedly stronger token set than a single page. Returns a job_id by default: wait on it with get_job_status.",
-    { url, sync, ...browserParams, ...crawlParams },
+    "Motion of a live website: durations and easings with their use per component, named keyframes, hover patterns, and gradients." + REUSE,
+    { url, job_id, sync, ...browserParams, ...crawlParams },
+    READS_PAGE,
     toolHandler((d) => ({ url: d.url, motion: d.motion, gradients: d.gradients })),
   );
 
   server.tool(
     "get_brand_identity",
-    "Extract brand identity from a live website: site name, logo (source, dimensions, safe zone), all favicon variants (icon, apple-touch-icon, og:image, twitter:image with sizes and URLs), what builds the UI with versions where recoverable (JS and meta frameworks, CSS frameworks, component libraries, site builders), icon systems, and responsive breakpoints. Set pages > 1 to crawl and merge several pages, which yields a markedly stronger token set than a single page. Returns a job_id by default: wait on it with get_job_status, and pass the same job_id to compute_drift, get_findings, export_dtcg, generate_design_md or render_report instead of resending the extraction.",
-    { url, sync, ...browserParams, ...crawlParams },
+    "Brand identity of a live website: site name, logo with size and safe zone, favicons and share images, the frameworks and libraries that build the UI, icon systems, and breakpoints." + REUSE,
+    { url, job_id, sync, ...browserParams, ...crawlParams },
+    READS_PAGE,
     toolHandler((d) => ({
       url: d.url,
       siteName: d.siteName,
@@ -373,8 +440,9 @@ async function main() {
 
   server.tool(
     "get_page_structure",
-    "Read the structure of one live page as YAML, the same dom.yaml the CLI writes with --dom: one element per line in page order, with links, images, icons, labels and roles. Wrappers are folded away and alike siblings become one line with their count. Use it to rebuild a layout; styles come from get_design_tokens. The structure is always the requested page's: pages, paths and sitemap only widen the tokens the job carries. The YAML is in the dom field: pass sync: true to get it directly, or read the job with get_job_status and include_result: true. The same job_id still works with the token tools. A page past 80,000 characters is cut at a line end, or mid-line when one line runs past half that, and returns truncated: true with fullChars.",
-    { url, sync, ...browserParams, ...crawlParams },
+    "Read the structure of one live page as YAML, the same dom.yaml the CLI writes with --dom: one element per line in page order, with links, images, icons, labels and roles. Wrappers are folded away and alike siblings become one line with their count. Use it to rebuild a layout; styles come from get_design_tokens. The structure is always the requested page's: pages, paths and sitemap only widen the tokens the job carries. The YAML is in the dom field: pass sync: true to get it directly, or read the job with get_job_status and include_result: true. A page past 80,000 characters is cut at a line end, or mid-line when one line runs past half that, and returns truncated: true with fullChars." + REUSE,
+    { url, job_id, sync, ...browserParams, ...crawlParams },
+    READS_PAGE,
     toolHandler(pageStructure, { dom: true }),
   );
 
@@ -401,10 +469,11 @@ async function main() {
       candidateJobId: sourceJob,
       failThreshold: z.number().optional().describe("Score above this yields a 'drift' verdict (default 10)"),
     },
+    READS_LOCAL,
     ({ baseline, candidate, baselineJobId, candidateJobId, failThreshold }: any) => {
-      const a = resolveExtraction(baseline, baselineJobId, "baseline", jobQueue);
+      const a = resolveExtraction(baseline, baselineJobId, "baseline", jobQueue, "baselineJobId");
       if (!a.ok) return errorResult(a.error);
-      const b = resolveExtraction(candidate, candidateJobId, "candidate", jobQueue);
+      const b = resolveExtraction(candidate, candidateJobId, "candidate", jobQueue, "candidateJobId");
       if (!b.ok) return errorResult(b.error);
       const report = computeDrift(a.value, b.value, failThreshold != null ? { failThreshold } : {});
       return jsonResult(report);
@@ -419,6 +488,7 @@ async function main() {
       job_id: sourceJob,
       drift: z.any().optional().describe("A drift report from compute_drift, to render the diff banner"),
     },
+    READS_LOCAL,
     ({ result, job_id, drift }: any) => {
       const source = resolveExtraction(result, job_id, "result", jobQueue);
       if (!source.ok) return errorResult(source.error);
@@ -431,9 +501,10 @@ async function main() {
     "get_findings",
     "Lint a dembrandt extraction for design-system quality issues: WCAG contrast failures, inconsistency (near-duplicate colors, off-scale spacing values, radius sprawl), and duplication. Returns findings with severity (error/warn), category, and a human-readable message, plus summary counts. Pure and synchronous, no browser. Takes either an inline extraction or the job_id of a completed one. Complements compute_drift: drift asks 'did it change', findings asks 'is it good'.",
     { result: extract, job_id: sourceJob },
+    READS_LOCAL,
     ({ result, job_id }: any) => {
       const source = resolveExtraction(result, job_id, "result", jobQueue);
-      return source.ok ? jsonResult(computeFindings(source.value)) : errorResult(source.error);
+      return source.ok ? jsonResult(withWarnings(computeFindings(source.value), source.value)) : errorResult(source.error);
     },
   );
 
@@ -441,6 +512,7 @@ async function main() {
     "export_dtcg",
     "Convert a dembrandt extraction to W3C Design Tokens (DTCG) format: color, typography, spacing, radius, border, and shadow tokens with $type/$value structure and dembrandt provenance under $extensions. Pure and synchronous, no browser. Takes either an inline extraction or the job_id of a completed one. Use it to hand tokens to Style Dictionary, Figma token plugins, or any DTCG-compatible pipeline.",
     { result: extract, job_id: sourceJob },
+    READS_LOCAL,
     ({ result, job_id }: any) => {
       const source = resolveExtraction(result, job_id, "result", jobQueue);
       return source.ok ? jsonResult(toDtcgTokens(source.value)) : errorResult(source.error);
@@ -451,6 +523,7 @@ async function main() {
     "generate_design_md",
     "Render a DESIGN.md brand guide (markdown) from a dembrandt extraction: colors, typography, spacing, surfaces, and components as a human-readable design reference. Pure and synchronous, no browser. Takes either an inline extraction or the job_id of a completed one. Write the output to DESIGN.md in a project so agents and developers build UI against the extracted brand.",
     { result: extract, job_id: sourceJob },
+    READS_LOCAL,
     ({ result, job_id }: any) => {
       const source = resolveExtraction(result, job_id, "result", jobQueue);
       if (!source.ok) return errorResult(source.error);
@@ -462,6 +535,7 @@ async function main() {
     "export_tailwind",
     "Render a Tailwind v4 @theme CSS block from a dembrandt extraction: colors, typography, spacing, radii and shadows as custom properties, observed values only, with nothing invented. Pure and synchronous, no browser. Takes either an inline extraction or the job_id of a completed one. Write the output to a project's CSS entry point so Tailwind utilities resolve to the measured brand.",
     { result: extract, job_id: sourceJob },
+    READS_LOCAL,
     ({ result, job_id }: any) => {
       const source = resolveExtraction(result, job_id, "result", jobQueue);
       if (!source.ok) return errorResult(source.error);
@@ -473,6 +547,7 @@ async function main() {
     "export_shadcn",
     "Render a shadcn/ui theme from a dembrandt extraction: the :root block and the @theme inline mapping Tailwind v4 needs. A slot is written only where the page supplied a value, and the rest are named in the file header and left at shadcn's own defaults, so no slot is filled with an invented value that reads as measured. Pure and synchronous, no browser. Takes either an inline extraction or the job_id of a completed one.",
     { result: extract, job_id: sourceJob },
+    READS_LOCAL,
     ({ result, job_id }: any) => {
       const source = resolveExtraction(result, job_id, "result", jobQueue);
       if (!source.ok) return errorResult(source.error);
@@ -484,9 +559,28 @@ async function main() {
     "validate_dtcg",
     "Validate a W3C Design Tokens (DTCG) document against the 2025.10 spec: token types, colour objects and their component ranges, dimensions, references, and property-level $ref pointers. Returns valid plus the list of errors with the path each one sits at. Pure and synchronous, no browser. Use it after writing or editing a token file, including one this server produced, so a hand edit cannot quietly break the document.",
     { tokens: z.record(z.string(), z.any()).describe("The DTCG token document to validate, as an object") },
+    READS_LOCAL,
     ({ tokens }: { tokens: Record<string, unknown> }) => {
       if (!tokens || typeof tokens !== "object") return errorResult("Pass tokens: a DTCG document object.");
       return jsonResult(validateTokensObject(tokens));
+    },
+  );
+
+  server.tool(
+    "check_tokens",
+    "Check a rendered page against your own design tokens: every measured colour, radius and font size that matches no token, how often it is used, and the nearest token to replace it with. Use it after building or changing UI, on a local dev server too, to see whether the page keeps to the token file. Takes a completed run and one or more W3C Design Tokens (DTCG) documents. Pure and synchronous, no browser. To compare two pages instead, use compute_drift.",
+    {
+      tokens: z.union([z.record(z.string(), z.any()), z.array(z.record(z.string(), z.any())).min(1).max(MAX_TOKEN_DOCS)])
+        .describe("The DTCG token document as an object, or a list of them, such as light and dark"),
+      result: extract,
+      job_id: sourceJob,
+    },
+    READS_LOCAL,
+    ({ tokens, result, job_id }: any) => {
+      const source = resolveExtraction<Extraction>(result, job_id, "result", jobQueue);
+      if (!source.ok) return errorResult(source.error);
+      const report = tokenCheck(source.value, tokens);
+      return "error" in report ? errorResult(report.error) : jsonResult(withWarnings(report, source.value));
     },
   );
 
@@ -502,6 +596,7 @@ async function main() {
         label: z.string().optional().describe("Your own name for the pair, echoed back"),
       })).min(1).max(200).describe("The colour pairs to grade"),
     },
+    READS_LOCAL,
     ({ pairs }: { pairs: ContrastPair[] }) => {
       const graded: GradedPair[] = pairs.map((pair) => {
         const ratio = contrastRatio(pair.foreground, pair.background);
@@ -519,8 +614,9 @@ async function main() {
 
   server.tool(
     "check_robots",
-    "Ask whether robots.txt allows extracting a URL, before spending a browser run on it. Returns the verdict, the rule that decided it, and the robots.txt status. A 404 or 410 means no robots.txt and everything is allowed; any other unreadable response is treated as a refusal. Cheap and synchronous: one HTTP request, no browser.",
+    "Ask whether robots.txt allows extracting a URL, before spending a browser run on it. Optional: every run checks robots.txt itself and reports what it disallows under warnings. Returns the verdict, the rule that decided it, and the robots.txt status. A 404 or 410 means no robots.txt and everything is allowed; any other unreadable response is treated as a refusal. Cheap and synchronous: one HTTP request, no browser.",
     { url: z.string().describe("The URL you intend to extract") },
+    READS_PAGE,
     async ({ url: target }: { url: string }) => {
       const refused = await refusedTarget(withScheme(target));
       if (refused) return errorResult(refused);
@@ -540,17 +636,19 @@ async function main() {
 
   server.tool(
     "get_job_status",
-    "Wait for an async extraction job and report its status (queued/running/completed/failed/cancelled). Set wait_seconds to block until the job finishes instead of polling. The result is left out by default, since a full extraction runs to hundreds of kilobytes: hand the job_id to generate_design_md, export_dtcg, get_findings or the other tools, or set include_result for the raw extraction.",
+    "Wait for an async extraction job and report its status (queued/running/completed/failed/cancelled). Set wait_seconds to block until the job finishes instead of polling. The result is left out by default, since a full extraction runs to hundreds of kilobytes: hand the job_id to generate_design_md, export_dtcg, get_findings or the other tools, or set include_result for the answer of the tool that started the job.",
     {
       job_id: z.string().describe("The job_id returned by an extraction tool"),
       wait_seconds: z.number().int().min(0).max(50).default(0).describe("Block up to this many seconds for the job to finish; returns as soon as it does"),
-      include_result: z.boolean().default(false).describe("Include the raw extraction. Large: prefer passing job_id to another tool"),
+      include_result: z.boolean().default(false).describe("Include the answer of the tool that started the job. Can be large: prefer passing job_id to another tool"),
     },
+    READS_LOCAL,
     async ({ job_id, wait_seconds, include_result }) => {
       const job = await jobQueue.settled(job_id, wait_seconds * 1000);
       if (!job) return errorResult(`No job found with id: ${job_id}`);
       if (job.status === "failed") return errorResult(`Job failed: ${job.error}`);
-      return jsonResult(jobStatusView(job_id, job, include_result));
+      const status = jobStatusView(job_id, job, include_result);
+      return jsonResult(job.full && !include_result ? withWarnings(status, job.full) : status);
     },
   );
 
@@ -558,6 +656,7 @@ async function main() {
     "list_jobs",
     "List all extraction jobs from this session with their status (queued/running/completed/failed/cancelled), URL, and timestamps. Completed jobs are kept for one hour.",
     {},
+    READS_LOCAL,
     () => jsonResult({ jobs: jobQueue.list() }),
   );
 
@@ -565,6 +664,7 @@ async function main() {
     "cancel_job",
     "Cancel a queued extraction job. Has no effect on jobs that are already running.",
     { job_id: z.string().describe("The job_id to cancel") },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     ({ job_id }) => {
       const cancelled = jobQueue.cancel(job_id);
       return jsonResult({ job_id, cancelled });

@@ -74,6 +74,7 @@ const PAGE = `<!doctype html>
 
 let server: Server;
 let origin: string;
+let pageLoads = 0;
 let client: Client;
 
 const call = async (name: string, args: Record<string, unknown>) => {
@@ -85,6 +86,10 @@ before(async () => {
   server = createServer((req, res) => {
     if (req.url === '/robots.txt') { res.writeHead(404); res.end(); return; }
     if (req.url === '/hop') { res.writeHead(302, { location: `http://0.0.0.0:${(server.address() as { port: number }).port}/` }); res.end(); return; }
+    if (req.url === '/home') { res.writeHead(302, { location: `${origin}/` }); res.end(); return; }
+    if (req.url === '/lan') { res.writeHead(200, { 'content-type': 'text/html' }); res.end(PAGE.replace('<main>', '<main><img src="http://10.9.8.7/x.png">')); return; }
+    if (req.url === '/broken') { req.socket.destroy(); return; }
+    if (req.url === '/once') pageLoads++;
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(PAGE);
   });
@@ -120,6 +125,42 @@ test('a queued run hands the structure back through its job, and the job still f
   assert.ok(Object.keys(dtcg).length > 0, 'the job no longer carries its extraction');
 });
 
+test('one run answers every extraction tool without loading the page again', { timeout: 180_000 }, async () => {
+  const { job_id } = await call('get_page_structure', { url: `${origin}/once` });
+  assert.equal((await call('get_job_status', { job_id, wait_seconds: 50 })).status, 'completed');
+  const loads = pageLoads;
+  assert.ok(loads > 0, 'the fixture did not count the run');
+
+  const sections: Record<string, string> = {
+    get_design_tokens: 'meta', get_color_palette: 'colors', get_typography: 'typography', get_component_styles: 'components',
+    get_surfaces: 'borderRadius', get_spacing: 'spacing', get_motion: 'motion', get_brand_identity: 'favicons',
+  };
+  for (const [tool, key] of Object.entries(sections)) {
+    const section = await call(tool, { job_id });
+    assert.ok(section[key], `${tool} read no ${key} from the job`);
+  }
+  for (let read = 0; read < 2; read++) {
+    assert.match((await call('get_page_structure', { job_id })).dom, /^format: 1\n/);
+  }
+  assert.equal(pageLoads, loads, 'reading a job opened the page again');
+});
+
+test('a run without structure or contrast says so instead of returning nothing', { timeout: 180_000 }, async () => {
+  const { job_id } = await call('get_spacing', { url: origin });
+  assert.equal((await call('get_job_status', { job_id, wait_seconds: 50 })).status, 'completed');
+  for (const [name, args, expected] of [
+    ['get_page_structure', { job_id }, /did not read the page structure/],
+    ['get_color_palette', { job_id, wcag: true }, /did not measure contrast/],
+    ['get_color_palette', { job_id, darkMode: true }, /did not read the dark theme/],
+    ['get_color_palette', { job_id, mobile: true }, /did not read the mobile viewport/],
+    ['get_color_palette', { job_id, url: origin }, /not both/],
+  ] as const) {
+    const res = (await client.callTool({ name, arguments: args })) as { isError?: boolean; content: Array<{ text: string }> };
+    assert.equal(res.isError, true);
+    assert.match(res.content[0].text, expected);
+  }
+});
+
 test('a crawl widens the tokens and leaves the structure the requested page\'s', { timeout: 180_000 }, async () => {
   const result = await call('get_page_structure', { url: origin, sync: true, paths: ['/pricing'] });
   assert.match(result.dom, /^format: 1\n/);
@@ -131,10 +172,42 @@ test('the token tools still return no page structure', { timeout: 180_000 }, asy
   assert.ok(!('dom' in tokens));
 });
 
+test('a crawl names the pages it left out, and why', { timeout: 180_000 }, async () => {
+  const result = await call('get_spacing', { url: origin, sync: true, paths: ['/broken', '/hop'] });
+  assert.ok(result.spacing, 'the pages that loaded are not returned');
+  assert.equal(result.warnings.length, 2);
+  assert.match(result.warnings.join('\n'), /Page left out: \S+\/broken: /);
+  assert.match(result.warnings.join('\n'), /Page left out: \S+\/hop: The page led the browser to 0\.0\.0\.0, a local or private address/);
+});
+
+test('a private address one page asks for is named, and not blamed for another page that fails', { timeout: 180_000 }, async () => {
+  const result = await call('get_spacing', { url: origin, sync: true, paths: ['/lan', '/broken'] });
+  const warnings: string[] = result.warnings;
+  assert.ok(warnings.some((w) => /^Not loaded: .*10\.9\.8\.7/.test(w)), warnings.join('\n'));
+  const broken = warnings.find((w) => w.includes('/broken'));
+  assert.match(broken ?? '', /closed the connection/);
+  assert.doesNotMatch(broken ?? '', /10\.9\.8\.7/);
+});
+
 test('a page that redirects to a private address is refused, not returned', { timeout: 180_000 }, async () => {
   const result = (await client.callTool({ name: 'get_page_structure', arguments: { url: `${origin}/hop`, sync: true } })) as { isError?: boolean; content: Array<{ text: string }> };
   const text = result.content.map((c) => c.text).join('\n');
   assert.equal(result.isError, true);
-  assert.match(text, /redirected to http:\/\/0\.0\.0\.0/);
+  assert.match(text, /led the browser to 0\.0\.0\.0, a local or private address/);
   assert.doesNotMatch(text, /Primary action/);
+});
+
+test('a public page that redirects to this machine is refused, not returned', { timeout: 180_000 }, async () => {
+  const preload = `data:text/javascript,${encodeURIComponent("import dns from 'node:dns/promises';import { syncBuiltinESMExports } from 'node:module';const real = dns.lookup;dns.lookup = async (host, options) => host === 'localhost' ? [{ address: '93.184.216.34', family: 4 }] : real(host, options);syncBuiltinESMExports();")}`;
+  const publicView = new Client({ name: 'loopback-hop', version: '1' });
+  await publicView.connect(new StdioClientTransport({ command: process.execPath, args: ['--import', preload, SERVER] }));
+  try {
+    const url = `${origin.replace('127.0.0.1', 'localhost')}/home`;
+    const result = (await publicView.callTool({ name: 'get_page_structure', arguments: { url, sync: true } })) as { isError?: boolean; content: Array<{ text: string }> };
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /led the browser to localhost, a local or private address/);
+    assert.doesNotMatch(result.content[0].text, /Primary action/);
+  } finally {
+    await publicView.close();
+  }
 });
