@@ -102,6 +102,13 @@ test('a dark-mode run writes the .dark block instead of :root', () => {
   assert.doesNotMatch(dark, /^:root \{/m);
 });
 
+test('a dark-mode run that could not read the dark theme stays under :root', () => {
+  const meta = { flags: { darkMode: true }, degraded: ['dark-mode'] };
+  const css = generateShadcnTheme({ ...(DARK_PAGE as ShadcnInput), meta });
+  assert.match(css, /^:root \{/m);
+  assert.doesNotMatch(css, /^\.dark \{/m);
+});
+
 test('an empty extraction produces a file with no slots rather than throwing', () => {
   const css = generateShadcnTheme({} as never);
   assert.match(css, /0 of 18 slots were observed/);
