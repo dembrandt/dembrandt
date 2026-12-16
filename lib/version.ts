@@ -36,6 +36,11 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.30.1 — no field changes. BEHAVIOR: the waits for a rendered page apply the
+ *          timeouts they state, where 30s applied before. A local page that has
+ *          finished loading gets one 10s wait and no reload. dembrandt.com and
+ *          stripe.com: no value changed against 0.48.0. meta.errors can name a
+ *          failed contrast pass (stage `wcag`).
  *  1.30.0 — no field changes. BEHAVIOR: --ai is removed and accepted as a
  *          no-op, so colors.semantic.primary on an --ai run is the elected
  *          primary, as without the flag. --compare takes only a local file;
@@ -403,7 +408,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.30.0';
+export const SCHEMA_VERSION = '1.30.1';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';
