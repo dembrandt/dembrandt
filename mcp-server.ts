@@ -38,7 +38,7 @@ import { fromPage, leftOut, notReached, withWarnings } from "./lib/mcp/warnings.
 import { attachDom, takeDom } from "./lib/dom/sidecar.js";
 import { isThisMachine, refusedHop, refusedTarget } from "./lib/public-fetch.js";
 import { failedNavigation } from "./lib/extractors/failed-navigation.js";
-import { guardApplies, guardLaunch, guardReason, PROXY_HINT, startGuardProxy, type GuardProxy } from "./lib/guard-proxy.js";
+import { CERTIFICATE_HINT, guardApplies, guardLaunch, guardReason, PROXY_HINT, startGuardProxy, type GuardProxy } from "./lib/guard-proxy.js";
 import { checkRobotsTxt, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict, withScheme } from "./lib/robots.js";
 
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
@@ -219,6 +219,9 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
     }
     if (msg.includes("net::ERR_NAME_NOT_RESOLVED")) {
       return { ok: false, error: `Could not resolve ${url}. Check the URL.` };
+    }
+    if (msg.includes("net::ERR_CERT_AUTHORITY_INVALID")) {
+      return { ok: false, error: `The browser does not trust the certificate of ${url}. ${CERTIFICATE_HINT}` };
     }
     if (msg.includes("net::ERR_CONNECTION_REFUSED")) {
       return { ok: false, error: `Connection refused by ${url}.` };

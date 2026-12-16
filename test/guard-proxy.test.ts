@@ -121,10 +121,11 @@ test('a failed page is explained by its own address, never by another host the r
   assert.equal(guardReason(guard, null, empty), null);
 });
 
-test('the guard stands aside for an opt-out, a given browser, and a proxy the browser reads from the environment', () => {
+test('the guard stands aside for an opt-out, a given browser, and a SOCKS proxy only the browser can use', () => {
   assert.equal(guardApplies({}, 'linux'), true);
   assert.equal(guardApplies({ HTTPS_PROXY: 'http://proxy:3128' }, 'darwin'), true);
-  assert.equal(guardApplies({ HTTPS_PROXY: 'http://proxy:3128' }, 'linux'), false);
+  assert.equal(guardApplies({ HTTPS_PROXY: 'http://proxy:3128' }, 'linux'), true);
+  assert.equal(guardApplies({ ALL_PROXY: 'socks5://proxy:1080' }, 'linux'), false);
   assert.equal(guardApplies({ DEMBRANDT_ALLOW_PRIVATE_FETCH: '1' }, 'darwin'), false);
   assert.equal(guardApplies({ BROWSER_CDP_ENDPOINT: 'http://localhost:9222' }, 'darwin'), false);
 });

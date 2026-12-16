@@ -57,6 +57,8 @@ Extraction tools, `get_findings` and a completed `get_job_status` carry `warning
 
 The same id works with the pure tools, instead of passing the extraction back as an argument: `compute_drift`, `get_findings`, `export_dtcg`, `export_tailwind`, `export_shadcn`, `generate_design_md`, `render_report`. `check_tokens` lists the rendered colours, radii and font sizes that match none of your tokens, with the nearest token for each. `validate_dtcg` checks a token file, `check_contrast` grades colour pairs you name, and `check_robots` asks whether a page may be read. `list_jobs` and `cancel_job` manage the queue; only a queued job can be cancelled. The status leaves the extraction out; set `include_result: true` for the answer of the tool that started the job.
 
+Behind a proxy, put `HTTPS_PROXY`, `HTTP_PROXY` and, if needed, `NO_PROXY` in the server's `env` in your MCP config. A user name and password in the URL work (`http://user:password@proxy:3128`). Private addresses are still refused. Robots.txt and logo files are fetched outside the browser: on Node 24 or later, add `NODE_USE_ENV_PROXY=1` to send those through the proxy too. A network with its own certificate authority needs that certificate in the system store on macOS and Windows. On Linux, add it to Chromium's NSS database with `certutil`, and name the file in `NODE_EXTRA_CA_CERTS`.
+
 The server honours robots.txt the same way the CLI does; see [ci.md](ci.md) for `DEMBRANDT_ENFORCE_ROBOTS`.
 
 Per-client walkthrough with screenshots: [dembrandt.com/mcp](https://www.dembrandt.com/mcp).
