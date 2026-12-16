@@ -4,7 +4,7 @@
  * reads as measured once it is in the file.
  */
 import { convertColor, relativeLuminance } from '../colors.js';
-import type { Colors, PaletteColor } from '../types.js';
+import type { Colors, CssState, PaletteColor } from '../types.js';
 
 export const SHADCN_SLOTS = [
   'background',
@@ -29,16 +29,18 @@ export const SHADCN_SLOTS = [
 
 export type ShadcnSlot = (typeof SHADCN_SLOTS)[number];
 
+type InputLook = { states?: { default?: CssState; focus?: CssState } };
+
 export interface ShadcnInput {
   url?: string;
   colors?: Colors;
   borders?: { combinations?: { color?: string; count?: number }[] };
   borderRadius?: { values?: { value?: string; confidence?: string; count?: number }[] };
   components?: {
-    badges?: { all?: { backgroundColor?: string; color?: string }[] };
-    inputs?: Record<string, { states?: { default?: Record<string, string>; focus?: Record<string, string> } }[]>;
+    badges?: { all?: { backgroundColor?: string; color?: string }[] } | { backgroundColor?: string; color?: string }[];
+    inputs?: Record<string, InputLook[]> | { text?: InputLook[] } | InputLook[];
   };
-  meta?: { darkMode?: boolean };
+  meta?: { flags?: Record<string, unknown>; degraded?: string[] };
 }
 
 export interface ShadcnOptions {
@@ -53,8 +55,9 @@ function onColorOf(palette: PaletteColor[], value?: string | null): string | nul
   return entry?.onColor ?? null;
 }
 
-function firstInputStates(input: ShadcnInput): { default?: Record<string, string>; focus?: Record<string, string> } | null {
-  const groups = Object.values(input.components?.inputs ?? {});
+function firstInputStates(input: ShadcnInput): InputLook['states'] | null {
+  const inputs = input.components?.inputs ?? {};
+  const groups: InputLook[][] = Array.isArray(inputs) ? [] : Object.values(inputs);
   for (const group of groups) {
     for (const entry of group ?? []) {
       if (entry?.states?.default) return entry.states;
@@ -82,7 +85,8 @@ export function collectShadcnSlots(input: ShadcnInput): Partial<Record<ShadcnSlo
   const semantic = input.colors?.semantic ?? {};
   const palette = input.colors?.palette ?? [];
   const surfaces = palette.filter((p) => p.role === 'surface');
-  const badge = input.components?.badges?.all?.[0];
+  const badges = input.components?.badges;
+  const badge = Array.isArray(badges) ? undefined : badges?.all?.[0];
   const states = firstInputStates(input);
   const border = input.borders?.combinations?.[0];
 
@@ -135,7 +139,8 @@ function borderColorOf(shorthand?: string): string | null {
 }
 
 export function generateShadcnTheme(input: ShadcnInput, options: ShadcnOptions = {}): string {
-  const dark = options.dark ?? input.meta?.darkMode ?? false;
+  const darkMeasured = Boolean(input.meta?.flags?.darkMode) && !input.meta?.degraded?.includes('dark-mode');
+  const dark = options.dark ?? darkMeasured;
   const selector = dark ? '.dark' : ':root';
   const format = options.format ?? 'oklch';
   const translucent = (value: string) => /rgba?\([^)]*,\s*0?\.\d+\s*\)/.test(value) ||

@@ -34,14 +34,13 @@ export default tseslint.config(
   // `any` ratchet. These files predate the rule being an error. Clearing a file
   // means deleting its line here; adding a line is not allowed. `npm run lint`
   // runs with --max-warnings 0, so this list is the only place `any` survives.
-  // Remaining: 237 occurrences across 23 files.
+  // Remaining: 211 occurrences across 21 files.
   // ---------------------------------------------------------------------------
   {
     files: [
       'lib/extractors/logo.ts',
       'lib/formatters/markdown.ts',
       'lib/extractors/breakpoints.ts',
-      'mcp-server.ts',
       'test/logo-heuristics.test.ts',
       'lib/formatters/dtcg.ts',
       'lib/formatters/terminal.ts',

@@ -16,7 +16,6 @@ export function pageStructure(data: Extraction) {
   return { url: data.url, dom: null, error: `The page structure could not be read${reason ? `: ${reason}` : '.'}` };
 }
 
-/** A run reads the dark theme, the mobile viewport, contrast and page structure only when asked to, so a later read can want more than it holds. */
 export function missingFromRun(data: Extraction, asked: ExtractionRequest): string | null {
   if (asked.dom && !readDom(data) && !data.meta?.errors?.some((e) => e.stage === 'dom')) {
     return 'That run did not read the page structure. Call get_page_structure with url; its job_id then works with every tool.';

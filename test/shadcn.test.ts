@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SHADCN_SLOTS, collectShadcnSlots, generateShadcnTheme } from '../lib/formatters/shadcn.js';
+import { SHADCN_SLOTS, collectShadcnSlots, generateShadcnTheme, type ShadcnInput } from '../lib/formatters/shadcn.js';
+import type { ExtractionMeta } from '../lib/types.js';
 
 const DARK_PAGE = {
   url: 'https://example.test/',
@@ -95,9 +96,17 @@ test('the @theme inline block maps every slot that was written, and nothing else
 });
 
 test('a dark-mode run writes the .dark block instead of :root', () => {
-  const dark = generateShadcnTheme({ ...(DARK_PAGE as object), meta: { darkMode: true } } as never);
+  const meta: Pick<ExtractionMeta, 'flags'> = { flags: { darkMode: true } };
+  const dark = generateShadcnTheme({ ...(DARK_PAGE as ShadcnInput), meta });
   assert.match(dark, /^\.dark \{/m);
   assert.doesNotMatch(dark, /^:root \{/m);
+});
+
+test('a dark-mode run that could not read the dark theme stays under :root', () => {
+  const meta = { flags: { darkMode: true }, degraded: ['dark-mode'] };
+  const css = generateShadcnTheme({ ...(DARK_PAGE as ShadcnInput), meta });
+  assert.match(css, /^:root \{/m);
+  assert.doesNotMatch(css, /^\.dark \{/m);
 });
 
 test('an empty extraction produces a file with no slots rather than throwing', () => {

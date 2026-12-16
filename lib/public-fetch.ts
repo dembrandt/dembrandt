@@ -58,7 +58,6 @@ export function mayReach(address: string, local: boolean): boolean {
   return !isPrivateAddress(address) || (local && isLoopback(address));
 }
 
-/** Whether a URL names this machine. A host that does not resolve does not. */
 export async function isThisMachine(url: string, resolve: Resolve = resolveAll): Promise<boolean> {
   const addresses = await addressesOf(url, resolve).catch((): string[] => []);
   return addresses.length > 0 && addresses.every(isLoopback);

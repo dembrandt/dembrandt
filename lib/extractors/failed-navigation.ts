@@ -2,7 +2,6 @@ import type { Page } from 'playwright-core';
 
 const failures = new WeakMap<object, string>();
 
-/** Follows which address the page was opening when it failed, past any redirect. */
 export function trackNavigation(page: Page): () => string | null {
   let failed: string | null = null;
   page.on('requestfailed', (request) => {
