@@ -60,10 +60,21 @@ jobs:
       # that, publish fails closed with an auth error, which is the correct
       # failure: a release that cannot prove where it came from should not ship.
       - name: Publish to npm
+        env:
+          PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
           set -euo pipefail
           NAME=$(node -p "require('./package.json').name")
           VERSION=$(node -p "require('./package.json').version")
+
+          case "$VERSION" in
+            *-*) DIST_TAG=next; EXPECTED=true ;;
+            *) DIST_TAG=latest; EXPECTED=false ;;
+          esac
+          if [ "$PRERELEASE" != "$EXPECTED" ]; then
+            echo "$VERSION and the release's pre-release setting ($PRERELEASE) disagree, nothing is published."
+            exit 1
+          fi
 
           # Distinguish the three outcomes npm view collapses into one. Exit 0
           # with a version means it is published; exit non-zero containing E404
@@ -87,10 +98,11 @@ jobs:
             exit 1
           fi
 
-          npm publish --access public --provenance
+          npm publish --access public --provenance --tag "$DIST_TAG"
 
   sync-downstream:
     needs: publish-npm
+    if: ${{ !github.event.release.prerelease }}
     uses: ./.github/workflows/sync-skills.yml
     secrets:
       SKILLS_REPO_PAT: ${{ secrets.SKILLS_REPO_PAT }}
@@ -98,6 +110,7 @@ jobs:
 
   publish-mcp-registry:
     needs: publish-npm
+    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
