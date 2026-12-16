@@ -20,13 +20,13 @@ import { renderableHeight } from '../extractors/control-box.js';
  * gate rather than as a user discovering our export no longer validates.
  *
  * This records conformance, which is a different decision from which version we
- * install. Verified against 0.4.0 by linting emitted output; the devDependency
- * stays at 0.3.0 because 0.4.0 was published 2026-07-27 and the 30-day
- * dependency cooldown had not elapsed. Move the devDependency once it has.
+ * install. Verified against 0.5.0 by linting emitted output. Keep the devDependency
+ * pinned to 0.4.0 until the 30-day cooldown for the December 10 release has
+ * elapsed.
  *
  * Bump this only after the lint test passes against the new release.
  */
-export const DESIGN_MD_TARGET_SPEC = '0.4';
+export const DESIGN_MD_TARGET_SPEC = '0.5';
 
 export function generateDesignMd(result: any, options: { version?: string } = {}) {
   const domain = getDomain(result);

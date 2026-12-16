@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { lint } from '@google/design.md/linter';
 import { generateDesignMd, DESIGN_MD_TARGET_SPEC } from '../lib/formatters/markdown.js';
@@ -111,4 +112,16 @@ test('component token references resolve against the emitted colour tokens', () 
     (f) => f.severity !== 'info' && /unresolved|unknown reference|not defined/i.test(f.message),
   );
   assert.deepEqual(unresolved, [], `unresolved token references:\n${unresolved.map((f) => `  ${f.message}`).join('\n')}`);
+});
+
+
+/** Keep the spec coverage grounded in complete saved extraction results. */
+test('saved extraction fixtures emit valid DESIGN.md', () => {
+  const directory = new URL('./fixtures/extractions/', import.meta.url);
+  const fixtures = readdirSync(directory).filter((name) => name.endsWith('.json'));
+  assert.ok(fixtures.length > 0, 'expected at least one saved extraction');
+  for (const name of fixtures) {
+    const data = JSON.parse(readFileSync(new URL(name, directory), 'utf8'));
+    assert.deepEqual(errorsIn(generateDesignMd(data)), [], name);
+  }
 });
