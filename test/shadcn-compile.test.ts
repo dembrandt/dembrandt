@@ -66,10 +66,10 @@ test('a utility resolves through the variable to the value measured on the page'
   assert.match(css, /--radius:\s*8px/);
 });
 
-test('a translucent slot survives compilation with its alpha intact', () => {
+test('a translucent slot compiles to the colour it shows on the page', () => {
   const css = compile(THEME, ['bg-muted']);
   assert.equal(ruleFor(css, 'bg-muted'), '.bg-muted { background-color: var(--muted); }');
-  assert.match(css, /--muted:\s*rgba\(255, 255, 255, 0\.05\)/);
+  assert.match(css, /--muted:\s*oklch\(19\.\d+%/);
 });
 
 test('a slot the page did not supply compiles to nothing rather than a wrong colour', () => {

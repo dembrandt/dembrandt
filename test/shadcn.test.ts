@@ -48,11 +48,26 @@ test('a card never lands at the far end of the lightness scale from the page', (
   assert.equal(slots['card-foreground'], '#e2ecef');
 });
 
-test('a translucent value keeps its alpha instead of flattening to the solid colour', () => {
-  const css = generateShadcnTheme(DARK_PAGE);
-  assert.match(css, /--muted: rgba\(255, 255, 255, 0\.05\)/);
-  assert.match(css, /--ring: rgba\(39, 107, 218, 0\.2\)/);
-  assert.doesNotMatch(css, /--muted: oklch\(100/);
+test('a translucent value is written as the colour it shows on the page', () => {
+  const css = generateShadcnTheme(DARK_PAGE, { format: 'hex' });
+  assert.match(css, /--muted: #12151b;/);
+  assert.match(css, /--ring: #0d1d38;/);
+  assert.doesNotMatch(css, /rgba/);
+});
+
+test('a translucent value keeps its alpha when the page colour is unknown', () => {
+  const css = generateShadcnTheme({ borders: { combinations: [{ color: 'rgba(0, 0, 0, 0.25)' }] } });
+  assert.match(css, /--border: rgba\(0, 0, 0, 0\.25\);/);
+});
+
+test('text that cannot be read on the page colour is left out with it, and the header says so', () => {
+  const pair = (background: string, text: string) => generateShadcnTheme({ colors: { semantic: { background, text, primary: '#828fff' }, palette: [] } } as never);
+  const css = pair('rgb(255, 255, 255)', 'rgb(247, 248, 248)');
+  assert.doesNotMatch(css, /--(color-)?(background|foreground):/);
+  assert.match(css, /--primary: /);
+  assert.match(css, /3 of 18 slots were observed/);
+  assert.match(css, /cannot be read on it: background, foreground/);
+  assert.match(pair('#ffffff', '#767676'), /--foreground: /);
 });
 
 test('opaque values are written in oklch, the notation shadcn itself uses', () => {
@@ -76,6 +91,12 @@ test('radius is the length the page uses most, not the smallest one it has', () 
     ] },
   } as never);
   assert.match(css, /--radius: 4px;/);
+});
+
+test('radius is never a pill or a circle, however often the page draws them', () => {
+  const radii = (...values: Array<[string, number]>) => generateShadcnTheme({ borderRadius: { values: values.map(([value, count]) => ({ value, count, confidence: 'high' })) } });
+  assert.match(radii(['999px', 157], ['50%', 22], ['16px', 20]), /--radius: 16px;/);
+  assert.doesNotMatch(radii(['9999px', 151], ['50%', 18]), /--radius/);
 });
 
 test('the radius ladder never goes negative on a small base', () => {
