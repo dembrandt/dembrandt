@@ -3,7 +3,8 @@
  * an omitted slot keeps shadcn's own default rather than an invention that
  * reads as measured once it is in the file.
  */
-import { convertColor, relativeLuminance } from '../colors.js';
+import { parseCssColor } from '../color-parse.js';
+import { contrastRatio, convertColor, relativeLuminance } from '../colors.js';
 import type { Colors, CssState, PaletteColor } from '../types.js';
 
 export const SHADCN_SLOTS = [
@@ -70,13 +71,18 @@ function ringFrom(boxShadow?: string): string | null {
   return /(rgba?\([^)]*\)|#[0-9a-f]{3,8})/i.exec(boxShadow ?? '')?.[1] ?? null;
 }
 
-/** shadcn's --radius is one length, never a multi-corner shorthand. */
+const READABLE = 3;
+const PILL_PX = 50;
+
+const isCorner = (value: string) => !value.includes(' ') && !value.includes('%') && parseFloat(value) < PILL_PX;
+
+/** shadcn's --radius is one length that cards share, never a multi-corner shorthand, a pill or a circle. */
 function baseRadius(input: ShadcnInput): string | null {
   const values = input.borderRadius?.values ?? [];
   // values arrive sorted by length, so the first is the smallest, not the one
   // the page actually uses.
   const usable = values
-    .filter((v) => v.confidence !== 'low' && v.value && !v.value.trim().includes(' '))
+    .filter((v) => v.confidence !== 'low' && v.value && isCorner(v.value.trim()))
     .sort((a, b) => (b.count ?? 0) - (a.count ?? 0));
   return usable[0]?.value ?? null;
 }
@@ -133,6 +139,19 @@ function luminance(value: string): number | null {
   return hex ? relativeLuminance(hex) : null;
 }
 
+function unreadable({ background, foreground }: Partial<Record<ShadcnSlot, string>>): boolean {
+  const [text, page] = [foreground && overPage(foreground, background), background].map((value) => convertColor(value)?.hex);
+  return (contrastRatio(text ?? '', page ?? '') ?? READABLE) < READABLE;
+}
+
+/** The colour a translucent value shows on the page. Theme editors drop the alpha, which turns a faint border solid. */
+function overPage(value: string, page?: string): string {
+  const [top, under] = [parseCssColor(value), parseCssColor(page ?? '')];
+  if (!top || !under || top.a >= 1 || under.a < 1) return value;
+  const mix = (a: number, b: number) => Math.round(a * top.a + b * (1 - top.a));
+  return `rgb(${mix(top.r, under.r)}, ${mix(top.g, under.g)}, ${mix(top.b, under.b)})`;
+}
+
 function borderColorOf(shorthand?: string): string | null {
   if (!shorthand) return null;
   return /(rgba?\([^)]*\)|#[0-9a-f]{3,8})/i.exec(shorthand)?.[1] ?? null;
@@ -143,29 +162,33 @@ export function generateShadcnTheme(input: ShadcnInput, options: ShadcnOptions =
   const dark = options.dark ?? darkMeasured;
   const selector = dark ? '.dark' : ':root';
   const format = options.format ?? 'oklch';
-  const translucent = (value: string) => /rgba?\([^)]*,\s*0?\.\d+\s*\)/.test(value) ||
-    /^#[0-9a-f]{8}$/i.test(value.trim());
   const slots = collectShadcnSlots(input);
   const radius = baseRadius(input);
 
-  const render = (value: string): string => {
-    if (translucent(value)) return value;
+  const hidden = unreadable(slots);
+  const page = hidden ? undefined : slots.background;
+
+  const render = (measured: string): string => {
+    const value = overPage(measured, page);
     const converted = convertColor(value);
+    if (converted?.hasAlpha) return value;
     if (format === 'oklch' && converted?.oklch) return converted.oklch;
     if (format === 'hex' && converted?.hex) return converted.hex;
     return value;
   };
 
-  const written = SHADCN_SLOTS.filter((slot) => slots[slot]);
+  const observed = SHADCN_SLOTS.filter((slot) => slots[slot]);
+  const written = observed.filter((slot) => !hidden || (slot !== 'background' && slot !== 'foreground'));
   const missing = SHADCN_SLOTS.filter((slot) => !slots[slot]);
 
   const lines: string[] = [];
   lines.push('/* shadcn/ui theme, measured from ' + (input.url ?? 'the page') + '.');
   lines.push(' * Written by dembrandt' + (options.version ? ' ' + options.version : '') + '.');
-  lines.push(' * ' + written.length + ' of ' + SHADCN_SLOTS.length + ' slots were observed on the page.');
+  lines.push(' * ' + observed.length + ' of ' + SHADCN_SLOTS.length + ' slots were observed on the page.');
   if (missing.length) {
     lines.push(' * Not observed, so left to shadcn defaults: ' + missing.join(', ') + '.');
   }
+  if (hidden) lines.push(' * Left out, because the text cannot be read on it: background, foreground.');
   lines.push(' */');
   lines.push('');
   lines.push(selector + ' {');
