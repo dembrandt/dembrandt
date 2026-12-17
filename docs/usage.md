@@ -172,7 +172,8 @@ dembrandt dembrandt.com --shadcn
 Writes the `:root` block and the `@theme inline` mapping shadcn needs under
 Tailwind v4. Values are oklch, which is what shadcn's own theme uses; a
 translucent value is written as the colour it shows on the page background,
-because theme editors drop the alpha. Background and text are both left out when
+because theme editors drop the alpha; it keeps its alpha when the file has no
+background. Background and text are both left out when
 the text could not be read on that background, and `--radius` is never a pill.
 
 A slot is written only when the page supplied it. Anything not observed is

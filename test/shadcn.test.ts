@@ -68,6 +68,7 @@ test('text that cannot be read on the page colour is left out with it, and the h
   assert.match(css, /3 of 18 slots were observed/);
   assert.match(css, /cannot be read on it: background, foreground/);
   assert.match(pair('#ffffff', '#767676'), /--foreground: /);
+  assert.doesNotMatch(pair('#ffffff', 'rgba(119, 119, 119, 0.6)'), /--foreground:/);
 });
 
 test('opaque values are written in oklch, the notation shadcn itself uses', () => {

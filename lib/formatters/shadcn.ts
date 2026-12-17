@@ -140,7 +140,7 @@ function luminance(value: string): number | null {
 }
 
 function unreadable({ background, foreground }: Partial<Record<ShadcnSlot, string>>): boolean {
-  const [text, page] = [foreground, background].map((value) => convertColor(value)?.hex);
+  const [text, page] = [foreground && overPage(foreground, background), background].map((value) => convertColor(value)?.hex);
   return (contrastRatio(text ?? '', page ?? '') ?? READABLE) < READABLE;
 }
 
