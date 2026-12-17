@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.49.0] - 2026-12-17
+
+Catch off-brand AI pages before your customers do.
+
+### Added
+- The MCP extraction tools take the `job_id` of a completed run, so an agent reads colours, type, spacing and structure from one page load. Calls with `url` work as before (#352)
+- MCP tool `check_tokens` checks a page against your own design tokens: the rendered colours, radii and font sizes that match no token, with the nearest token for each (#354)
+- The MCP server works behind a proxy with a user name and password, from `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`. The CLI does the same on Linux (#361)
+
+### Security
+- Every connection the MCP server's browser opens is checked, not only the page address: redirects, frames, images, sockets and WebRTC cannot reach a private address. Not covered: a browser given with `BROWSER_CDP_ENDPOINT`, and a SOCKS proxy on Linux. An HTTP proxy looks each name up again itself (#353, #361)
+- The repository pins cross-spawn 7.1.2, which fixes command injection on Windows. An install resolves this itself (#341)
+
+### Fixed
+- A small local page is read in seconds. A page with one button went from 144 to 13 seconds (#355)
+- `--dark-mode --shadcn` writes the theme under `.dark`. It was written under `:root`, where it replaced the light theme (#357)
+- `--shadcn` and `export_shadcn` write a theme that survives a theme editor: a translucent colour is written as it shows on the page, `--radius` is never a pill or a circle, and background and text are left out together when their contrast is under 3:1 (#362)
+- `--dom` keeps the address of every link in a menu, and lists up to 12 links instead of 4 (#356)
+- `--design-md` output is checked against DESIGN.md spec 0.5. The output does not change. Thanks to @hzjanuary (#359)
+- `--tokens` reads colours given as components in their own colour space, and names the colour tokens it cannot read (#354)
+
+### Upgrading
+- **MCP on a Mac or Windows network that needs a proxy:** set `HTTPS_PROXY` in the server's config. The system proxy setting is no longer used.
+- `get_color_palette` returns the roles and the ranked palette. Pass `full: true` for the CSS variables and the rest.
+- In a `.dark` theme, the border, input, ring, muted and radius values still come from the light theme. Check them by hand.
+- A shadcn theme written again can have other `--radius`, border and muted values, and can lack background and text. The file header names what was left out.
+- A public page whose first large block appears after ten seconds takes about 14 seconds longer.
+- Schema 1.30.1, no field changes. dembrandt.com and stripe.com: no value changed against 0.48.0.
+
 ## [0.48.0] - 2026-12-15
 
 Safer under an agent, and the primary colour holds.
