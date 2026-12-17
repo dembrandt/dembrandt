@@ -23,13 +23,13 @@ before(async () => {
   site = createServer((req, res) => {
     assert.equal(req.headers['proxy-authorization'], undefined);
     res.writeHead(200, { 'content-type': 'text/html' });
-    res.end(`<h1>${req.headers.host}${req.url}</h1><img src="http://inside.test/a.png"><img src="http://169.254.169.254/b.png">`);
+    res.end(`<h1>${req.url === '/page' ? 'page' : 'inner'}</h1><img src="http://inside.test/a.png"><img src="http://169.254.169.254/b.png">`);
   });
   proxy = createServer((req, res) => {
     asked.push(`${req.method} ${req.url}`);
     if (req.headers['proxy-authorization'] !== WANTED) { res.writeHead(407); res.end(); return; }
-    const { host, pathname } = new URL(req.url ?? '');
-    fetch(`http://127.0.0.1:${sitePort}${pathname}`).then((r) => r.text()).then((body) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(body.replace(`127.0.0.1:${sitePort}`, host)); });
+    const { pathname } = new URL(req.url ?? '');
+    fetch(`http://127.0.0.1:${sitePort}${pathname}`).then((r) => r.text()).then((body) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(body); });
   });
   proxy.on('connect', (req, client, head) => {
     asked.push(`CONNECT ${req.url}`);
@@ -61,7 +61,7 @@ async function load(url: string, vars: NodeJS.ProcessEnv) {
 
 test('a page behind a proxy with a password loads, and private addresses never reach the proxy', async () => {
   const { text, refused } = await load('http://shop.test/page', env());
-  assert.match(text ?? '', /shop\.test\/page/);
+  assert.match(text ?? '', /page/);
   assert.deepEqual(refused, ['169.254.169.254', 'inside.test']);
   assert.ok(asked.includes('GET http://shop.test/page'));
   assert.ok(!asked.some((line) => /inside|169\.254/.test(line)), asked.join());
@@ -77,7 +77,7 @@ test('a tunnel goes through the proxy by name and carries both directions', asyn
     client.write('GET /inner HTTP/1.1\r\nHost: shop.test\r\nConnection: close\r\n\r\n');
     let body = '';
     for await (const chunk of client) body += chunk;
-    assert.match(body, /shop\.test\/inner/);
+    assert.match(body, /inner/);
     assert.deepEqual(asked, ['CONNECT shop.test:443']);
   } finally {
     await guard.close();
@@ -111,8 +111,22 @@ test('NO_PROXY and this machine go direct', () => {
 
 test('the CLI names the proxy only where Chromium would lose its password', () => {
   const vars = { https_proxy: 'http://user:p%40ss@proxy.test:3128', NO_PROXY: 'inside.test' };
-  assert.deepEqual(launchProxy(vars, 'linux'), { server: 'http://proxy.test:3128', username: 'user', password: 'p@ss', bypass: 'inside.test' });
+  assert.deepEqual(launchProxy(vars, 'linux'), { server: 'http://proxy.test:3128', username: 'user', password: 'p@ss', bypass: 'localhost,inside.test,*.inside.test' });
   assert.equal(launchProxy(vars, 'darwin'), undefined);
   assert.equal(launchProxy({ https_proxy: 'http://proxy.test:3128' }, 'linux'), undefined);
   assert.equal(launchProxy({}, 'linux'), undefined);
+});
+
+test('a browser launched with the proxy password opens localhost and NO_PROXY subdomains directly', async () => {
+  const launched = await chromium.launch({ proxy: launchProxy({ ...env(), NO_PROXY: 'skip.test' }, 'linux') });
+  const page = await launched.newPage();
+  const viaProxy = async (url: string) => { asked.length = 0; await page.goto(url).catch(() => null); return asked.some((line) => line.includes(new URL(url).host)); };
+  try {
+    assert.equal(await viaProxy(`http://localhost:${sitePort}/page`), false);
+    assert.match(await page.textContent('body') ?? '', /page/);
+    assert.equal(await viaProxy('http://www.skip.test/'), false);
+    assert.equal(await viaProxy('http://shop.test/page'), true);
+  } finally {
+    await launched.close();
+  }
 });

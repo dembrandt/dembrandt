@@ -27,10 +27,12 @@ export function onlyBrowserCanUse(env: Env): boolean {
   });
 }
 
+const exceptions = (env: Env) => (env.no_proxy ?? env.NO_PROXY ?? '').split(',').map((entry) => entry.trim().toLowerCase()).filter(Boolean);
+
 function bypassed(url: URL, env: Env): boolean {
   const host = bare(url.hostname);
   if (host === 'localhost' || host.endsWith('.localhost') || host === '::1' || (isIP(host) === 4 && host.startsWith('127.'))) return true;
-  return (env.no_proxy ?? env.NO_PROXY ?? '').split(',').map((entry) => entry.trim().toLowerCase()).filter(Boolean).some((entry) => {
+  return exceptions(env).some((entry) => {
     if (entry === '*') return true;
     const [, name, port] = /^(.*?)(?::(\d+))?$/.exec(isIP(entry) ? `[${entry}]` : entry) ?? [];
     if (port && port !== url.port) return false;
@@ -73,10 +75,15 @@ export function openTunnel(proxy: URL, endpoint: string, done: (err: Error | nul
   return req;
 }
 
+/** Playwright sends localhost to a proxy unless the bypass list names it, and reads a bare domain without its subdomains. */
+const bypassList = (env: Env) => ['localhost', ...exceptions(env).flatMap((entry) => {
+  const name = entry.replace(/^\*?\./, '');
+  return /^[\d.:/*]+$/.test(name) ? [name] : [name, `*.${name}`];
+})].join(',');
+
 /** Chromium drops a user name and password it finds in the environment, so the launch has to name them. */
 export function launchProxy(env: Env = process.env, platform: NodeJS.Platform = process.platform) {
   const proxy = proxyFor(true, env);
   if (platform !== 'linux' || !proxy || !speaksHttp(proxy) || !proxy.username) return undefined;
-  const bypass = env.no_proxy ?? env.NO_PROXY;
-  return { server: `${proxy.protocol}//${proxy.host}`, username: decoded(proxy.username), password: decoded(proxy.password), ...(bypass && { bypass }) };
+  return { server: `${proxy.protocol}//${proxy.host}`, username: decoded(proxy.username), password: decoded(proxy.password), bypass: bypassList(env) };
 }
