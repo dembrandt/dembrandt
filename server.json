@@ -25,13 +25,13 @@
     "id": "1101924225"
   },
   "websiteUrl": "https://dembrandt.com",
-  "version": "0.47.0",
+  "version": "0.48.0",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "dembrandt",
-      "version": "0.47.0",
+      "version": "0.48.0",
       "runtimeHint": "npx",
       "runtimeArguments": [
         {
@@ -49,12 +49,6 @@
         "type": "stdio"
       },
       "environmentVariables": [
-        {
-          "name": "DEMBRANDT_KEY",
-          "description": "API key from dembrandt.com/app/api-keys. Uploads each extraction as a snapshot and scores it against the previous one for that domain.",
-          "isRequired": false,
-          "isSecret": true
-        },
         {
           "name": "BROWSER_CDP_ENDPOINT",
           "description": "Connect to an already running Chromium over CDP instead of launching one, e.g. http://localhost:9222, or a hosted service's wss:// URL. Errors show <BROWSER_CDP_ENDPOINT> in its place.",

@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.48.0] - 2026-12-15
+
+Safer under an agent, and the primary colour holds.
+
+### Security
+- The MCP server refuses a target that is not http or https, or that resolves to a private, link-local or cloud metadata address. The check runs again on where the page landed, on every crawled page and in `check_robots`. A host that does not resolve is refused, not let through. Loopback stays open for local development; `DEMBRANDT_ALLOW_PRIVATE_FETCH=1` in the server config opens the rest (#347)
+- robots.txt is fetched through the same guard, so a redirect cannot send that request to a private host (#347)
+- Hover text from a page is cut to printable ASCII before it reaches any output, and the HTML report drops CSS values that carry `url(` (#347)
+- The repository pins patched versions of hono, @hono/node-server, body-parser, ip-address, qs, brace-expansion, source-map-js and minimatch, which clears eight dependency alerts. An install resolves these itself and already gets the patched versions or newer (#348)
+
+### Removed
+- `--ai` does nothing. It is still accepted, so scripts that pass it keep running, and it prints a notice. The primary colour is elected as without it (#349)
+- `--compare` takes only a local baseline file. A baseline id is refused (#349)
+
+### Fixed
+- A sprite logo is kept as the mark it shows, not the whole sheet: `logo.dataUri` is a PNG of the rendered box (#338)
+- An input's focus state is read by focusing the field, so error-state rules and unresolved `var()` values no longer pose as focus (#335)
+- A host that does not resolve exits 2, not as a retryable timeout (#334)
+- `dom.yaml` quotes a lone `=`, so YAML 1.1 readers parse it (#336)
+- MCP `check_robots` accepts a bare domain, like the extraction tools (#333)
+
+### Added
+- `colors.occurrences[].slot` names the landmark a colour is painted in: dialog, nav, header, footer, aside, main or body (#337)
+
+### Upgrading
+Schema 1.30.0. Single-page runs drift 0 against 0.47.0 on dembrandt.com and stripe.com. `colors.semantic.primary` is unchanged on 144 of 145 labelled sites; the one that moved now matches its label. `colors.occurrences` has a row per slot, so a per-colour total is the sum over its rows.
+
 ## [0.47.0] - 2026-12-10
 
 Agents read a page's structure over MCP, and runs a quarter the size.

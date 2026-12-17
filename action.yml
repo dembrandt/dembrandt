@@ -10,7 +10,7 @@ inputs:
     description: "URL to extract — typically the PR's preview deployment."
     required: true
   baseline:
-    description: "Drift baseline: path to a committed baseline JSON, or an App baseline id. Omit to extract without gating."
+    description: "Drift baseline: path to a committed baseline JSON. Omit to extract without gating."
     required: false
     default: ""
   key:
@@ -28,7 +28,7 @@ inputs:
   cli-version:
     description: 'Dembrandt CLI version to install. Set to "local" to build and install the action checkout itself, which the pre-release smoke in this repo uses because the pinned version is not on npm until publish.'
     required: false
-    default: "0.47.0"
+    default: "0.48.0"
 
 outputs:
   report:
@@ -42,17 +42,17 @@ runs:
   using: "composite"
   steps:
     - name: Set up Node.js
-      uses: actions/setup-node@v7.1.0
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version: ${{ inputs.node-version }}
 
     - name: Cache Playwright Chromium
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright
         # The CLI version pinned in the install step below fixes playwright-core
         # transitively; bump this key together with that pin on release.
-        key: dembrandt-chromium-${{ runner.os }}-0.47.0
+        key: dembrandt-chromium-${{ runner.os }}-0.48.0
 
     - name: Install dembrandt CLI and Chromium
       shell: bash

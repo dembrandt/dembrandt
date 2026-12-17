@@ -275,3 +275,10 @@ test('a zero or negative box height draws no height at all', () => {
   } } as never));
   assert.doesNotMatch(html, /height:0px|height:-8px/);
 });
+
+test('a style value carrying url() never reaches the report, even protocol-relative', () => {
+  const html = generateHtmlReport(fixture({
+    logo: { source: 'img', url: 'https://example.com/logo.png', dataUri: 'data:image/png;base64,AAAA', background: 'url(//evil.test/x)' },
+  }));
+  assert.doesNotMatch(html, /evil\.test/);
+});

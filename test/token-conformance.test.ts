@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readTokenDocument, parseTokenFile, checkConformance, commitFromEnv } from '../lib/token-conformance.js';
+import { convertColor } from '../lib/colors.js';
 import { generateConformanceMd } from '../lib/formatters/conformance-md.js';
 import { conformanceAnnotations, detectCiSystem, driftAnnotations, emitDriftAnnotations } from '../lib/ci-annotations.js';
 
@@ -150,4 +151,17 @@ test('drift annotations speak Azure Pipelines too, and emit only where a runner 
   assert.equal(seen.length, 0);
   emitDriftAnnotations(report, (l) => seen.push(l), {}, 'azure');
   assert.equal(seen.length, 3);
+});
+
+test('a component colour is read in its own colour space', () => {
+  const hex = (colorSpace: string, components: Array<number | string>) =>
+    readTokenDocument({ c: { $type: 'color', $value: { colorSpace, components } } }, 't')[0]?.value;
+  assert.equal(hex('oklch', [0.5231, 0.2716, 277.1]), convertColor('oklch(0.5231 0.2716 277.1)')?.hex);
+  assert.notEqual(hex('oklch', [0.5231, 0.2716, 277.1]), '#8545ff');
+  assert.equal(hex('hsl', [240, 100, 50]), '#0000ff');
+  assert.equal(hex('hwb', [0, 0, 0]), '#ff0000');
+  assert.equal(hex('lab', [100, 0, 0]), '#ffffff');
+  assert.equal(hex('srgb-linear', [1, 0, 0]), '#ff0000');
+  assert.equal(hex('oklab', [0, 'none', 'none']), '#000000');
+  assert.equal(hex('display-p3', [1, 1, 1]), '#ffffff');
 });

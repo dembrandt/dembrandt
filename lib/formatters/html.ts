@@ -2,11 +2,9 @@
  * HTML report formatter — a single self-contained HTML file (inline CSS, no
  * external fetches) that renders an extraction and, optionally, a drift diff.
  *
- * This is the pre-platform bridge (DEM-94): a CI artifact you can open offline
- * and attach to a PR, before the hosted dashboard exists. It is a *view* over
- * the same deterministic data the platform will later diff server-side — it
- * renders structured tokens and single-render contrast only, never re-derives
- * drift from rendered CSS. Mode B reuses the canonical `computeDrift` engine.
+ * A CI artifact you can open offline and attach to a PR. It renders
+ * structured tokens and single-render contrast only, never re-derives drift
+ * from rendered CSS. Mode B reuses the canonical `computeDrift` engine.
  *
  * The summary header is Lighthouse-style: big score gauges, each backed by a
  * concrete finding (lib/findings.ts) so no number is a vanity metric. The file
@@ -60,7 +58,7 @@ function safeCss(value: unknown): string {
   const v = String(value ?? "").trim();
   if (!v) return "";
   // hex, rgb/rgba, hsl/hsla, named-ish words, numbers+units, commas, %, spaces, parens, dots, slashes (for line-height font shorthand)
-  if (/^[#0-9a-zA-Z().,%\s/\-+]+$/.test(v) && !/[<>{};]/.test(v)) return v;
+  if (/^[#0-9a-zA-Z().,%\s/\-+]+$/.test(v) && !/[<>{};]|url\(/i.test(v)) return v;
   return "";
 }
 

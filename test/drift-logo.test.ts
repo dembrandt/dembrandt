@@ -55,3 +55,10 @@ test('a baseline taken before bytes were inlined is not a changed logo', () => {
   const after = withLogo({ url, dataUri: 'data:image/png;base64,AAA' });
   assert.deepEqual(logoChanges(before, after), []);
 });
+
+test('a css-background logo is compared by its url, since its screenshot is not byte-stable', () => {
+  const url = 'https://example.com/sprite.svg';
+  const a = withLogo({ source: 'css-background', url, dataUri: 'data:image/png;base64,AAA' });
+  const b = withLogo({ source: 'css-background', url, dataUri: 'data:image/png;base64,BBB' });
+  assert.deepEqual(logoChanges(a, b), []);
+});

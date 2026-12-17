@@ -75,7 +75,7 @@ jobs:
         id: latest
         continue-on-error: true
         run: |
-          npm i --no-save @google/design.md@latest
+          npm i --no-save --ignore-scripts @google/design.md@latest
           npm run build
           node --test dist/test/design-md-lint.test.js
 
@@ -142,7 +142,7 @@ jobs:
             Repo conventions: no em dashes, no Co-Authored-By trailer, terse
             commit messages.
           claude_args: |
-            --allowed-tools Read,Edit,Write,WebFetch,WebSearch,Bash(npm run build),Bash(npm test),Bash(npm run lint),Bash(npm i *),Bash(npm view *),Bash(git *),Bash(gh pr create*)
+            --allowed-tools Read,Edit,Write,WebFetch,WebSearch,Bash(npm run build),Bash(npm test),Bash(npm run lint),Bash(npm i *),Bash(npm view *),Bash(git status*),Bash(git diff*),Bash(git log*),Bash(git switch -c dem-*),Bash(git checkout -b dem-*),Bash(git add *),Bash(git commit *),Bash(git push -u origin dem-*),Bash(git push origin dem-*),Bash(gh pr create*)
 
       # No agent credential, or the agent run failed: fall back to the issue so
       # the signal is never silently dropped.

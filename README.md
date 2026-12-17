@@ -51,7 +51,7 @@ Playwright renders the page, dembrandt reads computed styles from the DOM, analy
 ```bash
 dembrandt dembrandt.com --shadcn        # shadcn/ui theme, observed slots only
 dembrandt dembrandt.com --dtcg          # W3C design tokens, for Style Dictionary or Tokens Studio
-dembrandt dembrandt.com --wcag          # WCAG 2.1 contrast on real DOM pairs
+dembrandt dembrandt.com --wcag          # WCAG 2.2 contrast on real DOM pairs
 ```
 
 Default is formatted terminal output only. Every flag below; the detailed
@@ -85,7 +85,6 @@ reference is **[docs/usage.md](docs/usage.md)**.
 | `--tokens-report <path>` | With `--tokens`: Markdown summary with the nearest token per off-token value, wiki-ready |
 | `--annotations <github\|azure>` | CI annotations for drift and off-token values; detected from the runner by default |
 | `--approve` | Accept the current run as the new baseline |
-| `--ai` | ML brand-primary prediction (experimental) |
 
 **Coverage**
 
@@ -123,7 +122,7 @@ reference is **[docs/usage.md](docs/usage.md)**.
 Extract a preview deployment, compare against a committed baseline, fail the job when tokens moved:
 
 ```yaml
-- uses: dembrandt/dembrandt@v0.47.0
+- uses: dembrandt/dembrandt@v0.48.0
   with:
     url: https://preview.example.com
     baseline: .dembrandt/baseline.json
@@ -163,9 +162,9 @@ Or add to your project's `.mcp.json`:
 }
 ```
 
-Available tools include `get_design_tokens`, `get_color_palette`, `get_typography`, `get_component_styles`, `get_surfaces`, `get_spacing`, `get_brand_identity`, and `get_page_structure` (the page as YAML, as `--dom` writes it), plus pure analysis tools (`compute_drift`, `get_findings`, `export_dtcg`, `generate_design_md`, `render_report`) and job-control tools.
+Available tools include `get_design_tokens`, `get_color_palette`, `get_typography`, `get_component_styles`, `get_surfaces`, `get_spacing`, `get_motion`, `get_brand_identity`, and `get_page_structure` (the page as YAML, as `--dom` writes it), plus pure analysis tools (`compute_drift`, `get_findings`, `export_dtcg`, `export_tailwind`, `export_shadcn`, `check_tokens`, `validate_dtcg`, `check_contrast`, `check_robots`, `generate_design_md`, `render_report`) and job-control tools. One run answers every extraction tool: pass its `job_id` instead of the URL.
 
-Extraction tools accept `slow`, `mobile`, `darkMode`, `wcag`, `cookie`, `cookieFile`, `basicAuth` and `header` (for authenticated pages), `userAgent`, and `noSandbox` (Docker and most CI containers). `cookieFile` reads a local file, so the server accepts it only when its config sets `DEMBRANDT_MCP_ALLOW_COOKIE_FILE=1`. Interactive `--login` stays CLI-only. Set `pages` above 1 to crawl and merge several pages, which produces a markedly stronger token set than one page; `paths` names them explicitly and `sitemap` discovers them from sitemap.xml.
+Extraction tools accept `slow`, `mobile`, `darkMode`, `cookie`, `cookieFile`, `basicAuth` and `header` (for authenticated pages), `userAgent`, and `noSandbox` (Docker and most CI containers). `cookieFile` reads a local file, so the server accepts it only when its config sets `DEMBRANDT_MCP_ALLOW_COOKIE_FILE=1`. Interactive `--login` stays CLI-only. Set `pages` above 1 to crawl and merge several pages, which produces a markedly stronger token set than one page; `paths` names them explicitly and `sitemap` discovers them from sitemap.xml.
 
 Extraction returns a `job_id`. Wait on it with `get_job_status` and `wait_seconds`, then hand that same id to the pure tools instead of passing the extraction back as an argument. The status leaves the extraction out, since it runs to hundreds of kilobytes; `include_result: true` returns it:
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SHADCN_SLOTS, collectShadcnSlots, generateShadcnTheme } from '../lib/formatters/shadcn.js';
+import { SHADCN_SLOTS, collectShadcnSlots, generateShadcnTheme, type ShadcnInput } from '../lib/formatters/shadcn.js';
+import type { ExtractionMeta } from '../lib/types.js';
 
 const DARK_PAGE = {
   url: 'https://example.test/',
@@ -47,11 +48,27 @@ test('a card never lands at the far end of the lightness scale from the page', (
   assert.equal(slots['card-foreground'], '#e2ecef');
 });
 
-test('a translucent value keeps its alpha instead of flattening to the solid colour', () => {
-  const css = generateShadcnTheme(DARK_PAGE);
-  assert.match(css, /--muted: rgba\(255, 255, 255, 0\.05\)/);
-  assert.match(css, /--ring: rgba\(39, 107, 218, 0\.2\)/);
-  assert.doesNotMatch(css, /--muted: oklch\(100/);
+test('a translucent value is written as the colour it shows on the page', () => {
+  const css = generateShadcnTheme(DARK_PAGE, { format: 'hex' });
+  assert.match(css, /--muted: #12151b;/);
+  assert.match(css, /--ring: #0d1d38;/);
+  assert.doesNotMatch(css, /rgba/);
+});
+
+test('a translucent value keeps its alpha when the page colour is unknown', () => {
+  const css = generateShadcnTheme({ borders: { combinations: [{ color: 'rgba(0, 0, 0, 0.25)' }] } });
+  assert.match(css, /--border: rgba\(0, 0, 0, 0\.25\);/);
+});
+
+test('text that cannot be read on the page colour is left out with it, and the header says so', () => {
+  const pair = (background: string, text: string) => generateShadcnTheme({ colors: { semantic: { background, text, primary: '#828fff' }, palette: [] } } as never);
+  const css = pair('rgb(255, 255, 255)', 'rgb(247, 248, 248)');
+  assert.doesNotMatch(css, /--(color-)?(background|foreground):/);
+  assert.match(css, /--primary: /);
+  assert.match(css, /3 of 18 slots were observed/);
+  assert.match(css, /cannot be read on it: background, foreground/);
+  assert.match(pair('#ffffff', '#767676'), /--foreground: /);
+  assert.doesNotMatch(pair('#ffffff', 'rgba(119, 119, 119, 0.6)'), /--foreground:/);
 });
 
 test('opaque values are written in oklch, the notation shadcn itself uses', () => {
@@ -77,6 +94,12 @@ test('radius is the length the page uses most, not the smallest one it has', () 
   assert.match(css, /--radius: 4px;/);
 });
 
+test('radius is never a pill or a circle, however often the page draws them', () => {
+  const radii = (...values: Array<[string, number]>) => generateShadcnTheme({ borderRadius: { values: values.map(([value, count]) => ({ value, count, confidence: 'high' })) } });
+  assert.match(radii(['999px', 157], ['50%', 22], ['16px', 20]), /--radius: 16px;/);
+  assert.doesNotMatch(radii(['9999px', 151], ['50%', 18]), /--radius/);
+});
+
 test('the radius ladder never goes negative on a small base', () => {
   const css = generateShadcnTheme({
     borderRadius: { values: [{ value: '1px', confidence: 'high', count: 31 }] },
@@ -95,9 +118,17 @@ test('the @theme inline block maps every slot that was written, and nothing else
 });
 
 test('a dark-mode run writes the .dark block instead of :root', () => {
-  const dark = generateShadcnTheme({ ...(DARK_PAGE as object), meta: { darkMode: true } } as never);
+  const meta: Pick<ExtractionMeta, 'flags'> = { flags: { darkMode: true } };
+  const dark = generateShadcnTheme({ ...(DARK_PAGE as ShadcnInput), meta });
   assert.match(dark, /^\.dark \{/m);
   assert.doesNotMatch(dark, /^:root \{/m);
+});
+
+test('a dark-mode run that could not read the dark theme stays under :root', () => {
+  const meta = { flags: { darkMode: true }, degraded: ['dark-mode'] };
+  const css = generateShadcnTheme({ ...(DARK_PAGE as ShadcnInput), meta });
+  assert.match(css, /^:root \{/m);
+  assert.doesNotMatch(css, /^\.dark \{/m);
 });
 
 test('an empty extraction produces a file with no slots rather than throwing', () => {

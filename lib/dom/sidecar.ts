@@ -9,3 +9,7 @@ export function takeDom(result: object): string | undefined {
   sidecars.delete(result);
   return yaml;
 }
+
+export function readDom(result: object): string | undefined {
+  return sidecars.get(result);
+}

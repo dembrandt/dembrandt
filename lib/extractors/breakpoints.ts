@@ -217,7 +217,7 @@ export async function extractMotion(page, staticSnapshot = null) {
 
         const before: any = await el.evaluate(e => {
           const s = getComputedStyle(e);
-          return { transform: s.transform, opacity: s.opacity, bg: s.backgroundColor, color: s.color, tag: e.tagName.toLowerCase(), text: (e.textContent || '').trim().slice(0, 30) };
+          return { transform: s.transform, opacity: s.opacity, bg: s.backgroundColor, color: s.color, tag: e.tagName.toLowerCase(), text: (e.textContent || '').replace(/[^\x20-\x7E]/g, '').trim().slice(0, 30) };
         });
 
         await el.hover({ timeout: 800 }).catch(() => {});

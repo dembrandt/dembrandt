@@ -4,6 +4,8 @@ updates:
     directory: "/"
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 30
     open-pull-requests-limit: 1
     groups:
       npm:
@@ -22,6 +24,8 @@ updates:
     directory: "/"
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 30
     open-pull-requests-limit: 1
     groups:
       actions:
