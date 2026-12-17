@@ -1,7 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { createServer, type Server } from 'node:http';
+import http, { createServer, type Server } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
 import { chromium, type Browser } from 'playwright';
 import { guardLaunch, guardReason, startGuardProxy, type LookupAll } from '../lib/guard-proxy.js';
@@ -84,12 +84,36 @@ test('a tunnel goes through the proxy by name and carries both directions', asyn
   }
 });
 
+test('a request to the proxy never uses the shared agent, which Node can send through the proxy again', async (t) => {
+  const shared = t.mock.method(http.globalAgent, 'createConnection');
+  assert.match((await load('http://shop.test/page', env())).text ?? '', /page/);
+  assert.equal(shared.mock.callCount(), 0);
+});
+
+test('a name for this machine goes direct, without the proxy password', async () => {
+  asked.length = 0;
+  const here: LookupAll = (_host, done) => done(null, [{ address: '127.0.0.1', family: 4 }]);
+  const guard = await startGuardProxy({ local: true, lookupAll: here, env: env() });
+  try {
+    for (const start of ['GET http://mine.test:PORT/page HTTP/1.1', 'CONNECT mine.test:PORT HTTP/1.1']) {
+      const client = connect(Number(new URL(guard.server).port), '127.0.0.1');
+      client.write(`${start.replace('PORT', String(sitePort))}\r\nHost: mine.test\r\n\r\n`);
+      assert.match(String((await once(client, 'data'))[0]), /200/);
+      client.destroy();
+    }
+    assert.deepEqual(asked, []);
+  } finally {
+    await guard.close();
+  }
+});
+
 test('a proxy problem is named as one, without the password', async () => {
   const cases: Array<[string, NodeJS.ProcessEnv, RegExp]> = [
     ['http://shop.test/', env(''), /wants a user name and password/],
     ['https://shop.test/', env('user:secretword@'), /wants a user name and password/],
     ['https://denied.test/', env(), /the proxy refused the connection/],
     ['https://shop.test/', { HTTPS_PROXY: 'http://user:secretword@127.0.0.1:1' }, /the proxy named in HTTPS_PROXY or HTTP_PROXY does not answer/],
+    ['https://shop.test/', { HTTPS_PROXY: 'http://user:secretword#1@127.0.0.1:1' }, /cannot be read. Special characters/],
     ['http://shop.test/', { HTTP_PROXY: 'http://user:secretword@127.0.0.1:1' }, /the proxy named in HTTPS_PROXY or HTTP_PROXY does not answer/],
   ];
   for (const [url, vars, expected] of cases) {
@@ -102,25 +126,28 @@ test('a proxy problem is named as one, without the password', async () => {
 test('NO_PROXY and this machine go direct', () => {
   const via = (url: string, no_proxy = '') => upstreamProxy(new URL(url), true, { HTTPS_PROXY: 'proxy.test:3128', no_proxy })?.host ?? null;
   assert.equal(via('https://shop.test/'), 'proxy.test:3128');
-  for (const entry of ['*', 'shop.test', '.shop.test', '*.shop.test', 'other.test, shop.test']) assert.equal(via('https://www.shop.test/', entry), null, entry);
+  for (const entry of ['*', 'shop.test', '.shop.test', '*.shop.test', 'other.test, shop.test', 'other.test shop.test', 'shop.test:443']) assert.equal(via('https://www.shop.test/', entry), null, entry);
   for (const entry of ['op.test', 'shop.test:8443', 'www.shop.test.evil']) assert.equal(via('https://shop.test/', entry), 'proxy.test:3128', entry);
   assert.equal(via('https://shop.test:8443/', 'shop.test:8443'), null);
   for (const here of ['http://localhost:3000/', 'http://app.localhost/', 'http://127.0.0.1:3000/', 'http://[::1]:3000/']) assert.equal(via(here), null, here);
+  assert.equal(upstreamProxy(new URL('http://shop.test/'), false, { HTTP_PROXY: 'proxy.test', no_proxy: '', NO_PROXY: 'shop.test:80' }), null);
   assert.equal(upstreamProxy(new URL('https://shop.test/'), true, { ALL_PROXY: 'socks5://proxy.test:1080' }), null);
 });
 
 test('the CLI names the proxy only where Chromium would lose its password', () => {
   const vars = { https_proxy: 'http://user:p%40ss@proxy.test:3128', NO_PROXY: 'inside.test' };
-  assert.deepEqual(launchProxy(vars, 'linux'), { server: 'http://proxy.test:3128', username: 'user', password: 'p@ss', bypass: 'localhost,inside.test,*.inside.test' });
+  assert.deepEqual(launchProxy(vars, 'linux'), { server: 'http://proxy.test:3128', username: 'user', password: 'p@ss', bypass: 'localhost,127.0.0.1,[::1],inside.test,*.inside.test' });
   assert.equal(launchProxy(vars, 'darwin'), undefined);
   assert.equal(launchProxy({ https_proxy: 'http://proxy.test:3128' }, 'linux'), undefined);
   assert.equal(launchProxy({}, 'linux'), undefined);
+  assert.equal(launchProxy({ ...vars, NO_PROXY: '*' }, 'linux'), undefined);
+  assert.equal(launchProxy({ https_proxy: 'http://user:p#s@proxy.test:3128' }, 'linux'), undefined);
 });
 
 test('a browser launched with the proxy password opens localhost and NO_PROXY subdomains directly', async () => {
   const launched = await chromium.launch({ proxy: launchProxy({ ...env(), NO_PROXY: 'skip.test' }, 'linux') });
   const page = await launched.newPage();
-  const viaProxy = async (url: string) => { asked.length = 0; await page.goto(url).catch(() => null); return asked.some((line) => line.includes(new URL(url).host)); };
+  const viaProxy = async (url: string) => { asked.length = 0; await page.goto(url, { waitUntil: 'commit', timeout: 3000 }).catch(() => null); return asked.some((line) => line.includes(new URL(url).host)); };
   try {
     assert.equal(await viaProxy(`http://localhost:${sitePort}/page`), false);
     assert.match(await page.textContent('body') ?? '', /page/);

@@ -2,7 +2,7 @@ import { lookup } from 'node:dns';
 import http from 'node:http';
 import type { AddressInfo, LookupFunction } from 'node:net';
 import net, { isIP } from 'node:net';
-import { mayReach } from './public-fetch.js';
+import { isLoopback, mayReach } from './public-fetch.js';
 import { onlyBrowserCanUse, openTunnel, throughProxy, upstreamProxy, UpstreamProxyError } from './upstream-proxy.js';
 
 export type LookupAll = (host: string, done: (err: Error | null, addresses: Array<{ address: string; family: number }>) => void) => void;
@@ -47,6 +47,7 @@ const REASONS: Record<string, string> = {
   ENETUNREACH: NO_ANSWER,
   EPROXY: 'could not be reached: the proxy named in HTTPS_PROXY or HTTP_PROXY does not answer',
   EPROXYAUTH: 'could not be reached: the proxy wants a user name and password. Ask the user to put them in HTTPS_PROXY and HTTP_PROXY, in the MCP server config',
+  EPROXYURL: 'could not be reached: the address in HTTPS_PROXY or HTTP_PROXY cannot be read. Special characters in its password have to be percent-encoded',
   EPROXYDENIED: 'could not be reached: the proxy refused the connection',
 };
 
@@ -73,7 +74,7 @@ export function guardLaunch(guard: GuardProxy) {
   };
 }
 
-/** Checks and connects to the same resolved address, so a name that changes its address in between gains nothing. */
+/** Without an upstream proxy, checks and connects to the same resolved address. An upstream proxy resolves the name again itself. */
 export async function startGuardProxy({ local = false, lookupAll = systemLookup, env = process.env }: { local?: boolean; lookupAll?: LookupAll; env?: NodeJS.ProcessEnv } = {}): Promise<GuardProxy> {
   const refused = new Set<string>();
   const failed = new Map<string, string>();
@@ -94,10 +95,15 @@ export async function startGuardProxy({ local = false, lookupAll = systemLookup,
     if (isIP(host) && !mayReach(host, local)) throw new RefusedHost(host);
     return { host, port: Number(url.port || 80), lookup: guardedLookup };
   };
-  const checked = (url: URL, done: (err: Error | null) => void) => {
-    const { host, lookup } = target(url);
-    if (isIP(host)) done(null);
-    else lookup(host, { all: true }, done);
+  /** Calls `go` with the proxy to use: none for a name that turns out to be this machine. */
+  const route = (url: URL, proxy: URL | null, fail: (err: Error) => void, go: (proxy: URL | null) => void) => {
+    const { host } = target(url);
+    if (!proxy || isIP(host)) return go(proxy);
+    guardedLookup(host, { all: true }, (err, found) => {
+      if (err) return fail(err);
+      const here = Array.isArray(found) && found.every((a) => isLoopback(a.address));
+      try { go(here ? null : proxy); } catch (thrown) { fail(thrown as Error); }
+    });
   };
   const note = (url: URL | null, err: NodeJS.ErrnoException) => {
     if (!url) return;
@@ -112,9 +118,9 @@ export async function startGuardProxy({ local = false, lookupAll = systemLookup,
       const asked = new URL(req.url ?? '');
       url = asked;
       const path = (req.url ?? '').replace(/^[^:]+:\/\/[^/?#]*/, '') || '/';
-      const proxy = upstreamProxy(asked, false, env);
-      const { request, auth, ...via } = proxy ? throughProxy(proxy, req.url ?? '') : { request: http.request, auth: [], ...target(asked), agent, path };
-      const send = () => {
+      route(asked, upstreamProxy(asked, false, env), fail, (proxy) => {
+        if (res.destroyed) return;
+        const { request, auth, ...via } = proxy ? throughProxy(proxy, req.url ?? '') : { request: http.request, auth: [], ...target(asked), agent, path };
         const upstream = request({ ...via, method: req.method, headers: [...forwarded(req.rawHeaders), ...auth], setHost: false, insecureHTTPParser: true, maxHeaderSize: MAX_HEADER_BYTES }, (answer) => {
           if (proxy && answer.statusCode === 407) { answer.destroy(); return fail(new UpstreamProxyError('EPROXYAUTH')); }
           failed.delete(endpoint(asked));
@@ -130,9 +136,7 @@ export async function startGuardProxy({ local = false, lookupAll = systemLookup,
         upstream.on('upgrade', (_answer, socket) => { socket.destroy(); res.destroy(); });
         res.on('close', () => upstream.destroy());
         req.pipe(upstream);
-      };
-      if (proxy) checked(asked, (err) => (err ? fail(err) : res.destroyed || send()));
-      else send();
+      });
     } catch (err) {
       fail(err as Error);
     }
@@ -166,11 +170,9 @@ export async function startGuardProxy({ local = false, lookupAll = systemLookup,
         upstream.on('close', () => open.delete(upstream));
         client.on('close', () => upstream.destroy());
       };
-      const proxy = upstreamProxy(asked, true, env);
-      if (proxy) {
-        checked(asked, (refusal) => {
-          if (client.destroyed) return;
-          if (refusal) return fail(refusal);
+      route(asked, upstreamProxy(asked, true, env), fail, (proxy) => {
+        if (client.destroyed) return;
+        if (proxy) {
           const asking = openTunnel(proxy, endpoint(asked), (err, upstream, early) => {
             if (err || !upstream) return fail(err ?? new UpstreamProxyError('EPROXY'));
             track(upstream);
@@ -178,14 +180,14 @@ export async function startGuardProxy({ local = false, lookupAll = systemLookup,
             relay(upstream, early);
           });
           asking.on('socket', track);
-        });
-        return;
-      }
-      const upstream = net.connect(target(asked));
-      track(upstream);
-      let ready = false;
-      upstream.once('connect', () => { ready = true; relay(upstream); });
-      upstream.on('error', (err) => (ready ? client.destroy() : fail(err)));
+          return;
+        }
+        const upstream = net.connect(target(asked));
+        track(upstream);
+        let ready = false;
+        upstream.once('connect', () => { ready = true; relay(upstream); });
+        upstream.on('error', (err) => (ready ? client.destroy() : fail(err)));
+      });
     } catch (err) {
       fail(err as Error);
     }

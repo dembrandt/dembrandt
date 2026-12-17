@@ -52,7 +52,7 @@ async function addressesOf(url: string, resolve: Resolve, signal?: AbortSignal |
   });
 }
 
-const isLoopback = (address: string) => LOOPBACK.check(embeddedV4(address), isIP(embeddedV4(address)) === 6 ? 'ipv6' : 'ipv4');
+export const isLoopback = (address: string) => LOOPBACK.check(embeddedV4(address), isIP(embeddedV4(address)) === 6 ? 'ipv6' : 'ipv4');
 
 export function mayReach(address: string, local: boolean): boolean {
   return !isPrivateAddress(address) || (local && isLoopback(address));
