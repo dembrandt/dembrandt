@@ -37,6 +37,7 @@ import { count } from "./lib/plural.js";
 import { consumeCloudHint } from "./lib/cli-state.js";
 import { installBrowsers, bundledPlaywrightVersion } from "./lib/install-browser.js";
 import { takeDom } from "./lib/dom/sidecar.js";
+import { launchProxy } from "./lib/upstream-proxy.js";
 import { apiKeyError, guardWarnings, loginNeedsTtyError, voiceNeedsOutputFile } from "./lib/cli-guards.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -242,6 +243,7 @@ program
             browser = await browserType.launch({
               headless: !useHeaded,
               args: launchArgs,
+              proxy: launchProxy(),
             });
           } catch (launchErr) {
             // playwright-core is a hard dependency so the *module* always
