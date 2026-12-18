@@ -1,3 +1,5 @@
+import { findControls, sampleInteractive, transitionsSettled } from './interactive-sample.js';
+
 export async function extractBreakpoints(page) {
   return await page.evaluate(() => {
     const breakpoints = new Set<number>();
@@ -204,8 +206,7 @@ export async function extractMotion(page, staticSnapshot = null) {
   // Phase 2: hover interaction deltas on a sample of interactive elements
   const interactiveDeltas = [];
   try {
-    const els = await page.$$('button, a, [role="button"]');
-    const sampled = els.slice(0, 12);
+    const sampled = await sampleInteractive(await findControls(page, 'button, a, [role="button"]'), { limit: 12, scroll: false });
     for (const el of sampled) {
       try {
         const visible = await el.evaluate(e => {
@@ -222,6 +223,7 @@ export async function extractMotion(page, staticSnapshot = null) {
 
         await el.hover({ timeout: 800 }).catch(() => {});
         await page.waitForTimeout(120);
+        await transitionsSettled(el);
 
         const after: any = await el.evaluate(e => {
           const s = getComputedStyle(e);
