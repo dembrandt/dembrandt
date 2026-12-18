@@ -36,6 +36,12 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.31.0 — no field changes. BEHAVIOR: hover and focus colours are read from
+ *          one visible, reachable element per distinct look across the page,
+ *          after its transition ends. They came from the first 20 elements in
+ *          the markup, often a nav and its closed menu, 100ms into the
+ *          transition. colors.palette gains hover fills, wcag state pairs and
+ *          motion.interactiveDeltas change with them.
  *  1.30.1 — no field changes. BEHAVIOR: the waits for a rendered page apply the
  *          timeouts they state, where 30s applied before. A local page that has
  *          finished loading gets one 10s wait and no reload. dembrandt.com and
@@ -408,7 +414,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.30.1';
+export const SCHEMA_VERSION = '1.31.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';
