@@ -3,6 +3,56 @@ import type { ElementHandle, JSHandle, Page } from 'playwright-core';
 type Controls = JSHandle<Element[]>;
 type Undo = () => Promise<void>;
 
+/**
+ * Runs in the page. Returns an undo when the element can be reached, null when it
+ * cannot. With `move`, it is scrolled into view if needed and fixed layers over it
+ * are hidden until the undo; a layer that contains the element never is.
+ */
+const reacher = () => (el: Element, move: boolean): (() => void) | null => {
+  const up = (n: Node): Node | null => (n as Element).assignedSlot ?? n.parentNode ?? (n as ShadowRoot).host ?? null;
+  const path = (from: Node) => { const all: Node[] = []; for (let n: Node | null = from; n; n = up(n)) all.push(n); return all; };
+  const hidden: Array<{ layer: HTMLElement; value: string; priority: string }> = [];
+  const undo = () => {
+    for (const { layer, value, priority } of hidden) {
+      if (layer.style.display !== 'none' || layer.style.getPropertyPriority('display') !== 'important') continue;
+      if (value) layer.style.setProperty('display', value, priority);
+      else layer.style.removeProperty('display');
+    }
+  };
+  const own = path(el);
+  // A custom element can define its own `labels`.
+  const named = (el as HTMLInputElement).labels;
+  const labels: Node[] = named instanceof NodeList ? [...named] : [];
+  let scrolled = !move;
+  while (hidden.length <= 5) {
+    // The first line box: the centre of a wrapped link's bounds can miss the link.
+    const r = [...el.getClientRects()].find(b => b.width > 0 && b.height > 0);
+    if (!r) break;
+    const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+    let hit = document.elementFromPoint(x, y);
+    for (let depth = 0; depth < 20; depth++) {
+      const inner = hit?.shadowRoot?.elementFromPoint(x, y);
+      if (!inner || inner === hit) break;
+      hit = inner;
+    }
+    const over = hit ? path(hit) : [];
+    // Text passed through a slot reports the shadow host around the element.
+    if (over.includes(el) || labels.some(l => over.includes(l)) || (hit?.shadowRoot && own.includes(hit))) return undo;
+    const layer = over.filter((n): n is HTMLElement =>
+      n instanceof HTMLElement && !own.includes(n) && getComputedStyle(n).position === 'fixed').pop();
+    if (!layer || !move) {
+      if (scrolled) break;
+      scrolled = true;
+      el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+      continue;
+    }
+    hidden.push({ layer, value: layer.style.display, priority: layer.style.getPropertyPriority('display') });
+    layer.style.setProperty('display', 'none', 'important');
+  }
+  undo();
+  return null;
+};
+
 /** Matches through open shadow roots, in one handle the passes below share. */
 export async function findControls(page: Page, selector: string): Promise<Controls> {
   const all = (await page.$$(selector)) as ElementHandle<Element>[];
@@ -14,33 +64,25 @@ export async function findControls(page: Page, selector: string): Promise<Contro
  * viewport, for passes that share the page with other extractors.
  */
 export async function sampleInteractive(controls: Controls, options: { limit: number; scroll: boolean }): Promise<ElementHandle<Element>[]> {
-  const picked = await controls.evaluateHandle((els, { limit, scroll }) => {
+  const reach = await controls.evaluateHandle(reacher);
+  const picked = await controls.evaluateHandle((els, { limit, scroll, reach }) => {
     const seen = new Set<string>();
     const out: Element[] = [];
-    let probes = 0;
+    const deadline = performance.now() + 2000;
     for (const el of els) {
-      if (out.length >= limit || probes >= 300) break;
-      if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      if (out.length >= limit || performance.now() > deadline) break;
+      if (el.matches(':disabled') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
       const s = getComputedStyle(el);
-      const look = [el.tagName, s.color, s.backgroundColor, s.borderColor, s.borderRadius, s.fontSize].join('|');
+      const look = [el.tagName, s.color, s.backgroundColor, s.borderColor, s.borderRadius, s.fontSize, s.opacity].join('|');
       if (seen.has(look)) continue;
-      probes++;
-      let r = el.getBoundingClientRect();
-      if (scroll && (r.top < 0 || r.bottom > window.innerHeight)) {
-        el.scrollIntoView({ block: 'center', behavior: 'instant' });
-        r = el.getBoundingClientRect();
-      }
-      const root = el.getRootNode() as Document | ShadowRoot;
-      const hit = root.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-      // Slotted text reports the shadow host; a slotted element reports itself.
-      let n: Node | null = hit;
-      while (n && n !== el) n = (n as Element).assignedSlot ?? n.parentNode;
-      if (!hit || (!n && hit !== (root as ShadowRoot).host)) continue;
+      const undo = reach(el, scroll);
+      if (!undo) continue;
+      undo();
       seen.add(look);
       out.push(el);
     }
     return out;
-  }, options);
+  }, { ...options, reach });
 
   const handles = [...(await picked.getProperties()).values()].map(h => h.asElement());
   return handles.filter((h): h is ElementHandle<Element> => h !== null);
@@ -52,7 +94,7 @@ export async function saveScroll(controls: Controls): Promise<Undo> {
     const at = new Map<Element, { left: number; top: number }>();
     const seen = new Set<Node>();
     for (const el of els) {
-      for (let n: Node | null = el; n && !seen.has(n); n = n.parentNode ?? (n as ShadowRoot).host ?? null) {
+      for (let n: Node | null = el; n && !seen.has(n); n = (n as Element).assignedSlot ?? n.parentNode ?? (n as ShadowRoot).host ?? null) {
         seen.add(n);
         if (n instanceof Element) at.set(n, { left: n.scrollLeft, top: n.scrollTop });
       }
@@ -66,40 +108,24 @@ export async function saveScroll(controls: Controls): Promise<Undo> {
   }).catch(() => {});
 }
 
+/** Brings the element into view with fixed layers above it hidden. Returns the undo. */
+export async function uncover(el: ElementHandle<Element>): Promise<Undo> {
+  const reach = await el.evaluateHandle(reacher);
+  const undo = await el.evaluateHandle((node, fn) => fn(node, true), reach);
+  return () => undo.evaluate((run) => run?.()).catch(() => {});
+}
+
 /**
- * Hides fixed layers that cover the viewport centre, so the page under an open
- * dialog can be hovered. A layer holding most controls is the app itself and stays.
- * Returns the undo, which leaves alone any layer the page has since changed.
+ * Moves the pointer off the element, so a state read next is the resting one. It
+ * stays inside the page: leaving it opens exit-intent popups.
  */
-export async function hideOverlays(controls: Controls): Promise<Undo> {
-  const hidden = await controls.evaluateHandle((els) => {
-    const out: Array<{ el: HTMLElement; value: string; priority: string }> = [];
-    const within = (layer: Node, el: Node) => {
-      let n: Node | null = el;
-      while (n && n !== layer) n = n.parentNode ?? (n as ShadowRoot).host ?? null;
-      return n !== null;
-    };
-    while (out.length < 5) {
-      let layer: HTMLElement | null = null;
-      const hit = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
-      for (let n = hit as HTMLElement | null; n && n !== document.body; n = n.parentElement) {
-        if (getComputedStyle(n).position === 'fixed') layer = n;
-      }
-      if (!layer) break;
-      const found = layer;
-      if (els.filter(e => within(found, e)).length > els.length / 2) break;
-      out.push({ el: found, value: found.style.display, priority: found.style.getPropertyPriority('display') });
-      found.style.setProperty('display', 'none', 'important');
-    }
-    return out;
+export async function pointerAway(page: Page, el: ElementHandle<Element>): Promise<void> {
+  const at = await el.evaluate((node) => {
+    const r = node.getBoundingClientRect();
+    return r.left <= 0 && r.top <= 0 && r.right > 0 && r.bottom > 0 ? { x: 0, y: window.innerHeight - 1 } : { x: 0, y: 0 };
   });
-  return () => hidden.evaluate((list) => {
-    for (const { el, value, priority } of list) {
-      if (el.style.display !== 'none' || el.style.getPropertyPriority('display') !== 'important') continue;
-      if (value) el.style.setProperty('display', value, priority);
-      else el.style.removeProperty('display');
-    }
-  }).catch(() => {});
+  await page.mouse.move(at.x, at.y).catch(() => {});
+  await transitionsSettled(el);
 }
 
 /** Resolves when the element's running CSS transitions end, or after `maxMs`. */

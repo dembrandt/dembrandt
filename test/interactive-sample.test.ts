@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { test, before, after } from 'node:test';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { chromium, type Browser, type Page } from 'playwright';
-import { findControls, hideOverlays, sampleInteractive, saveScroll, transitionsSettled } from '../lib/extractors/interactive-sample.js';
+import { findControls, pointerAway, sampleInteractive, saveScroll, transitionsSettled, uncover } from '../lib/extractors/interactive-sample.js';
 import { extractMotion } from '../lib/extractors/breakpoints.js';
+import { extractBranding } from '../lib/extractors/index.js';
 
 const NAV = Array.from({ length: 25 }, (_, i) => `<a href="#">Nav ${i}</a>`).join(' ');
 const cta = (id: string, color: string) => `<button id="${id}" class="cta" style="color:${color}">Go</button>`;
@@ -50,6 +53,36 @@ test('the hover colour is read after its transition ends', async () => {
   await transitionsSettled(el);
 });
 
+test('the resting state is read with the pointer off the element, even in the corner', () =>
+  withTab('<style>body{margin:0}button{transition:background-color .2s;background:rgb(1, 1, 1)}button:hover{background:rgb(2, 200, 2)}</style><button>Go</button>', async (tab) => {
+    const el = (await tab.$('button'))!;
+    await tab.mouse.move(1, 1);
+    await tab.waitForTimeout(300);
+    await pointerAway(tab, el);
+    assert.equal(await el.evaluate(e => getComputedStyle(e).backgroundColor), 'rgb(1, 1, 1)');
+  }));
+
+test('moving the pointer away does not leave the page', () =>
+  withTab('<style>body{margin:0}</style><button>Go</button>', async (tab) => {
+    await tab.evaluate(() => document.documentElement.addEventListener('mouseleave', () => { document.title = 'left'; }));
+    await tab.hover('button');
+    await pointerAway(tab, (await tab.$('button'))!);
+    assert.equal(await tab.title(), '');
+  }));
+
+test('a disabled, faded or label-covered control does not hide one that works', () =>
+  withTab(`<button disabled>Prev</button><button id="next">Next</button><a href="#" style="opacity:.4">Old</a><a id="new" href="#">New</a>
+    <div style="position:relative;width:200px"><input id="i" style="width:200px;height:40px"><label for="i" style="position:absolute;inset:0">Name</label></div>`, async (tab) => {
+    const found = await sampleInteractive(await findControls(tab, 'a, button, input'), { limit: 9, scroll: true });
+    assert.deepEqual(await Promise.all(found.map(h => h.evaluate(e => e.id))), ['next', '', 'new', 'i']);
+  }));
+
+test('a custom element with its own labels property does not end the pass', () =>
+  withTab('<x-date tabindex="0">Date</x-date><button>Go</button>', async (tab) => {
+    await tab.evaluate(() => { Object.assign(document.querySelector('x-date')!, { labels: { next: 'Next' } }); });
+    assert.equal(await count(tab, 'button, [tabindex]'), 2);
+  }));
+
 test('motion reports the final hover colour of a button behind a long nav', async () => {
   const { interactiveDeltas } = await extractMotion(page);
   assert.equal(interactiveDeltas.find(d => d.text === 'Go')?.delta.background?.to, 'rgb(0, 56, 223)');
@@ -66,42 +99,46 @@ const display = (tab: Page) => tab.evaluate(() => getComputedStyle(document.getE
 const LINKS = '<a href="#">One</a> <a href="#">Two</a> <a href="#">Three</a>';
 const LAYER = `<style nonce="x">#layer { position: fixed; inset: 0 }</style><div id="layer"><button>Close</button></div>`;
 
-test('an open dialog is hidden for the sample and put back, under a strict CSP too', () =>
+const styled = (tab: Page, value: string) => tab.evaluate(v => { document.getElementById('layer')!.style.display = v; }, value);
+
+test('an open dialog is lifted for one hover and put back, under a strict CSP too', () =>
   withTab(CSP + LINKS + LAYER, async (tab) => {
-    await tab.evaluate(() => { document.getElementById('layer')!.style.display = 'flex'; });
-    assert.equal(await count(tab, 'a'), 0);
-    const restore = await hideOverlays(await findControls(tab, 'a, button'));
-    assert.equal(await count(tab, 'a'), 1);
+    await styled(tab, 'flex');
+    const [link] = await sampleInteractive(await findControls(tab, 'a'), { limit: 5, scroll: true });
+    assert.equal(await display(tab), 'flex');
+    const restore = await uncover(link!);
+    assert.equal(await display(tab), 'none');
     await restore();
     assert.equal(await display(tab), 'flex');
   }));
 
 test('a backdrop the page closed meanwhile stays closed', () =>
   withTab(LINKS + LAYER, async (tab) => {
-    await tab.evaluate(() => { document.getElementById('layer')!.style.display = 'block'; });
-    const restore = await hideOverlays(await findControls(tab, 'a, button'));
-    await tab.evaluate(() => { document.getElementById('layer')!.style.display = 'none'; });
+    await styled(tab, 'block');
+    const restore = await uncover((await tab.$('a'))!);
+    await styled(tab, 'none');
     await restore();
     assert.equal(await display(tab), 'none');
   }));
 
-test('a fixed layer that holds the app stays, in a shadow root too', () =>
-  withTab('<div id="layer" style="position:fixed;inset:0"></div>', async (tab) => {
+test('a backdrop inside a shadow root is lifted', () =>
+  withTab(`${LINKS}<x-c></x-c>`, async (tab) => {
     await tab.evaluate(() => {
-      document.getElementById('layer')!.attachShadow({ mode: 'open' }).innerHTML = '<a href="#">One</a><button>Two</button>';
+      document.querySelector('x-c')!.attachShadow({ mode: 'open' }).innerHTML = '<div style="position:fixed;inset:0"></div>';
     });
-    await hideOverlays(await findControls(tab, 'a, button'));
-    assert.equal(await display(tab), 'block');
+    assert.equal(await count(tab, 'a'), 1);
   }));
 
-test('a control labelled through a slot is sampled', () =>
-  withTab('<x-a>Text</x-a><x-b><span>Span</span></x-b>', async (tab) => {
+test('a control labelled through a slot is sampled, through nested hosts too', () =>
+  withTab('<x-a>Text</x-a><x-b><span>Span</span></x-b><x-n>Nested</x-n>', async (tab) => {
     await tab.evaluate(() => {
       for (const [tag, color] of [['x-a', 'red'], ['x-b', 'blue']]) {
         document.querySelector(tag)!.attachShadow({ mode: 'open' }).innerHTML = `<button style="color:${color}"><slot></slot></button>`;
       }
+      document.querySelector('x-n')!.attachShadow({ mode: 'open' }).innerHTML = '<x-i><slot></slot></x-i>';
+      document.querySelector('x-n')!.shadowRoot!.querySelector('x-i')!.attachShadow({ mode: 'open' }).innerHTML = '<button style="color:lime"><slot></slot></button>';
     });
-    assert.equal(await count(tab, 'button'), 2);
+    assert.equal(await count(tab, 'button'), 3);
   }));
 
 test('an inner scroll container returns to where it was', () =>
@@ -114,3 +151,66 @@ test('an inner scroll container returns to where it was', () =>
     await restore();
     assert.equal(await top(), 0);
   }));
+
+test('a large unreachable menu does not use up the sample', () =>
+  withTab(`<div style="height:0;overflow:hidden">${'<a href="#">Closed</a> '.repeat(400)}</div><a href="#">Open</a> <button>Go</button>`, async (tab) => {
+    assert.equal(await count(tab, 'a, button'), 2);
+  }));
+
+test('a scroll container around a slot returns to where it was', () =>
+  withTab(`<x-s>${LINKS}<div style="height:2000px"></div><button>Far</button></x-s>`, async (tab) => {
+    await tab.evaluate(() => {
+      document.querySelector('x-s')!.attachShadow({ mode: 'open' }).innerHTML = '<div style="height:300px;overflow:auto"><slot></slot></div>';
+    });
+    const controls = await findControls(tab, 'a, button');
+    const top = () => tab.evaluate(() => document.querySelector('x-s')!.shadowRoot!.querySelector('div')!.scrollTop);
+    const restore = await saveScroll(controls);
+    await sampleInteractive(controls, { limit: 5, scroll: true });
+    assert.notEqual(await top(), 0);
+    await restore();
+    assert.equal(await top(), 0);
+  }));
+
+const TEXT = `<p>${'Lorem ipsum dolor sit amet. '.repeat(20)}</p>`;
+const RUNS: Record<string, { html: string; fills: string[] }> = {
+  'a menu opened from a fixed header': {
+    fills: ['#d01010', '#0a9040'],
+    html: `<style>header{position:fixed;top:0;left:0;right:0;height:60px}.m{display:none;position:absolute;top:60px;left:0;right:0;height:600px;background:#fff}
+      #a:hover~.m,.m:hover{display:block}#b:hover{background:#d01010}#c:hover{background:#0a9040}</style>
+      <header><button id="a">A</button><button id="b" style="color:red">B</button><button id="c" style="color:blue">C</button><div class="m">menu</div></header>
+      <main style="padding-top:700px">${TEXT}${'<a href="#">L</a> '.repeat(10)}</main>`,
+  },
+  'a page inside a fixed wrapper': {
+    fills: ['#e08000'],
+    html: `<style>#cta:hover{background:#e08000}</style><header style="position:relative;z-index:2">${'<a href="#">Nav</a> '.repeat(25)}</header>
+      <div style="position:fixed;inset:0;overflow:auto;padding-top:100px"><button id="cta">CTA</button><div style="height:700px">${TEXT}</div></div>`,
+  },
+  'a carousel, off to the side': {
+    fills: ['#0a9040'],
+    html: `<style>#c:hover{background:#0a9040}</style>${TEXT}<div style="width:400px;overflow:auto;white-space:nowrap"><div style="display:inline-block;width:1500px">x</div><button id="c">Go</button></div>`,
+  },
+  'an inner scroll area, below its fold': {
+    fills: ['#0a9040'],
+    html: `<style>#c:hover{background:#0a9040}</style>${TEXT}<div style="height:150px;overflow:auto"><div style="height:400px">x</div><button id="c">Go</button></div>`,
+  },
+  'a link wrapped over two lines': {
+    fills: ['#0a9040'],
+    html: `<style>#c:hover{background:#0a9040}</style>${TEXT}<div style="width:200px;font:16px monospace">aaaaaaaaaaaaaaa <a id="c" href="#">bbbb cccc</a> dddd</div>`,
+  },
+  'a page under a dialog': {
+    fills: ['#0a9040'],
+    html: `<style>#c:hover{background:#0a9040}</style>${TEXT}<button id="c">Go</button><div style="position:fixed;inset:0;background:#0008"><button>Close</button></div>`,
+  },
+};
+test('a full run finds the hover fills on', { concurrency: true, timeout: 120_000 }, async (t) => {
+  await Promise.all(Object.entries(RUNS).map(([name, { html, fills }]) => t.test(name, async () => {
+    const server = createServer((_, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(`<!doctype html><title>t</title>${html}`); });
+    await new Promise<void>(ok => server.listen(0, '127.0.0.1', ok));
+    const spinner = { text: '', start() { return this; }, stop() { return this; }, succeed() { return this; }, fail() { return this; }, warn() { return this; }, info() { return this; } };
+    try {
+      const { colors } = await extractBranding(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`, spinner, browser, { navigationTimeout: 60000 });
+      const found = colors.palette.filter(c => c.sources?.includes('hover/focus')).map(c => c.normalized);
+      for (const fill of fills) assert.ok(found.includes(fill), `${fill} missing from ${found}`);
+    } finally { server.closeAllConnections(); server.close(); }
+  })));
+});

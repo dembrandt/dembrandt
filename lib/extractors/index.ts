@@ -9,7 +9,7 @@ import { extractTypography } from './typography.js';
 import { extractSpacing, extractBorderRadius, extractBorders, extractShadows } from './spacing.js';
 import { extractButtonStyles, extractInputStyles, extractLinkStyles, extractBadgeStyles } from './components.js';
 import { detectFrameworks, detectIconSystem, watchTechSources } from '../tech/index.js';
-import { findControls, hideOverlays, sampleInteractive, saveScroll, transitionsSettled } from './interactive-sample.js';
+import { findControls, pointerAway, sampleInteractive, saveScroll, transitionsSettled, uncover } from './interactive-sample.js';
 import { extractBreakpoints, extractGradients, extractMotion, extractMotionStatic, FREEZE_STYLE_ID } from './breakpoints.js';
 import { extractTeach } from './teach.js';
 import { readDom } from '../dom/read.js';
@@ -1072,7 +1072,6 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       [tabindex]:not([tabindex="-1"])
     `);
     const restoreScroll = await saveScroll(controls);
-    const restoreOverlays = [await hideOverlays(controls)];
     const sampled = await sampleInteractive(controls, { limit: 20, scroll: true });
     await restoreScroll();
 
@@ -1086,6 +1085,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         });
         if (!isVisible) continue;
 
+        await pointerAway(page, element);
         const beforeState = await element.evaluate(el => {
           function findBg(node) {
             while (node && node.tagName !== 'HTML') {
@@ -1099,8 +1099,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
           return { color: computed.color, backgroundColor: computed.backgroundColor, resolvedBg: findBg(el), borderColor: computed.borderColor, tag: el.tagName.toLowerCase(), fontSize: parseFloat(computed.fontSize), fontWeight: parseInt(computed.fontWeight, 10) };
         });
 
-        // Hovering or focusing the previous element can open a menu backdrop.
-        restoreOverlays.push(await hideOverlays(controls));
+        const cover = await uncover(element);
         const hovered = await element.hover({ timeout: 1000 * timeoutMultiplier }).then(() => true).catch(() => false);
         await page.waitForTimeout(100 * timeoutMultiplier);
         await transitionsSettled(element);
@@ -1118,6 +1117,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
           return { color: computed.color, backgroundColor: computed.backgroundColor, resolvedBg: findBg(el), borderColor: computed.borderColor };
         }).catch(() => null);
 
+        await cover();
         if (!afterHover) continue;
 
         if (afterHover.color !== beforeState.color && afterHover.color !== 'rgba(0, 0, 0, 0)' && afterHover.color !== 'transparent') {
@@ -1212,7 +1212,6 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     } catch (e) {}
 
     await page.mouse.move(0, 0).catch(() => {});
-    for (const restore of restoreOverlays.reverse()) await restore();
     await restoreScroll();
 
     // Normalize hover/focus colors through the spec parser; unresolvable or

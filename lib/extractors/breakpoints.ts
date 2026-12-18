@@ -1,4 +1,4 @@
-import { findControls, sampleInteractive, transitionsSettled } from './interactive-sample.js';
+import { findControls, pointerAway, sampleInteractive, transitionsSettled } from './interactive-sample.js';
 
 export async function extractBreakpoints(page) {
   return await page.evaluate(() => {
@@ -216,6 +216,7 @@ export async function extractMotion(page, staticSnapshot = null) {
         });
         if (!visible) continue;
 
+        await pointerAway(page, el);
         const before: any = await el.evaluate(e => {
           const s = getComputedStyle(e);
           return { transform: s.transform, opacity: s.opacity, bg: s.backgroundColor, color: s.color, tag: e.tagName.toLowerCase(), text: (e.textContent || '').replace(/[^\x20-\x7E]/g, '').trim().slice(0, 30) };
