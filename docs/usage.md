@@ -197,6 +197,16 @@ Returns every text/background pair with contrast ratio and WCAG 2.2 grade (AA, A
 
 Also captures **interactive state contrast**: dembrandt simulates hover, focus, and disabled states on buttons, links, and inputs and checks contrast on each state. State pairs are tagged `[hover]`, `[focus]`, or `[disabled]` in output so you can catch contrast failures that only appear on interaction.
 
+## Component States
+
+Every run hovers one real button, input, link and badge of each kind it found, and puts focus and press styles on the buttons and links. Nothing is clicked. The change is stored under `states` in `components`, next to `default`:
+
+```json
+{ "text": "Buy", "states": { "default": { "backgroundColor": "rgb(0, 0, 255)" }, "hover": { "backgroundColor": "rgb(0, 0, 153)" }, "focus": { "outline": "rgb(255, 153, 0) solid 3px" }, "active": null } }
+```
+
+A state holds only what changes. `null` means that nothing changes, and for `active` that a press looks like the hover. A missing state was not measured: the element was covered, or the 10 seconds for this step ran out. `disabled: true` marks a look found only on disabled buttons or inputs.
+
 ## Motion Tokens
 
 Motion tokens are extracted automatically on every run, no flag needed. Dembrandt analyzes CSS transitions and animations across the page and returns a structured motion profile.

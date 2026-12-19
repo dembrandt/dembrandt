@@ -619,22 +619,12 @@ function displayButtons(buttons, colorFormat: ColorFormat = 'hex') {
     }
 
     // Display states
-    const stateOrder = [
-      { key: 'default', label: 'Default' },
-      { key: 'hover', label: 'Hover' },
-      { key: 'active', label: 'Active' },
-      { key: 'focus', label: 'Focus' },
-    ];
-
-    const availableStates = stateOrder.filter(s => btn.states[s.key]);
-
-    availableStates.forEach((stateInfo, stateIndex) => {
-      const state = btn.states[stateInfo.key];
-      const isLastState = stateIndex === availableStates.length - 1;
-      const stateBranch = isLastState ? '└─' : '├─';
+    {
+      const state = btn.states.default;
+      const isLastState = !(btn.states.hover || btn.states.focus || btn.states.active);
       const stateIndent = isLastState ? '   ' : '│  ';
 
-      console.log(chalk.dim(`│  ${btnIndent}${stateBranch}`) + ' ' + color.info(stateInfo.label));
+      console.log(chalk.dim(`│  ${btnIndent}${isLastState ? '└─' : '├─'}`) + ' ' + color.info(btn.disabled ? 'Disabled' : 'Default'));
 
       const props = [];
 
@@ -647,16 +637,14 @@ function displayButtons(buttons, colorFormat: ColorFormat = 'hex') {
         props.push({ key: 'text', value: colorCell(state.color, colorFormat) });
       }
 
-      if (stateInfo.key === 'default') {
-        if (renderableHeight(btn.box)) {
-          props.push({ key: 'height', value: `${renderableHeight(btn.box)}px` });
-        }
-        if (state.padding && state.padding !== '0px') {
-          props.push({ key: 'padding', value: state.padding });
-        }
-        if (state.borderRadius && state.borderRadius !== '0px') {
-          props.push({ key: 'radius', value: normalizeRadius(state.borderRadius) });
-        }
+      if (renderableHeight(btn.box)) {
+        props.push({ key: 'height', value: `${renderableHeight(btn.box)}px` });
+      }
+      if (state.padding && state.padding !== '0px') {
+        props.push({ key: 'padding', value: state.padding });
+      }
+      if (state.borderRadius && state.borderRadius !== '0px') {
+        props.push({ key: 'radius', value: normalizeRadius(state.borderRadius) });
       }
 
       if (state.border && state.border !== 'none' && !state.border.includes('0px')) {
@@ -688,13 +676,30 @@ function displayButtons(buttons, colorFormat: ColorFormat = 'hex') {
           chalk.dim(`${prop.key}: `) + `${prop.value}`
         );
       });
-    });
+    }
+    displayStates(`│  ${btnIndent}`, btn.states, colorFormat);
   });
 
   if (highConfButtons.length > 6) {
     console.log(chalk.dim('│  └─') + ' ' + chalk.dim(`+${highConfButtons.length - 6} more`));
   }
   console.log(chalk.dim('│'));
+}
+
+/** One line per measured state, under the component it belongs to. */
+function displayStates(indent: string, states, colorFormat: ColorFormat) {
+  const measured = ['hover', 'focus', 'active'].filter((name) => states?.[name]);
+  measured.forEach((name, i) => {
+    const s = states[name];
+    const props = [
+      ['bg', s.backgroundColor && colorCell(s.backgroundColor, colorFormat)], ['fill', s.backgroundImage],
+      ['text', s.color && colorCell(s.color, colorFormat)], ['border', s.border],
+      ['shadow', s.boxShadow && (visibleShadow(s.boxShadow) ? shortShadowOf(s.boxShadow) : 'none')], ['outline', s.outline],
+      ['decoration', s.textDecoration], ['transform', s.transform], ['opacity', s.opacity],
+    ].filter(([, value]) => value);
+    console.log(chalk.dim(`${indent}${i === measured.length - 1 ? '└─' : '├─'}`) + ' ' + color.info(name[0].toUpperCase() + name.slice(1)) + ' ' +
+      props.map(([key, value]) => chalk.dim(`${key}: `) + value).join('  '));
+  });
 }
 
 function displayBadges(badges, colorFormat: ColorFormat = 'hex') {
@@ -774,13 +779,14 @@ function displayBadges(badges, colorFormat: ColorFormat = 'hex') {
 
       // Display properties
       props.forEach((prop, propIndex) => {
-        const isLastProp = propIndex === props.length - 1;
+        const isLastProp = propIndex === props.length - 1 && !badge.states?.hover;
         const propBranch = isLastProp ? '└─' : '├─';
         console.log(
           chalk.dim(`│  ${variantIndent}${badgeIndent}${propBranch}`) + ' ' +
           chalk.dim(`${prop.key}: `) + `${prop.value}`
         );
       });
+      displayStates(`│  ${variantIndent}${badgeIndent}`, badge.states, colorFormat);
 
       displayedCount++;
     });
@@ -850,7 +856,7 @@ function displayInputs(inputs, colorFormat: ColorFormat = 'hex') {
       }
 
       defaultProps.forEach((prop, propIndex) => {
-        const isLastProp = propIndex === defaultProps.length - 1 && !input.states.focus;
+        const isLastProp = propIndex === defaultProps.length - 1;
         const propBranch = isLastProp ? '└─' : '├─';
         console.log(
           chalk.dim(`│  ${groupIndent}${indent}│  ${propBranch}`) + ' ' +
@@ -858,42 +864,7 @@ function displayInputs(inputs, colorFormat: ColorFormat = 'hex') {
         );
       });
 
-      // Display focus state if available
-      if (input.states.focus) {
-        const focusState = input.states.focus;
-        console.log(chalk.dim(`│  ${groupIndent}${indent}└─`) + ' ' + color.info('Focus'));
-
-        const focusProps = [];
-
-        if (focusState.backgroundColor) {
-          focusProps.push({ key: 'bg', value: colorCell(focusState.backgroundColor, colorFormat) });
-        }
-
-        if (focusState.border) {
-          focusProps.push({ key: 'border', value: focusState.border });
-        }
-
-        if (focusState.borderColor) {
-          focusProps.push({ key: 'border-color', value: colorCell(focusState.borderColor, colorFormat) });
-        }
-
-        if (focusState.boxShadow && focusState.boxShadow !== 'none' && visibleShadow(focusState.boxShadow)) {
-          focusProps.push({ key: 'shadow', value: shortShadowOf(focusState.boxShadow) });
-        }
-
-        if (focusState.outline && focusState.outline !== 'none') {
-          focusProps.push({ key: 'outline', value: focusState.outline });
-        }
-
-        focusProps.forEach((prop, propIndex) => {
-          const isLastProp = propIndex === focusProps.length - 1;
-          const propBranch = isLastProp ? '└─' : '├─';
-          console.log(
-            chalk.dim(`│  ${groupIndent}${indent}   ${propBranch}`) + ' ' +
-            chalk.dim(`${prop.key}: `) + `${prop.value}`
-          );
-        });
-      }
+      displayStates(`│  ${groupIndent}${indent}`, input.states, colorFormat);
     });
   };
 
@@ -958,43 +929,13 @@ function displayLinks(links, colorFormat: ColorFormat = 'hex') {
     // Display default state
     if (link.states && link.states.default) {
       const defaultState = link.states.default;
-      const hasHover = link.states.hover;
+      const hasStates = link.states.hover || link.states.focus || link.states.active;
       const hasDecoration = defaultState.textDecoration && defaultState.textDecoration !== 'none';
 
-      // Only show default state if there's decoration or hover state
-      if (hasDecoration || hasHover) {
-        console.log(chalk.dim(`│  ${linkIndent}├─`) + ' ' + color.info('Default'));
-
-        if (hasDecoration) {
-          const decorBranch = hasHover ? '├─' : '└─';
-          console.log(chalk.dim(`│  ${linkIndent}│  ${decorBranch}`) + ' ' + chalk.dim(`decoration: ${defaultState.textDecoration}`));
-        }
+      if (hasDecoration) {
+        console.log(chalk.dim(`│  ${linkIndent}${hasStates ? '├─' : '└─'}`) + ' ' + color.info('Default') + ' ' + chalk.dim('decoration: ') + defaultState.textDecoration);
       }
-
-      // Display hover state if available
-      if (hasHover) {
-        const hoverState = link.states.hover;
-        console.log(chalk.dim(`│  ${linkIndent}└─`) + ' ' + color.info('Hover'));
-
-        const hoverProps = [];
-
-        if (hoverState.color) {
-          hoverProps.push({ key: 'color', value: colorCell(hoverState.color, colorFormat) });
-        }
-
-        if (hoverState.textDecoration) {
-          hoverProps.push({ key: 'decoration', value: hoverState.textDecoration });
-        }
-
-        hoverProps.forEach((prop, propIndex) => {
-          const isLastProp = propIndex === hoverProps.length - 1;
-          const propBranch = isLastProp ? '└─' : '├─';
-          console.log(
-            chalk.dim(`│  ${linkIndent}   ${propBranch}`) + ' ' +
-            chalk.dim(`${prop.key}: `) + `${prop.value}`
-          );
-        });
-      }
+      displayStates(`│  ${linkIndent}`, link.states, colorFormat);
     } else {
       // Fallback for old format
       if (link.textDecoration && link.textDecoration !== 'none') {

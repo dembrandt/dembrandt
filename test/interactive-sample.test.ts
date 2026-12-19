@@ -72,7 +72,7 @@ test('a slow transition costs no wait and gives its end colour', () =>
   }));
 
 test('a colour inherited from a parent in transition is read at its end', () =>
-  withTab('<style>li{color:rgb(1, 1, 1);transition:color 5s}li:hover{color:rgb(250, 250, 250)}a{color:inherit}</style><ul><li><a href="#">Go</a></li></ul>', async (tab) => {
+  withTab('<style>li,li a{transition:color 5s}li{color:rgb(1, 1, 1)}li:hover{color:rgb(250, 250, 250)}a{color:inherit}</style><ul><li><a href="#">Go</a></li></ul>', async (tab) => {
     const el = (await tab.$('a'))!;
     await el.hover();
     await transitionsSettled(el);

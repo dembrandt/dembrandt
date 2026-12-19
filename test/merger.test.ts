@@ -683,3 +683,16 @@ test('case, letter spacing and line height of a merged style are each the most u
   ]).typography.styles;
   assert.deepEqual([merged.transform, merged.lineHeight, merged.spacing, merged.count], ['uppercase', '1.50', null, 100]);
 });
+
+test('a component keeps the states one page measured when another page could not', () => {
+  const rest = { backgroundColor: '#0000ff' };
+  const withButton = (url: string, button: object) => page(url, { components: { buttons: [button], inputs: {}, links: [], badges: {} } });
+  const [button] = mergeResults([
+    withButton('https://x.test/', { disabled: true, states: { default: rest } }),
+    withButton('https://x.test/a', { states: { default: rest, hover: { backgroundColor: '#000099' }, focus: null } }),
+    withButton('https://x.test/b', { states: { default: rest, hover: { backgroundColor: '#ff0000' } } }),
+  ]).components.buttons;
+  assert.deepEqual(button.states, { default: rest, hover: { backgroundColor: '#000099' }, focus: null });
+  assert.equal('disabled' in button, false);
+  assert.equal(button.count, 3);
+});

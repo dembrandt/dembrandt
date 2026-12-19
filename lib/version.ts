@@ -36,6 +36,14 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.33.0 — components: buttons, inputs, links and badges carry `states.hover`
+ *          measured on a real element, buttons and links also `states.focus`
+ *          and `states.active`. A state holds only what changes, is null when
+ *          nothing does (for active: nothing beyond hover), and is missing when
+ *          it was not measured. `disabled: true` marks a button or input look
+ *          found on disabled controls only. BEHAVIOR: a link's hover was taken
+ *          from any a:hover rule in the stylesheets and could belong to
+ *          another link; links read in the dark theme have none now.
  *  1.32.0 — no field changes. BEHAVIOR: the DTCG export holds every visible
  *          text style, where it held the ten largest. A context's plain name
  *          (text-body) is its most used style; the others add size and weight
@@ -429,7 +437,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.32.0';
+export const SCHEMA_VERSION = '1.33.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';

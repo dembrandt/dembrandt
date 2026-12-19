@@ -392,7 +392,7 @@ async function main() {
 
   server.tool(
     "get_component_styles",
-    "Component styles of a live website: button variants with default, hover, active and focus states, input fields with their focus state, links, and badges." + REUSE,
+    "Component styles of a live website: buttons, inputs, links and badges, each with the change measured on hover, and on focus and press for buttons and links (focus for inputs). A state is null when nothing changes and missing when it could not be measured." + REUSE,
     { url, job_id, sync, ...browserParams, ...crawlParams },
     READS_PAGE,
     toolHandler((d) => ({ url: d.url, components: d.components })),

@@ -137,8 +137,9 @@ export async function pointerAway(page: Page, el: ElementHandle<Element>): Promi
 /** Takes running CSS transitions on the element and above it to their end, so the next read is the final state. */
 export async function transitionsSettled(el: ElementHandle<Element>): Promise<void> {
   await el.evaluate((node) => {
-    for (let n: Node | null = node; n; n = n.parentNode ?? (n as ShadowRoot).host ?? null) {
-      if (n instanceof Element) for (const a of n.getAnimations()) if (a instanceof CSSTransition) a.finish();
-    }
+    const path: Element[] = [];
+    for (let n: Node | null = node; n; n = n.parentNode ?? (n as ShadowRoot).host ?? null) if (n instanceof Element) path.unshift(n);
+    // From the outside in: an end colour above starts the transition of the text that inherits it.
+    for (const el of path) for (const a of el.getAnimations()) if (a instanceof CSSTransition) a.finish();
   }).catch(() => {});
 }
