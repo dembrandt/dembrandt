@@ -229,8 +229,10 @@ function nearestDimension(px: number, tokens: DesignToken[]) {
 const closeEnough = (px: number, near: { token: DesignToken; distance: number }) =>
   near.distance <= Math.max(SUGGEST_PX, SUGGEST_SHARE * Math.max(px, Number(near.token.value)));
 
-/** An unnamed dimension of 1200px can be a page width, so only its name or the usual 9999px makes it a pill. */
-const isPillToken = (t: DesignToken) => PILL_NAME.test(t.name) || Number(t.value) >= (t.kind === 'radius' ? PILL_PX : 9999);
+/** A dimension not declared as a radius can be a page width or a breakpoint, so it needs both the name and the usual 9999px. */
+const isPillToken = (t: DesignToken) => (t.kind === 'radius'
+  ? PILL_NAME.test(t.name) || Number(t.value) >= PILL_PX
+  : PILL_NAME.test(t.name) && Number(t.value) >= 9999);
 
 function nearestRadius(px: number, tokens: DesignToken[]) {
   const exact = tokens.find((t) => t.value === px);

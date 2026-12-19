@@ -206,6 +206,12 @@ test('a pill is never pointed at an ordinary radius, nor an ordinary radius at a
   assert.deepEqual(suggestions(rendered(['999px'], []), { layout: { wide: px('1200px') } }), { '999px': null }, 'a page width is no pill');
 });
 
+test('a page width or a breakpoint never passes for a pill', () => {
+  for (const width of [{ container: { full: px('1440px') } }, { layout: { full: px('1440px') } }, { size: { full: px('100px') } }, { breakpoint: { max: px('99999px') } }]) {
+    assert.deepEqual(suggestions(rendered(['9999px'], []), { ...width }), { '9999px': null }, JSON.stringify(width));
+  }
+});
+
 test('small differences between ordinary radii are still reported', () => {
   assert.deepEqual(suggestions(rendered(['6px'], []), { radius: { md: px('5.44px') } }), { '6px': 'radius.md' });
 });
