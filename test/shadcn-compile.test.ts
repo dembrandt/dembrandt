@@ -42,7 +42,7 @@ test('Tailwind compiles the emitted theme without error', () => {
 test('every emitted slot produces the utility class shadcn components use', () => {
   const css = compile(THEME, USED);
   for (const utility of USED) {
-    assert.match(css, new RegExp(`\\.${utility.replace(/[-]/g, '\\-')}\\b`), `${utility} did not compile`);
+    assert.match(css, new RegExp(`\\.${utility.replace(/[\\^$.*+?()[\]{}|-]/g, '\\$&')}\\b`), `${utility} did not compile`);
   }
 });
 

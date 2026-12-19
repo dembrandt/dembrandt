@@ -15,6 +15,7 @@ import { fetchFromPage } from '../public-fetch.js';
 export { buildHTML };
 
 const PDF_LOGO_MAX_BYTES = 2_000_000;
+const PDF_FONT_HOSTS = new Set(['fonts.googleapis.com', 'fonts.gstatic.com']);
 
 const EXT_CONTENT_TYPES: Record<string, string> = {
   svg: 'image/svg+xml',
@@ -74,7 +75,10 @@ export async function generatePDF(data, outputPath, existingBrowser, options: { 
     const { chromium } = await loadBrowserEngines();
     browser = await chromium.launch({ headless: true });
   }
-  const page = await browser.newPage();
+  const page = await browser.newPage({ javaScriptEnabled: false });
+  // The guide carries text and names from the extracted page; only its type specimens need the network.
+  await page.route(url => url.protocol !== 'data:', route =>
+    (PDF_FONT_HOSTS.has(new URL(route.request().url()).hostname) ? route.continue() : route.abort()));
   await page.setContent(html, { waitUntil: 'networkidle' });
   await page.pdf({
     path: outputPath,

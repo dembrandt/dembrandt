@@ -127,7 +127,7 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 before(async () => {
   browser = await chromium.launch();
   server = http.createServer((req, res) => {
-    if (!/Mozilla.*Chrome/.test(req.headers['user-agent'] ?? '')) nodeHits.push(req.url ?? '');
+    if (!req.headers['user-agent']?.includes('Chrome')) nodeHits.push(req.url ?? '');
     if (req.url === '/sitemap.xml') return void res.end(`<urlset><url><loc>${local}/about</loc></url></urlset>`);
     res.writeHead(200, type ? { 'content-type': type } : {}).end(png);
   });

@@ -177,7 +177,7 @@ export function parseTokenFile(text: string, source: string, onUnreadable?: (nam
 }
 
 function pxOf(size: string | undefined): number | null {
-  const m = String(size ?? '').match(/(-?\d+(?:\.\d+)?)\s*px/);
+  const m = String(size ?? '').match(/(?<!\d)(-?\d+(?:\.\d+)?)\s*px/);
   return m ? Number(m[1]) : null;
 }
 

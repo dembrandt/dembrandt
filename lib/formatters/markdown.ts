@@ -485,7 +485,7 @@ function normalizeDimension(value) {
   if (typeof value === 'number') return `${value}px`;
 
   const clean = String(value).split('(')[0].trim();
-  const match = clean.match(/^(-?\d*\.?\d+)(px|em|rem)$/i);
+  const match = clean.match(/^(-?(?:\d+(?:\.\d+)?|\.\d+))(px|em|rem)$/i);
   if (!match) return null;
   return `${trimNumber(match[1])}${match[2].toLowerCase()}`;
 }
@@ -604,7 +604,7 @@ function meaningfulPadding(value) {
 
 function positiveDimension(value) {
   if (!value) return false;
-  const match = String(value).match(/^(\d*\.?\d+)px$/);
+  const match = String(value).match(/^((?:\d+(?:\.\d+)?|\.\d+))px$/);
   return Boolean(match && parseFloat(match[1]) > 0);
 }
 

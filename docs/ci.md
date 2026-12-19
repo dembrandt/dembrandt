@@ -172,3 +172,5 @@ Drift (`1`) takes precedence when both apply, since drift is the more actionable
 Logo, favicon, PDF logo and sitemap files are fetched from Node, outside the browser. A public page may only send those fetches to public addresses, so it cannot point them at your machine or your network. A page on a local IP, `localhost` or a `.localhost` name may name private hosts. A page reached by any other name counts as public, whatever it resolves to: a DNS answer can be changed by whoever owns the name, and a proxy hides where the page came from.
 
 For an intranet or staging site reached by name, set `DEMBRANDT_ALLOW_PRIVATE_FETCH=1` for that run; for the MCP server, in the client's `env` block. Without it the extraction still completes, but it may lose inlined logo bytes and the sitemap.
+
+This covers those files only. The CLI opens the address you give it, private or not, and the page in its browser can make its own requests. To extract addresses you did not choose yourself, use the MCP server, which checks every connection of the browser it starts. Neither checks a browser given with `BROWSER_CDP_ENDPOINT`.

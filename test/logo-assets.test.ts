@@ -36,7 +36,7 @@ async function logoFor(asset: string) {
     const path = (req.url ?? '').split('?')[0];
     if (path === '/') { res.writeHead(200, { 'content-type': 'text/html' }); res.end(body); return; }
     const route = routes[path];
-    if (!route) { res.writeHead(404); res.end(); return; }
+    if (typeof route !== 'function') { res.writeHead(404); res.end(); return; }
     route(res, req);
   });
   await new Promise<void>(r => server.listen(0, r));
@@ -98,7 +98,7 @@ test('only the logo carries bytes; its other instances keep their url', async (t
     const path = (req.url ?? '').split('?')[0];
     if (path === '/') { res.writeHead(200, { 'content-type': 'text/html' }); res.end(body); return; }
     const route = routes[path];
-    if (!route) { res.writeHead(404); res.end(); return; }
+    if (typeof route !== 'function') { res.writeHead(404); res.end(); return; }
     route(res, req);
   });
   await new Promise<void>(r => server.listen(0, r));

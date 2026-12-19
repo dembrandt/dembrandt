@@ -127,7 +127,7 @@ test('every emitted token unlocks the utility it claims to', () => {
     // Tailwind escapes `:` in the emitted selector, so `sm:flex` lands as
     // `.sm\:flex`. Compare literally; the compiled sheet is far too big to
     // hand to assert.match on failure.
-    const selector = `.${utility.replace(/:/g, '\\:')}`;
+    const selector = `.${utility.replace(/[\\:]/g, '\\$&')}`;
     assert.ok(
       out.includes(`${selector} {`) || out.includes(`${selector},`),
       `${declaration} did not produce a working \`${utility}\` utility`,

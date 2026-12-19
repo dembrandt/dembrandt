@@ -537,9 +537,8 @@ function normalizeShadow(raw: string | null | undefined): string | null {
 /** True when a shadow layer's colour has zero alpha, in any colour notation. */
 function isTransparentLayer(layer: string): boolean {
   if (/\btransparent\b/.test(layer)) return true;
-  const color = /[a-z]+\([^)]*\)/i.exec(layer)?.[0];
-  if (!color) return false;
-  return /[,/]\s*0(\.0+)?\s*\)$/.test(color);
+  const end = layer.indexOf(')', layer.indexOf('(') + 1);
+  return end > 0 && /[,/]\s*0(\.0+)?$/.test(layer.slice(0, end).trimEnd());
 }
 
 /** Any CSS colour to lowercase hex, or null when it carries no visible colour. */
@@ -589,9 +588,9 @@ function normalizeLength(value: string | number | null | undefined): string | nu
   if (value == null) return null;
   const raw = String(value).trim();
   if (!raw) return null;
-  if (/^-?\d*\.?\d+$/.test(raw)) return `${trimNumber(parseFloat(raw))}px`;
+  if (/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(raw)) return `${trimNumber(parseFloat(raw))}px`;
 
-  const match = /^(-?\d*\.?\d+)(px|rem|em)\b/.exec(raw);
+  const match = /^(-?(?:\d+(?:\.\d+)?|\.\d+))(px|rem|em)\b/.exec(raw);
   return match ? `${trimNumber(parseFloat(match[1]))}${match[2]}` : null;
 }
 
@@ -604,7 +603,7 @@ function normalizeLineHeight(value: string | number | null | undefined): string 
   if (value == null) return null;
   const raw = String(value).trim();
   if (!raw || raw === 'normal') return null;
-  if (/^\d*\.?\d+$/.test(raw)) return trimNumber(parseFloat(raw));
+  if (/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(raw)) return trimNumber(parseFloat(raw));
   return normalizeLength(raw);
 }
 
