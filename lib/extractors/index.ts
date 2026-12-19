@@ -9,6 +9,7 @@ import { extractTypography } from './typography.js';
 import { extractSpacing, extractBorderRadius, extractBorders, extractShadows } from './spacing.js';
 import { extractButtonStyles, extractInputStyles, extractLinkStyles, extractBadgeStyles } from './components.js';
 import { detectFrameworks, detectIconSystem, watchTechSources } from '../tech/index.js';
+import { findControls, pointerAway, sampleInteractive, saveScroll, transitionsSettled, uncover } from './interactive-sample.js';
 import { extractBreakpoints, extractGradients, extractMotion, extractMotionStatic, FREEZE_STYLE_ID } from './breakpoints.js';
 import { extractTeach } from './teach.js';
 import { readDom } from '../dom/read.js';
@@ -1064,17 +1065,20 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       );
     }
 
-    const interactiveElements = await page.$$(`
+    const controls = await findControls(page, `
       a, button, input, textarea, select,
       [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="switch"],
       [role="checkbox"], [role="radio"], [role="textbox"], [role="searchbox"], [role="combobox"],
       [aria-pressed], [aria-expanded], [aria-current],
       [tabindex]:not([tabindex="-1"])
     `);
+    const restoreScroll = await saveScroll(controls);
+    const sampled = await sampleInteractive(controls, { limit: 20, scroll: true });
+    await restoreScroll();
 
-    const sampled = interactiveElements.slice(0, 20);
-
+    const deadline = Date.now() + 15_000 * timeoutMultiplier;
     for (const element of sampled) {
+      if (Date.now() > deadline) break;
       try {
         const isVisible = await element.evaluate(el => {
           const rect = el.getBoundingClientRect();
@@ -1084,6 +1088,11 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         });
         if (!isVisible) continue;
 
+        // Scrolling there first: what the page changes on scroll is not a hover.
+        const cover = await uncover(element);
+        await pointerAway(page, element);
+        await page.waitForTimeout(50 * timeoutMultiplier);
+        await transitionsSettled(element);
         const beforeState = await element.evaluate(el => {
           function findBg(node) {
             while (node && node.tagName !== 'HTML') {
@@ -1095,10 +1104,12 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
           }
           const computed = getComputedStyle(el);
           return { color: computed.color, backgroundColor: computed.backgroundColor, resolvedBg: findBg(el), borderColor: computed.borderColor, tag: el.tagName.toLowerCase(), fontSize: parseFloat(computed.fontSize), fontWeight: parseInt(computed.fontWeight, 10) };
-        });
+        }).catch(() => null);
+        if (!beforeState) { await cover(); continue; }
 
         const hovered = await element.hover({ timeout: 1000 * timeoutMultiplier }).then(() => true).catch(() => false);
         await page.waitForTimeout(100 * timeoutMultiplier);
+        await transitionsSettled(element);
 
         const afterHover = await element.evaluate(el => {
           function findBg(node) {
@@ -1113,6 +1124,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
           return { color: computed.color, backgroundColor: computed.backgroundColor, resolvedBg: findBg(el), borderColor: computed.borderColor };
         }).catch(() => null);
 
+        await cover();
         if (!afterHover) continue;
 
         if (afterHover.color !== beforeState.color && afterHover.color !== 'rgba(0, 0, 0, 0)' && afterHover.color !== 'transparent') {
@@ -1143,6 +1155,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
             // ElementHandle.focus() takes no options; the focus is synchronous.
             await element.focus();
             await page.waitForTimeout(100 * timeoutMultiplier);
+            await transitionsSettled(element);
             const afterFocus = await element.evaluate(el => {
               function findBg(node) {
                 while (node && node.tagName !== 'HTML') {
@@ -1206,6 +1219,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     } catch (e) {}
 
     await page.mouse.move(0, 0).catch(() => {});
+    await restoreScroll();
 
     // Normalize hover/focus colors through the spec parser; unresolvable or
     // near-transparent values are dropped rather than leaked as raw strings.

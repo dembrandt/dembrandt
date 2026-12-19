@@ -44,13 +44,19 @@
  *          names text styles by use, lists a repeated one once, and leaves out
  *          a secondary equal to the primary. A crawl's typography.styles[].count
  *          sums the pages' counts, where it counted appearances, and the
- *          style's case, letter spacing and line height are those of its most
- *          used form.
+ *          style's case, letter spacing and line height are each the most used
+ *          value.
  *          spacing.commonValues counts flex and grid gaps in px. Contrast pairs
  *          come from any HTML element in body with its own drawn text, up to
  *          about 1,500 of them, not a list of tags. Known cookie banners are removed
  *          before measuring and --cmplz variables are dropped. A token check
  *          skips text of size 0.
+ *  1.31.0 — no field changes. BEHAVIOR: hover and focus colours are read from
+ *          visible, reachable elements across the page, one per distinct look
+ *          first, at the end of their transition. They came from the first 20 elements in
+ *          the markup, often a nav and its closed menu, 100ms into the
+ *          transition. colors.palette gains hover fills, wcag state pairs and
+ *          motion.interactiveDeltas change with them.
  *  1.30.1 — no field changes. BEHAVIOR: the waits for a rendered page apply the
  *          timeouts they state, where 30s applied before. A local page that has
  *          finished loading gets one 10s wait and no reload. dembrandt.com and

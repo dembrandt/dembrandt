@@ -674,3 +674,12 @@ test('a merged style takes its case and tracking from its most used form, and ke
   const { context, transform, spacing, count, pageCount } = styles.find((s) => s.size === '16px');
   assert.deepEqual({ context, transform, spacing, count, pageCount }, { context: 'link', transform: null, spacing: null, count: 812, pageCount: 2 });
 });
+
+test('case, letter spacing and line height of a merged style are each the most used value', () => {
+  const style = (count, transform, lineHeight) => ({ family: 'Inter', size: '16px', weight: 400, context: 'label', transform, spacing: null, lineHeight, count });
+  const [merged] = mergeResults([
+    page('https://x.test/', { typography: { styles: [style(30, 'uppercase', '1.20'), style(40, null, '1.50')], sources: {} } }),
+    page('https://x.test/a', { typography: { styles: [style(30, 'uppercase', '1.50')], sources: {} } }),
+  ]).typography.styles;
+  assert.deepEqual([merged.transform, merged.lineHeight, merged.spacing, merged.count], ['uppercase', '1.50', null, 100]);
+});
