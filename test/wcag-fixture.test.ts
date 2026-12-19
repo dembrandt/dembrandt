@@ -109,3 +109,25 @@ test('a container named after the logo does not exempt the nav inside it', async
   assert.equal(of(pairs, INBAR).length, 1, 'a .logo-bar wrapper is not a logotype');
   assert.deepEqual(of(pairs, BARLOGO), [], 'the .logo element inside it still is');
 });
+
+test('a marked word inside a heading is a pair of its own', async () => {
+  const p = await browser!.newPage();
+  try {
+    await p.setContent('<body style="background:#263150"><h2 style="font-size:80px;color:#fff">Build <mark style="background:none;color:#ef5c78">operations</mark></h2></body>');
+    const pair = (await extractWcagPairs(p)).find((x) => x.fg === '#ef5c78');
+    assert.deepEqual([pair?.bg, pair?.ratio, pair?.passAA], ['#263150', 3.95, true]);
+  } finally {
+    await p.close();
+  }
+});
+
+test('fallback text inside a canvas, video or frame is never drawn, so it is no pair', async () => {
+  const p = await browser!.newPage();
+  try {
+    await p.setContent('<body>' + ['canvas', 'video', 'audio controls', 'iframe', 'object']
+      .map((tag) => `<${tag} style="color:#999999;width:200px;height:50px">no support</${tag.split(' ')[0]}>`).join('') + '<p style="color:#777777">shown</p></body>');
+    assert.deepEqual((await extractWcagPairs(p)).map((x) => x.fg), ['#777777']);
+  } finally {
+    await p.close();
+  }
+});

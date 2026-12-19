@@ -486,11 +486,12 @@ const MIN_USAGE_SHARE = 0.2;
  * size decides the naming. Counts default to 1, so a payload without them keeps
  * every value.
  */
-function mostUsed<T extends CountedValue>(
+export function mostUsed<T extends CountedValue>(
   observed: T[],
   read: (entry: T) => string | number | null | undefined,
   limit: number,
-  exclude: (value: string) => boolean = () => false
+  exclude: (value: string) => boolean = () => false,
+  minShare = MIN_USAGE_SHARE
 ): { value: string; count: number }[] {
   const counts = new Map<string, number>();
 
@@ -503,7 +504,7 @@ function mostUsed<T extends CountedValue>(
   const leader = Math.max(0, ...counts.values());
 
   return [...counts.entries()]
-    .filter(([, count]) => count >= leader * MIN_USAGE_SHARE)
+    .filter(([, count]) => count >= leader * minShare)
     .sort((a, b) => b[1] - a[1])
     .slice(0, limit)
     .map(([value, count]) => ({ value, count }))
@@ -592,6 +593,11 @@ function normalizeLength(value: string | number | null | undefined): string | nu
 
   const match = /^(-?\d*\.?\d+)(px|rem|em)\b/.exec(raw);
   return match ? `${trimNumber(parseFloat(match[1]))}${match[2]}` : null;
+}
+
+/** A per-corner radius ("10px 10px 0px 0px") is no uniform value. */
+export function uniformRadius(value: string | number | null | undefined): string | number | null {
+  return value == null || /\s/.test(String(value).trim()) ? null : value;
 }
 
 function normalizeLineHeight(value: string | number | null | undefined): string | null {

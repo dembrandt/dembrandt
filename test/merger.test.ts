@@ -656,3 +656,30 @@ test('occurrences sum per slot across pages, and keep slots apart', () => {
   ]);
   assert.deepEqual(merged.colors.occurrences.map((o) => [o.slot, o.count]), [['main', 5], ['footer', 1]]);
 });
+
+test('a crawl sums how often each page uses a style, so the body text stays the most used', () => {
+  const style = (size, count) => ({ family: 'Inter', size, weight: 400, context: 'body', count });
+  const one = () => page('https://a.test/', { typography: { styles: [style('18px', 2), style('16px', 400)], sources: {} } });
+  const merged = mergeResults([one(), one()]);
+  assert.deepEqual(merged.typography.styles.map((s) => [s.size, s.count, s.pageCount]).sort(), [['16px', 800, 2], ['18px', 4, 2]]);
+});
+
+test('a merged style takes its case and tracking from its most used form, and keeps its role and row', () => {
+  const style = (size, count, extra) => ({ family: 'Inter', size, weight: 400, context: 'body', transform: null, spacing: null, count, ...extra });
+  const one = () => page('https://a.test/', { typography: { styles: [
+    style('18px', 2, {}), style('16px', 1, { context: 'link', transform: 'uppercase' }), style('16px', 8, { transform: 'uppercase', spacing: '2px' }), style('16px', 397, {}),
+  ], sources: {} } });
+  const { styles } = mergeResults([one(), one()]).typography;
+  assert.equal(styles.length, 2);
+  const { context, transform, spacing, count, pageCount } = styles.find((s) => s.size === '16px');
+  assert.deepEqual({ context, transform, spacing, count, pageCount }, { context: 'link', transform: null, spacing: null, count: 812, pageCount: 2 });
+});
+
+test('case, letter spacing and line height of a merged style are each the most used value', () => {
+  const style = (count, transform, lineHeight) => ({ family: 'Inter', size: '16px', weight: 400, context: 'label', transform, spacing: null, lineHeight, count });
+  const [merged] = mergeResults([
+    page('https://x.test/', { typography: { styles: [style(30, 'uppercase', '1.20'), style(40, null, '1.50')], sources: {} } }),
+    page('https://x.test/a', { typography: { styles: [style(30, 'uppercase', '1.50')], sources: {} } }),
+  ]).typography.styles;
+  assert.deepEqual([merged.transform, merged.lineHeight, merged.spacing, merged.count], ['uppercase', '1.50', null, 100]);
+});

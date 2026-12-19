@@ -284,3 +284,40 @@ test('an extracted text colour that matches the surface is not used as on-surfac
   assert.match(output, /\n {2}surface: "#000000"\n/i);
   assert.match(output, /\n {2}on-surface: "#FFFFFF"\n/i);
 });
+
+test('DESIGN.md keeps the most used values, not the smallest ones', () => {
+  const size = (px: number, count: number) => ({ px: `${px}px`, count });
+  const output = generateDesignMd({
+    url: 'https://example.com',
+    colors: { semantic: { primary: '#263150', secondary: '#263150' }, palette: [] },
+    typography: { styles: [
+      { context: 'text', family: 'Afacad', size: '45px', weight: 600, transform: 'uppercase', count: 2 },
+      { context: 'body', family: 'Inter', size: '17.6px', weight: 400, count: 94 },
+      { context: 'link', family: 'Inter', size: '17.6px', weight: 400, count: 24 },
+      { context: 'ui', family: 'Afacad', size: '16px', weight: 600, transform: 'uppercase', count: 23 },
+    ] },
+    spacing: { scaleType: 'custom', commonValues: [...[3, 5, 6, 7, 9, 11, 13, 15].map((px) => size(px, 1)), size(32, 70), size(64, 16), size(80, 16)] },
+    borderRadius: { values: [['3px', 2], ['4px', 1], ['5px', 1], ['6px', 5], ['50px', 14]].map(([value, count]) => ({ value, count })) },
+  } as never);
+  assert.match(output, /\nspacing:\n {2}xs: "32px"\n {2}sm: "64px"\n {2}md: "80px"\n/);
+  assert.match(output, /\nrounded:\n {2}sm: "6px"\n {2}md: "50px"\n/);
+  assert.match(output, /\n {2}body-md:\n {4}fontFamily: "Inter"\n {4}fontSize: "17.6px"/);
+  assert.doesNotMatch(output, /label-md:|secondary:/);
+  assert.match(output, /\*\*Label Lg\*\*: Afacad, 16px, [^\n]*uppercase/);
+});
+
+test('DESIGN.md leaves out hidden text, per-corner radii and a transform only a few elements use', () => {
+  const output = generateDesignMd({
+    url: 'https://example.com',
+    typography: { styles: [
+      { context: 'link', family: 'Inter', size: '0px', weight: 400, lineHeight: 'Infinity', count: 30 },
+      { context: 'link', family: 'Inter', size: '14px', weight: 400, count: 20 },
+      { context: 'body', family: 'Inter', size: '16px', weight: 400, count: 100 },
+      { context: 'link', family: 'Inter', size: '16px', weight: 400, transform: 'uppercase', count: 1 },
+    ] },
+    borderRadius: { values: [{ value: '10px 10px 0px 0px', count: 50 }, { value: '8px', count: 20 }] },
+  } as never);
+  assert.doesNotMatch(output, /"0px"|Infinity|uppercase|10px/);
+  assert.match(output, /\n {2}label-md:\n {4}fontFamily: "Inter"\n {4}fontSize: "14px"/);
+  assert.match(output, /\nrounded:\n {2}sm: "8px"\n/);
+});

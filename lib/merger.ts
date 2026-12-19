@@ -148,20 +148,26 @@ function mergeTypography(results) {
 
   // Dedup styles by (family, size, weight) tuple, sum counts
   const styleMap = new Map();
+  // The role stays the first seen: drift groups styles by it. Case and spacing are each the most used value.
+  const VOTED = ['transform', 'spacing', 'lineHeight'];
+  const votes = new Map<string, Map<unknown, number>>();
   const stylePages = new Map<string, Set<number>>();
   results.forEach((r, pageIdx) => {
     (r.typography?.styles || []).forEach(s => {
       const key = `${s.family}|${s.size}|${s.weight}`;
-      if (!styleMap.has(key)) {
-        styleMap.set(key, { ...s, count: 1, pageCount: 1 });
-        stylePages.set(key, new Set([pageIdx]));
-      } else {
-        styleMap.get(key).count++;
-        stylePages.get(key).add(pageIdx);
-        styleMap.get(key).pageCount = stylePages.get(key).size;
+      const count = s.count || 1;
+      styleMap.set(key, { ...(styleMap.get(key) ?? s), count: (styleMap.get(key)?.count ?? 0) + count });
+      stylePages.set(key, (stylePages.get(key) ?? new Set()).add(pageIdx));
+      for (const prop of VOTED) {
+        const tally = votes.get(`${key}|${prop}`) ?? new Map<unknown, number>();
+        votes.set(`${key}|${prop}`, tally.set(s[prop], (tally.get(s[prop]) ?? 0) + count));
       }
     });
   });
+  for (const [key, style] of styleMap) {
+    style.pageCount = stylePages.get(key)!.size;
+    for (const prop of VOTED) style[prop] = [...votes.get(`${key}|${prop}`)!].reduce((best, vote) => (vote[1] > best[1] ? vote : best))[0];
+  }
 
   // Merge sources. variableAxes is an array of objects, so the generic Set
   // union below would not dedupe it by axis — handle it explicitly afterwards.

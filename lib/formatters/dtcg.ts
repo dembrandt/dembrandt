@@ -4,6 +4,7 @@
  * Spec: https://www.designtokens.org/TR/2025.10/format/
  */
 
+import { mostUsed, uniformRadius } from './tailwind.js';
 import { parseShadow } from '../shadow-parse.js';
 import { buildDembrandtProvenance, EXTENSION_KEY } from '../version.js';
 import type { BrandingResult } from '../types.js';
@@ -263,20 +264,17 @@ function exportTypography(typography) {
   }
 
   // Export text styles as composite typography tokens
-  const textStyles: Record<string, any> = {};
-  typography.styles.slice(0, 10).forEach((style, index) => {
+  const groups = new Map<string, { base: string; value: Record<string, any>; count: number }>();
+  typography.styles.forEach((style, index) => {
     // fontFamily and fontSize identify the style; without them a DTCG typography
     // token cannot be both valid and honest, so skip rather than fabricate.
     if (!style.family || !style.size) return;
 
     // fontSize must be expressible as a px/rem dimension; skip the token if not
-    // (e.g. a "%" size) rather than emit an invalid one.
+    // (e.g. a "%" size) rather than emit an invalid one. Size 0 is hidden text.
     const fontSize = toDtcgDimension(style.size);
-    if (!fontSize) return;
+    if (!fontSize || fontSize.value <= 0) return;
 
-    const name = style.context
-      ? `text-${sanitizeTokenName(style.context)}`
-      : `text-${index + 1}`;
     const familyName = sanitizeTokenName(style.family) || `font-${index + 1}`;
 
     // DTCG typography is a composite that requires all five sub-fields. weight,
@@ -286,17 +284,35 @@ function exportTypography(typography) {
     // DTCG composite typography (§9.8): each sub-field is a RAW value of its
     // type (or a reference), NOT a nested {$type,$value} token. fontFamily is a
     // reference to the font-family token; the rest are raw dimension/number values.
-    textStyles[name] = {
-      $type: 'typography',
-      $value: {
-        fontFamily: `{typography.font-family.${familyName}}`,
-        fontSize,
-        fontWeight: typeof style.weight === 'number' ? style.weight : parseInt(style.weight) || 400,
-        lineHeight: style.lineHeight ? (parseFloat(style.lineHeight) || 1.5) : 1.5,
-        letterSpacing: ((style.letterSpacing ?? style.spacing) && toDtcgDimension(style.letterSpacing ?? style.spacing)) || { value: 0, unit: 'px' }
-      }
+    const value = {
+      fontFamily: `{typography.font-family.${familyName}}`,
+      fontSize,
+      fontWeight: typeof style.weight === 'number' ? style.weight : parseInt(style.weight) || 400,
+      lineHeight: style.lineHeight ? (parseFloat(style.lineHeight) || 1.5) : 1.5,
+      letterSpacing: ((style.letterSpacing ?? style.spacing) && toDtcgDimension(style.letterSpacing ?? style.spacing)) || { value: 0, unit: 'px' }
     };
+    const base = style.context ? `text-${sanitizeTokenName(style.context)}` : 'text';
+    const key = `${base} ${JSON.stringify(value)}`;
+    const group = groups.get(key) ?? { base, value, count: 0 };
+    group.count += Number(style.count) || 1;
+    groups.set(key, group);
   });
+
+  const sorted = [...groups].sort(([aKey, a], [bKey, b]) =>
+    b.value.fontSize.value - a.value.fontSize.value || (aKey < bKey ? -1 : 1)
+  ).map(([, group]) => group);
+  const leaders = new Map<string, typeof sorted[number]>();
+  for (const group of sorted) if (group.count > (leaders.get(group.base)?.count ?? 0)) leaders.set(group.base, group);
+
+  // Only the plain name follows usage, so a small change in counts does not rename the rest.
+  const textStyles: Record<string, any> = {};
+  for (const group of sorted) {
+    const { base, value } = group;
+    const sized = `${base}-${sanitizeTokenName(`${value.fontSize.value}${value.fontSize.unit}`)}-${value.fontWeight}`;
+    let name = leaders.get(base) === group ? base : sized;
+    for (let n = 2; name in textStyles; n++) name = `${sized}-${n}`;
+    textStyles[name] = { $type: 'typography', $value: value };
+  }
 
   if (Object.keys(textStyles).length > 0) {
     typographyTokens.style = textStyles;
@@ -315,8 +331,8 @@ function exportSpacing(spacing) {
 
   const spacingTokens: Record<string, any> = {};
 
-  spacing.commonValues.slice(0, 12).forEach((value, index) => {
-    const dim = toDtcgDimension(value.px || value);
+  mostUsed(spacing.commonValues, (entry: any) => entry?.px ?? entry, 12, undefined, 0).forEach(({ value }, index) => {
+    const dim = toDtcgDimension(value);
     if (!dim) return; // inexpressible unit (%, vw, …): omit from DTCG output
     spacingTokens[`spacing-${index + 1}`] = { $type: 'dimension', $value: dim };
   });
@@ -334,11 +350,9 @@ function exportBorderRadius(borderRadius) {
 
   const radiusTokens: Record<string, any> = {};
 
-  borderRadius.values
-    .filter(entry => entry.confidence !== 'low')
-    .slice(0, 6)
-    .forEach((entry, index) => {
-      const dim = toDtcgDimension(entry.value);
+  mostUsed(borderRadius.values.filter(entry => entry.confidence !== 'low'), (entry: any) => uniformRadius(entry.value), 6, value => !toDtcgDimension(value), 0)
+    .forEach(({ value }, index) => {
+      const dim = toDtcgDimension(value);
       if (!dim) return; // e.g. a "50%" pill radius: no valid px/rem form, omit
       radiusTokens[`radius-${index + 1}`] = { $type: 'dimension', $value: dim };
     });

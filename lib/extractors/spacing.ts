@@ -14,6 +14,12 @@ export async function extractSpacing(page) {
           }
         }
       );
+      if (/flex|grid/.test(computed.display)) {
+        for (const gap of new Set([computed.rowGap, computed.columnGap])) {
+          const value = parseFloat(gap);
+          if (gap.endsWith('px') && value > 0) spacings.set(value, (spacings.get(value) || 0) + 1);
+        }
+      }
     });
 
     const values = Array.from(spacings.entries())

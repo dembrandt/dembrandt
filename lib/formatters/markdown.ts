@@ -7,6 +7,7 @@
 import { convertColor, deltaE } from '../colors.js';
 import type { SemanticEvidence } from '../types.js';
 import { renderableHeight } from '../extractors/control-box.js';
+import { mostUsed, uniformRadius } from './tailwind.js';
 
 /**
  * The @google/design.md release this emitter is known to satisfy.
@@ -156,6 +157,7 @@ function buildColorRoles(result) {
     roles['on-surface'] ??= readableText ?? pick(roles.surface && lumOf(roles.surface) < 0.5 ? [...byLum].reverse() : byLum);
     if (!roles.secondary) roles.secondary = pick(byRank);
   }
+  if (roles.secondary === roles.primary) delete roles.secondary;
 
   return compactObject({
     primary: roles.primary,
@@ -169,10 +171,13 @@ function buildColorRoles(result) {
 
 function buildTypographyTokens(result) {
   const styles = result.typography?.styles ?? [];
-  const tokens: Record<string, any> = {};
+  const named: { index: number; name: string; token: any }[] = [];
   const usedNames = new Set();
+  const seen = new Set();
 
-  for (const [index, style] of styles.entries()) {
+  // The most used style of a role takes its plain name, so body-md is the body text and not the largest text.
+  const byUse = [...styles.entries()].sort(([, a], [, b]) => (b.count ?? 0) - (a.count ?? 0));
+  for (const [index, style] of byUse) {
     const token = compactObject({
       fontFamily: normalizeFontFamily(style.fontFamily ?? style.family),
       fontSize: normalizeDimension(style.fontSize ?? style.size),
@@ -182,27 +187,20 @@ function buildTypographyTokens(result) {
       fontFeature: normalizeFontFeature(style.fontFeatures ?? style.fontFeature),
     });
 
-    if (!token || !token.fontFamily && !token.fontSize) continue;
+    if (!token || !token.fontFamily && !token.fontSize || parseFloat(token.fontSize) === 0) continue;
+    const key = JSON.stringify(token);
+    if (seen.has(key)) continue;
+    seen.add(key);
 
-    const baseName = typographyTokenName(style, index);
-    const name = uniqueTokenName(baseName, usedNames);
-    tokens[name] = token;
+    named.push({ index, name: uniqueTokenName(typographyTokenName(style, index), usedNames), token });
   }
 
-  return tokens;
+  return Object.fromEntries(named.sort((a, b) => a.index - b.index).map(({ name, token }) => [name, token]));
 }
 
 function buildSpacingTokens(result) {
-  const values = new Set();
   const base = normalizeDimension(result.spacing?.scaleType);
-  if (base) values.add(base);
-
-  for (const entry of result.spacing?.commonValues ?? []) {
-    const value = normalizeDimension(entry.px ?? entry);
-    if (value) values.add(value);
-  }
-
-  const sorted = [...values].sort((a: any, b: any) => parseFloat(a) - parseFloat(b)).slice(0, 8);
+  const sorted = mostUsed(result.spacing?.commonValues ?? [], (entry: any) => entry?.px ?? entry, 8, undefined, 0.1).map(({ value }) => value);
   const names = ['xs', 'sm', 'md', 'lg', 'xl', 'xxl', 'xxxl', 'xxxxl'];
   const tokens: Record<string, any> = {};
 
@@ -225,7 +223,8 @@ function buildRoundedTokens(result) {
   const tokens: Record<string, any> = {};
   if (values.includes('0px')) tokens.none = '0px';
 
-  const nonZero = values.filter(value => value !== '0px' && value !== '9999px').slice(0, 4);
+  const isShape = (value: string) => ['0px', '9999px', null].includes(normalizeRadius(value));
+  const nonZero = mostUsed(radii, (entry: any) => uniformRadius(entry?.value), 4, isShape).map(({ value }) => value);
   const names = ['sm', 'md', 'lg', 'xl'];
   for (let i = 0; i < nonZero.length; i++) tokens[names[i]] = nonZero[i];
   if (values.includes('9999px')) tokens.full = '9999px';
@@ -289,10 +288,16 @@ function buildColorsSection(colorRoles, evidence?: Record<string, SemanticEviden
 
 function buildTypographySection(result, typographyTokens) {
   const lines = ['## Typography'];
-  const tokenEntries = (Object.entries(typographyTokens) as any[]).slice(0, 6);
+  const tokenEntries = (Object.entries(typographyTokens) as any[]).filter(([name]) => !/-\d+$/.test(name));
+  const uppercase = new Map<string, number>();
+  for (const s of result.typography?.styles ?? []) {
+    const key = `${s.family}|${normalizeDimension(s.size)}|${s.weight}`;
+    uppercase.set(key, (uppercase.get(key) ?? 0) + (s.transform === 'uppercase' ? 1 : -1) * (s.count || 1));
+  }
 
   for (const [name, token] of tokenEntries) {
-    const parts = [token.fontFamily, token.fontSize, humanWeight(token.fontWeight)]
+    const caps = (uppercase.get(`${token.fontFamily}|${token.fontSize}|${token.fontWeight}`) ?? 0) > 0 ? 'uppercase' : null;
+    const parts = [token.fontFamily, token.fontSize, humanWeight(token.fontWeight), caps]
       .filter(Boolean);
     lines.push(`- **${titleize(name)}**: ${parts.join(', ')}`);
   }
