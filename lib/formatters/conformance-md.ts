@@ -8,7 +8,7 @@ const CATEGORY_LABEL: Record<OffTokenValue['category'], string> = {
 };
 
 function cell(s: string | number | null): string {
-  return String(s ?? '').replace(/\|/g, '\\|');
+  return String(s ?? '').replace(/\s+/g, ' ').replace(/[\\|]/g, '\\$&');
 }
 
 function distanceLabel(row: OffTokenValue): string {

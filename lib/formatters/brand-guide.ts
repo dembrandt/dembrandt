@@ -873,7 +873,7 @@ ${fonts.length > 0 ? (() => {
   pages.push(`
 <div class="page">
   <div class="section-title">Typography - Primary</div>
-  <div class="type-specimen"${primaryAvailable ? ` style="font-family:'${escapeAttr(primaryFont.family)}',${escapeAttr(primaryFont.fallbacks || 'sans-serif')}"` : ''}>
+  <div class="type-specimen"${primaryAvailable ? ` style="font-family:${cssFontList(primaryFont.family, primaryFont.fallbacks || 'sans-serif')}"` : ''}>
     <div class="type-family-name">${escapeHtml(primaryFont.family)}${!primaryAvailable ? ' <span style="background:#f5a623;color:#1a1a1a;font-size:9px;font-weight:700;padding:3px 10px;border-radius:3px;margin-left:10px;letter-spacing:0.3px">INSTALL FONT TO COMPLETE</span>' : ''}</div>
     <div class="type-alphabet" style="font-size:72px;font-weight:${primaryFont.weights[0] || 400}">
       ABCDEFGHIJKLM<br>NOPQRSTUVWXYZ
@@ -912,7 +912,7 @@ ${fonts.length > 0 ? (() => {
     pages.push(`
 <div class="page">
   <div class="section-title">Typography - Secondary</div>
-  <div class="type-specimen"${secondaryAvailable ? ` style="font-family:'${escapeAttr(secondaryFont.family)}',${escapeAttr(secondaryFont.fallbacks || 'sans-serif')}"` : ''}>
+  <div class="type-specimen"${secondaryAvailable ? ` style="font-family:${cssFontList(secondaryFont.family, secondaryFont.fallbacks || 'sans-serif')}"` : ''}>
     <div class="type-family-name">${escapeHtml(secondaryFont.family)}${!secondaryAvailable ? ' <span style="background:#f5a623;color:#1a1a1a;font-size:9px;font-weight:700;padding:3px 10px;border-radius:3px;margin-left:10px;letter-spacing:0.3px">INSTALL FONT TO COMPLETE</span>' : ''}</div>
     <div class="type-alphabet" style="font-size:56px;font-weight:${secondaryFont.weights[0] || 400}">
       ABCDEFGHIJKLM<br>NOPQRSTUVWXYZ
@@ -989,7 +989,7 @@ ${(() => {
 
 export function getLogoImageUrl(data) {
   const isImageUrl = (url) => {
-    if (/\.(svg|png|jpg|jpeg|webp|gif|avif)(\?.*)?$/i.test(url)) return true;
+    if (/\.(svg|png|jpg|jpeg|webp|gif|avif)(?=\?|$)/i.test(url)) return true;
     // Image optimizers (Next.js /_next/image, Cloudflare /cdn-cgi/image, etc.)
     // embed the real file in a query param and serve an image. The extension
     // lands mid-URL, so check the decoded form too.
@@ -1136,6 +1136,15 @@ function escapeHtml(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+/** A font list from the page, safe inside a style attribute: names only, so nothing can end the declaration. */
+function cssFontList(...lists) {
+  return lists.flatMap(list => String(list || '').split(','))
+    .map(name => name.replace(/[^\p{L}\p{N} _+.-]/gu, '').trim())
+    .filter(Boolean)
+    .map(name => (/^-?[a-z_][\w-]*$/i.test(name) ? name : `&#39;${name}&#39;`))
+    .join(',');
 }
 
 function escapeAttr(str) {

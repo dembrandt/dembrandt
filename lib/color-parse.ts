@@ -178,7 +178,7 @@ function gamutMapLinear(lin: { r: number; g: number; b: number }): { r: number; 
 // Component tokenization
 // ---------------------------------------------------------------------------
 
-const NUMBER_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
+const NUMBER_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 
 /** Parse a number or percentage token; percentRef is what 100% maps to. 'none' is 0. */
 function parseNumeric(token: string, percentRef: number): number | null {
@@ -195,7 +195,7 @@ function parseNumeric(token: string, percentRef: number): number | null {
 /** Parse a hue token with optional angle unit, returned in degrees. 'none' is 0. */
 function parseHue(token: string): number | null {
   if (token === 'none') return 0;
-  const m = token.match(/^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(deg|rad|grad|turn)?$/i);
+  const m = token.match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(deg|rad|grad|turn)?$/i);
   if (!m) return null;
   const v = parseFloat(m[1]);
   switch ((m[2] || 'deg').toLowerCase()) {
@@ -490,7 +490,7 @@ export function parseCssColor(input: string): RgbaColor | null {
   const named = NAMED_COLORS[lower];
   if (named) return fromHex(`#${named}`);
 
-  const fn = lower.match(/^([a-z-]+)\(\s*([^)]*)\s*\)$/);
+  const fn = lower.match(/^([a-z-]+)\(([^)]*)\)$/);
   if (!fn) return null;
   const args = splitArgs(fn[2]);
   if (!args || args.channels.length < 3) return null;

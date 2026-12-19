@@ -588,9 +588,9 @@ function normalizeLength(value: string | number | null | undefined): string | nu
   if (value == null) return null;
   const raw = String(value).trim();
   if (!raw) return null;
-  if (/^-?\d*\.?\d+$/.test(raw)) return `${trimNumber(parseFloat(raw))}px`;
+  if (/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(raw)) return `${trimNumber(parseFloat(raw))}px`;
 
-  const match = /^(-?\d*\.?\d+)(px|rem|em)\b/.exec(raw);
+  const match = /^(-?(?:\d+(?:\.\d+)?|\.\d+))(px|rem|em)\b/.exec(raw);
   return match ? `${trimNumber(parseFloat(match[1]))}${match[2]}` : null;
 }
 
@@ -598,7 +598,7 @@ function normalizeLineHeight(value: string | number | null | undefined): string 
   if (value == null) return null;
   const raw = String(value).trim();
   if (!raw || raw === 'normal') return null;
-  if (/^\d*\.?\d+$/.test(raw)) return trimNumber(parseFloat(raw));
+  if (/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(raw)) return trimNumber(parseFloat(raw));
   return normalizeLength(raw);
 }
 

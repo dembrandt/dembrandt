@@ -4,6 +4,9 @@ on:
   release:
     types: [published]
 
+permissions:
+  contents: read
+
 # One publish at a time, and never cancel one in flight. Two runs racing on the
 # same version is how a half-published state gets created: one uploads while the
 # other is still deciding whether it needs to, and both report success.

@@ -39,7 +39,7 @@ export interface FindingsReport {
 /** Leading pixel value of a size string like "40px (2.50rem)", or null. */
 function pxOf(size: string | undefined): number | null {
   if (!size) return null;
-  const m = String(size).match(/(-?\d+(?:\.\d+)?)\s*px/);
+  const m = String(size).match(/(?<!\d)(-?\d+(?:\.\d+)?)\s*px/);
   return m ? Number(m[1]) : null;
 }
 
