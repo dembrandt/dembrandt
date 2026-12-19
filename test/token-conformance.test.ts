@@ -66,11 +66,10 @@ test('checkConformance passes near-identical colours and exact dimensions, and l
     fontSize: { checked: 2, offToken: 1, tokens: 2 },
   });
   assert.deepEqual(report.offToken.map((r) => [r.category, r.value, r.count, r.nearest?.name, r.distance]), [
-    ['color', '#d6336c', 8, 'color.brand.primary', report.offToken[0].distance],
+    ['color', '#d6336c', 8, undefined, null],
     ['fontSize', '13px', 6, 'type.caption', 1],
     ['radius', '6px', 2, 'radius.sm', 2],
   ]);
-  assert.ok((report.offToken[0].distance ?? 0) > 2.3);
   assert.equal(report.commit, 'abc');
   assert.deepEqual(report.tokens, { color: 5, radius: 2, fontSize: 2, dimension: 0 });
   assert.deepEqual(report.tokenSources, ['tokens.json']);
@@ -121,7 +120,7 @@ test('conformanceAnnotations speak both runners and only headline when over the 
   const report = checkConformance(result(), readTokenDocument(DOC, 'tokens.json'));
   const azure = conformanceAnnotations(report, 'azure', 1);
   assert.equal(azure[0], '##vso[task.logissue type=error]Off-token values: 3 rendered values match no token, limit 1');
-  assert.match(azure[1], /^##vso\[task\.logissue type=warning\]color #d6336c seen 8×, nearest color\.brand\.primary #0057ff \(ΔE /);
+  assert.match(azure[1], /^##vso\[task\.logissue type=warning\]color #d6336c seen 8×$/);
   const github = conformanceAnnotations(report, 'github');
   assert.equal(github.length, 3);
   assert.match(github[0], /^::warning::color #d6336c seen 8×/);
@@ -164,4 +163,61 @@ test('a component colour is read in its own colour space', () => {
   assert.equal(hex('srgb-linear', [1, 0, 0]), '#ff0000');
   assert.equal(hex('oklab', [0, 'none', 'none']), '#000000');
   assert.equal(hex('display-p3', [1, 1, 1]), '#ffffff');
+});
+
+const TYPE_AND_SHAPE = (tokens: object) => readTokenDocument(tokens as never, 't.json');
+const px = (value: string) => ({ $type: 'dimension', $value: value });
+const rendered = (radii: string[], sizes: string[], colors: string[] = []) => ({
+  url: 'https://app.example.com/', colors: { detected: colors.map((c) => ({ color: c, normalized: c, count: 1 })), palette: [] },
+  borderRadius: { values: radii.map((value) => ({ value, count: 1 })) }, typography: { styles: sizes.map((size) => ({ size, count: 1 })) },
+} as never);
+const suggestions = (page: never, tokens: object) =>
+  Object.fromEntries(checkConformance(page, TYPE_AND_SHAPE(tokens)).offToken.map((r) => [r.value, r.nearest?.name ?? null]));
+
+test('a value far from every token is off token with no suggestion and no distance', () => {
+  const tokens = { color: { brand: { $type: 'color', $value: '#0057ff' } }, font: { h2: px('30px') }, radius: { lg: px('16px') } };
+  const { offToken } = checkConformance(rendered(['4px'], ['13px'], ['#d6336c']), TYPE_AND_SHAPE(tokens));
+  assert.deepEqual(offToken.map((r) => [r.value, r.nearest, r.distance]), [['#d6336c', null, null], ['13px', null, null], ['4px', null, null]]);
+});
+
+test('a suggestion is at most 2px or a fifth of the larger value away', () => {
+  const tokens = { font: { sm: px('12px'), xl: px('40px') }, radius: { sm: px('4px'), xl: px('40px') } };
+  assert.deepEqual(suggestions(rendered(['6px', '7px', '32px', '31px'], ['15px', '10px', '48px', '50px', '51px']), tokens), {
+    '6px': 'radius.sm', '7px': null, '32px': 'radius.xl', '31px': null,
+    '15px': 'font.sm', '10px': 'font.sm', '48px': 'font.xl', '50px': 'font.xl', '51px': null,
+  });
+});
+
+test('a near colour keeps its suggestion', () => {
+  assert.deepEqual(suggestions(rendered([], [], ['#0a4fe0']), { color: { brand: { $type: 'color', $value: '#0057ff' } } }), { '#0a4fe0': 'color.brand' });
+});
+
+test('a pill matches any pill token, whatever number either one uses', () => {
+  const page = rendered(['999px', '9999px', '1000px'], []);
+  for (const pill of [{ radius: { round: px('9999px') } }, { radius: { x: px('999px') } }, { radius: { full: px('100px') } }, { rounded: { pill: px('624.9375rem') } }, { shape: { full: px('9999px') } }]) {
+    assert.deepEqual(suggestions(page, { ...pill }), {}, JSON.stringify(pill));
+  }
+});
+
+test('a pill is never pointed at an ordinary radius, nor an ordinary radius at a pill', () => {
+  const page = rendered(['999px', '8px', '900px'], []);
+  assert.deepEqual(suggestions(page, { radius: { xl: px('800px') } }), { '999px': null, '8px': null, '900px': 'radius.xl' });
+  assert.deepEqual(suggestions(page, { radius: { full: px('9999px'), pill: px('10px') } }), { '8px': null, '900px': null });
+  assert.deepEqual(suggestions(rendered(['999px'], []), { layout: { wide: px('1200px') } }), { '999px': null }, 'a page width is no pill');
+});
+
+test('a page width or a breakpoint never passes for a pill', () => {
+  for (const width of [{ container: { full: px('1440px') } }, { layout: { full: px('1440px') } }, { size: { full: px('100px') } }, { breakpoint: { max: px('99999px') } }]) {
+    assert.deepEqual(suggestions(rendered(['9999px'], []), { ...width }), { '9999px': null }, JSON.stringify(width));
+  }
+});
+
+test('small differences between ordinary radii are still reported', () => {
+  assert.deepEqual(suggestions(rendered(['6px'], []), { radius: { md: px('5.44px') } }), { '6px': 'radius.md' });
+});
+
+test('a report without a suggestion says none and prints no distance', () => {
+  const report = checkConformance(rendered([], ['13px']), TYPE_AND_SHAPE({ font: { h2: px('30px') } }));
+  assert.match(generateConformanceMd(report), /\| Font size \| `13px` \| 1 \| none \| {2}\|/);
+  assert.match(conformanceAnnotations(report, 'github')[0], /fontSize 13px seen 1×$/);
 });

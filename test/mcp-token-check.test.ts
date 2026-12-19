@@ -20,9 +20,9 @@ const check = (data: Extraction, tokens: Parameters<typeof tokenCheck>[1]) => {
   return report;
 };
 
-test('only the values no token holds are listed, with the token to use', () => {
+test('only the values no token holds are listed, with the token to use when one is close', () => {
   const report = check(page(), [COLORS, RADII]);
-  assert.deepEqual(report.offToken.map((r) => [r.category, r.value, r.nearest?.name]), [['color', '#ff0000', 'brand'], ['radius', '7px', 'radius.md']]);
+  assert.deepEqual(report.offToken.map((r) => [r.category, r.value, r.nearest?.name]), [['color', '#ff0000', undefined], ['radius', '7px', 'radius.md']]);
   assert.equal(report.offTokenCount, 2);
 });
 

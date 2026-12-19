@@ -107,7 +107,7 @@ dembrandt https://test.example.com /search /orders \
   --max-off-token 10 --tokens-report docs/drift/rendered.md --no-sandbox
 ```
 
-Every rendered colour is matched to the nearest token by ΔE2000 (2.3 or less counts as the token); radii and font sizes match on the pixel value. The report lists each off-token value with its count, the nearest token and the distance. More off-token values than `--max-off-token` exits 1, an unreadable token file exits 2. The same `tokenConformance` object is attached to the JSON, one per run, so a pipeline can append runs and draw a trend.
+Every rendered colour is matched to the nearest token by ΔE2000 (2.3 or less counts as the token); radii and font sizes match on the pixel value, and a pill radius (999px or more) matches any radius token that is itself 999px or more, or whose name ends in `full` or `pill`. The report lists each off-token value with its count. It names the nearest token only when that is a plausible replacement: within ΔE2000 15 for a colour, within 2px or 20 % for a radius or font size. More off-token values than `--max-off-token` exits 1, an unreadable token file exits 2. The same `tokenConformance` object is attached to the JSON, one per run, so a pipeline can append runs and draw a trend.
 
 ### Azure Pipelines
 
