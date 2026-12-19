@@ -40,7 +40,7 @@ Or install the MCP server straight into your editor and let the agent run it:
 - Borders (radius, widths, styles, colors)
 - Shadows
 - Motion (duration scale, easing curves, hover patterns per component type)
-- Components (buttons, badges, inputs, links)
+- Components (buttons, inputs, links, badges) with their measured hover, focus and pressed states
 - Breakpoints
 - Icons & frameworks
 

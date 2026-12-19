@@ -282,3 +282,17 @@ test('a style value carrying url() never reaches the report, even protocol-relat
   }));
   assert.doesNotMatch(html, /evil\.test/);
 });
+
+test('the report names what each component changes on hover, focus and press', () => {
+  const html = generateHtmlReport(fixture({ components: {
+    buttons: [{ text: 'Buy', states: { default: { color: '#ffffff' }, hover: { backgroundColor: '#000099' }, focus: { outline: '3px solid #ff9900' }, active: null } },
+      { text: 'Sold out', disabled: true, states: { default: { color: '#cccccc' } } }],
+    inputs: [{ specificType: 'text', states: { default: {}, hover: { border: '1px solid "#333"' } } }],
+    links: [], badges: [{ styleType: 'filled', states: { hover: { backgroundColor: '#dddddd' } } }],
+  } } as never));
+  assert.match(html, /Buy<\/button> <span class="sub">hover background #000099<\/span> <span class="sub">focus outline 3px solid #ff9900<\/span>/);
+  assert.match(html, /Sold out<\/button> <span class="sub">disabled<\/span>/);
+  assert.match(html, /hover border 1px solid &quot;#333&quot;/);
+  assert.match(html, /filled<\/span> <span class="sub">hover background #dddddd<\/span>/);
+  assert.doesNotMatch(html, /<span class="sub">active/);
+});

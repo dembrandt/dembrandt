@@ -19,6 +19,7 @@ import type {
   BadgeStyle,
   InputStyle,
   LinkStyle,
+  MeasuredStates,
   WcagPair,
   CssState,
 } from "../types.js";
@@ -550,6 +551,19 @@ const boxHeight = (box?: unknown): string => {
   return h === null ? "" : `${h}px`;
 };
 
+const STATE_LABELS: Record<string, string> = { backgroundColor: 'background', backgroundImage: 'fill', boxShadow: 'shadow', textDecoration: 'decoration' };
+
+/** One line per measured state, with what it changes. */
+function stateLines(states: MeasuredStates | undefined, rest: CssState = {}): string[] {
+  return (['hover', 'focus', 'active'] as const).flatMap((name) => {
+    const changes = Object.entries(states?.[name] ?? {}).filter(([key, value]) => value && value !== rest[key]);
+    return changes.length ? [`${name} ${changes.map(([key, value]) => (key === 'color' ? value : `${STATE_LABELS[key] ?? key} ${value}`)).join(', ')}`] : [];
+  });
+}
+const stateNote = (states: MeasuredStates | undefined, rest?: CssState) =>
+  stateLines(states, rest).map((line) => ` <span class="sub">${esc(line)}</span>`).join("");
+const withStates = (line: string, states: MeasuredStates | undefined, rest?: CssState) => [line, ...stateLines(states, rest)].join("; ");
+
 function buttonsSection(result: BrandingResult): string {
   const buttons = result.components?.buttons ?? [];
   if (!buttons.length) return "";
@@ -570,13 +584,13 @@ function buttonsSection(result: BrandingResult): string {
       ]
         .filter(Boolean)
         .join(";");
-      return `<button class="previewbtn" style="${esc(style)}">${esc(b.text || "Button")}</button>`;
+      return `<button class="previewbtn" style="${esc(style)}">${esc(b.text || "Button")}</button>${b.disabled ? ' <span class="sub">disabled</span>' : stateNote(b.states, st)}`;
     })
     .join(" ");
   const all = buttons
     .map((b: ButtonStyle) => {
       const st = b.states?.default ?? {};
-      return `${b.text || "Button"}: ${[st.backgroundColor, st.color, st.borderRadius, boxHeight(b.box)].filter(Boolean).join(" / ")}`;
+      return withStates(`${b.text || "Button"}: ${[st.backgroundColor, st.color, st.borderRadius, boxHeight(b.box)].filter(Boolean).join(" / ")}`, b.states, st);
     })
     .join("\n");
   return section("Buttons", `<div class="row">${previews}</div>`, undefined, all);
@@ -601,14 +615,13 @@ function inputsSection(result: BrandingResult): string {
       ]
         .filter(Boolean)
         .join(";");
-      return `<input class="previewbtn" style="${esc(style)}" placeholder="${esc(i.specificType || i.type || "text")}" readonly>`;
+      return `<input class="previewbtn" style="${esc(style)}" placeholder="${esc(i.specificType || i.type || "text")}" readonly>${i.disabled ? ' <span class="sub">disabled</span>' : stateNote(i.states, st)}`;
     })
     .join(" ");
-  const all = list.map((i) => [(i.types ?? []).join(', ') || i.specificType || i.type, i.states?.default?.border, i.states?.default?.borderRadius, boxHeight(i.box)].filter(Boolean).join(" / ")).join("\n");
+  const all = list.map((i) => withStates([(i.types ?? []).join(', ') || i.specificType || i.type, i.states?.default?.border, i.states?.default?.borderRadius, boxHeight(i.box)].filter(Boolean).join(" / "), i.states, i.states?.default)).join("\n");
   return section("Inputs", `<div class="row">${previews}</div>`, undefined, all);
 }
 
-/** Hover colour is shown only when it differs, so a real state change stands out. */
 function linksSection(result: BrandingResult): string {
   const links = result.components?.links ?? [];
   if (!links.length) return "";
@@ -616,15 +629,13 @@ function linksSection(result: BrandingResult): string {
     .slice(0, 12)
     .map((l: LinkStyle) => {
       const d = l.states?.default ?? {};
-      const h = l.states?.hover;
       const style = [d.color ? `color:${safeCss(d.color)}` : "", d.textDecoration ? `text-decoration:${safeCss(d.textDecoration)}` : "", l.fontWeight ? `font-weight:${safeCss(l.fontWeight)}` : ""]
         .filter(Boolean)
         .join(";");
-      const hoverNote = h?.color && h.color !== d.color ? ` <span class="sub">hover ${esc(h.color)}</span>` : "";
-      return `<span class="badgepv"><a href="#" style="${esc(style)}" onclick="return false">Link</a>${hoverNote}</span>`;
+      return `<span class="badgepv"><a href="#" style="${esc(style)}" onclick="return false">Link</a>${stateNote(l.states, d)}</span>`;
     })
     .join(" ");
-  const all = links.map((l) => [l.states?.default?.color, l.states?.hover?.color].filter(Boolean).join(" -> ")).join("\n");
+  const all = links.map((l) => withStates(l.states?.default?.color ?? "", l.states, l.states?.default)).join("\n");
   return section("Links", `<div class="row">${chips}</div>`, undefined, all);
 }
 
@@ -642,10 +653,10 @@ function badgesSection(result: BrandingResult): string {
       ]
         .filter(Boolean)
         .join(";");
-      return `<span class="badgepv" style="${esc(style)}">${esc(bd.styleType || "badge")}</span>`;
+      return `<span class="badgepv" style="${esc(style)}">${esc(bd.styleType || "badge")}</span>${stateNote(bd.states)}`;
     })
     .join(" ");
-  const all = list.map((bd: BadgeStyle) => [bd.styleType, bd.backgroundColor, bd.color].filter(Boolean).join(" / ")).join("\n");
+  const all = list.map((bd: BadgeStyle) => withStates([bd.styleType, bd.backgroundColor, bd.color].filter(Boolean).join(" / "), bd.states)).join("\n");
   return section("Badges", `<div class="row">${chips}</div>`, undefined, all);
 }
 

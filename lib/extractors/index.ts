@@ -9,6 +9,7 @@ import { extractTypography } from './typography.js';
 import { extractSpacing, extractBorderRadius, extractBorders, extractShadows } from './spacing.js';
 import { extractButtonStyles, extractInputStyles, extractLinkStyles, extractBadgeStyles } from './components.js';
 import { detectFrameworks, detectIconSystem, watchTechSources } from '../tech/index.js';
+import { measureComponentStates } from './component-states.js';
 import { findControls, pointerAway, sampleInteractive, saveScroll, transitionsSettled, uncover } from './interactive-sample.js';
 import { extractBreakpoints, extractGradients, extractMotion, extractMotionStatic, FREEZE_STYLE_ID } from './breakpoints.js';
 import { extractTeach } from './teach.js';
@@ -1251,6 +1252,15 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       color.success(`  ✓ Hover/focus: ${hoverFocusColors.length} state colors found`) :
       color.warning(`  ! Hover/focus: 0 state colors found`));
     } catch (e) { spinner.stop(); degraded.push('hover-focus'); console.log(color.warning('  ! Hover/focus: failed (continuing)')); }
+
+    try {
+      spinner.start("Measuring component states...");
+      await measureComponentStates(page, { buttons, inputs, links, badges }, { budgetMs: 10_000 * timeoutMultiplier });
+      spinner.stop();
+      const entries = [...buttons, ...links, ...Object.values(inputs).flat() as object[], ...badges.all];
+      const changing = entries.filter((e: { states?: Record<string, unknown> }) => ['hover', 'focus', 'active'].some((s) => e.states?.[s])).length;
+      log(changing > 0 ? color.success(`  ✓ States: ${changing} of ${count(entries.length, 'component')} change on hover, focus or press`) : color.info('  · States: none found'));
+    } catch (e) { spinner.stop(); degraded.push('component-states'); log(color.warning('  ! States: failed (continuing)')); }
 
     // Dark mode
     if (options.darkMode) {

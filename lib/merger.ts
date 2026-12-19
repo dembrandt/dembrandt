@@ -231,6 +231,8 @@ function mergeComponentArray(arrays) {
     } else {
       const kept = map.get(key);
       kept.count += (item.count || 1);
+      if (item.states) kept.states = { ...item.states, ...kept.states };
+      if (!item.disabled) delete kept.disabled;
       if (item.types) kept.types = [...new Set([...(kept.types ?? [kept.specificType].filter(Boolean)), ...item.types])];
     }
   });

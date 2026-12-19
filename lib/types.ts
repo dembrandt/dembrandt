@@ -265,8 +265,17 @@ export interface CssState {
 import type { ControlBox } from './extractors/control-box.js';
 export type { ControlBox };
 
+/** What the component changes in a state. Null: nothing, or for `active` the same as `hover`. Absent: not measured. */
+export interface MeasuredStates {
+  hover?: CssState | null;
+  focus?: CssState | null;
+  active?: CssState | null;
+}
+
 export interface ButtonStyle {
-  states: { default: CssState; hover?: CssState; active?: CssState; focus?: CssState; [key: string]: CssState | undefined };
+  states: { default: CssState } & MeasuredStates;
+  /** True when the look was found on disabled controls only. */
+  disabled?: boolean;
   text?: string;
   fontWeight?: string;
   fontSize?: string;
@@ -276,7 +285,7 @@ export interface ButtonStyle {
 }
 
 export interface LinkStyle {
-  states: { default: CssState; hover?: CssState };
+  states: { default: CssState } & MeasuredStates;
   fontWeight?: string;
 }
 
@@ -290,10 +299,12 @@ export interface InputStyle {
   padding?: string;
   /** Null for a multi-line control (1.20+). */
   box?: ControlBox | null;
-  states?: { default?: CssState; focus?: CssState };
+  states?: { default?: CssState } & MeasuredStates;
+  disabled?: boolean;
 }
 
 export interface BadgeStyle {
+  states?: MeasuredStates;
   backgroundColor?: string;
   color?: string;
   borderRadius?: string;

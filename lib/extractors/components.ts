@@ -1,7 +1,23 @@
+import type { JSHandle, Page } from 'playwright-core';
 import { CONTROL_BOX_SOURCE } from './control-box.js';
 
-export async function extractButtonStyles(page) {
-  return await page.evaluate(({ controlBoxSource }) => {
+const found = new WeakMap<object, { groups: JSHandle<Element[][]>; index: number }>();
+
+/** The page elements behind an extracted entry, or null for one that did not come from this page. */
+export async function elementsOf(entry: object): Promise<JSHandle<Element[]> | null> {
+  const at = found.get(entry);
+  return at ? at.groups.evaluateHandle((groups, index) => groups[index], at.index) : null;
+}
+
+async function remember<T>(result: JSHandle<{ data: T; els: Element[][] }>, entries: (data: T) => object[]): Promise<T> {
+  const data = await result.evaluate((r) => r.data) as T;
+  const groups = await result.evaluateHandle((r) => r.els);
+  entries(data).forEach((entry, index) => found.set(entry, { groups, index }));
+  return data;
+}
+
+export async function extractButtonStyles(page: Page): Promise<any[]> {
+  return remember(await page.evaluateHandle(({ controlBoxSource }) => {
     const controlBox = new Function(controlBoxSource + '\nreturn controlBox;')();
     // Only real interactive buttons — not tabs, menus, dropdowns
     const candidates = Array.from(document.querySelectorAll(
@@ -132,13 +148,16 @@ export async function extractButtonStyles(page) {
     // Sort by score, deduplicate by visual fingerprint
     results.sort((a, b) => b.score - a.score);
 
-    const seen = new Set();
+    const seen = new Map();
     const unique = [];
+    const els = [];
     for (const r of results) {
       const s = r.state;
       const key = `${s.backgroundColor}|${s.backgroundImage}|${s.color}|${s.borderRadius}|${s.border}|${s.padding}|${s.fontSize}`;
-      if (!seen.has(key)) {
-        seen.add(key);
+      if (seen.has(key)) els[seen.get(key)]?.push(r.el);
+      else if (unique.length < 8) {
+        seen.set(key, unique.length);
+        els.push([r.el]);
         unique.push({
           states: { default: s },
           fontWeight: s.fontWeight,
@@ -148,15 +167,15 @@ export async function extractButtonStyles(page) {
           confidence: r.score >= 40 ? 'high' : 'medium',
         });
       }
-      if (unique.length >= 8) break;
     }
+    unique.forEach((entry, i) => { if (els[i].every((el) => el.matches(':disabled, [aria-disabled="true"]'))) entry.disabled = true; });
 
-    return unique;
-  }, { controlBoxSource: CONTROL_BOX_SOURCE });
+    return { data: unique, els };
+  }, { controlBoxSource: CONTROL_BOX_SOURCE }), (data) => data);
 }
 
-export async function extractInputStyles(page) {
-  return await page.evaluate(({ controlBoxSource }) => {
+export async function extractInputStyles(page: Page): Promise<any> {
+  return remember(await page.evaluateHandle(({ controlBoxSource }) => {
     const controlBox = new Function(controlBoxSource + '\nreturn controlBox;')();
     const inputs = Array.from(
       document.querySelectorAll(`
@@ -227,13 +246,15 @@ export async function extractInputStyles(page) {
       }
       el.blur();
       if (wasActive instanceof HTMLElement && wasActive !== document.body) wasActive.focus({ preventScroll: true });
+      // Chromium leaves style="" when a changed style is removed before it is written out.
+      el.setAttribute('style', inlineStyle ?? '');
       if (inlineStyle === null) el.removeAttribute('style');
-      else el.setAttribute('style', inlineStyle);
       if (lentTabindex) el.removeAttribute('tabindex');
 
       const singleLine = ['INPUT', 'SELECT'].includes(input.tagName)
         || (input.hasAttribute('role') && input.getAttribute('aria-multiline') !== 'true');
       inputGroups[inputType].push({
+        el: input,
         specificType,
         box: singleLine ? controlBox(computed, rect.height) : null,
         states: { default: defaultState, focus: focusState },
@@ -242,28 +263,37 @@ export async function extractInputStyles(page) {
 
     const deduplicateGroup = (group) => {
       const seen = new Map();
-      for (const item of group) {
+      for (const { el, ...item } of group) {
         const key = `${item.states.default.border}|${item.states.default.borderRadius}|${item.states.default.backgroundColor}|${item.box?.height}`;
         const kept = seen.get(key);
-        if (!kept) seen.set(key, { ...item, types: [item.specificType] });
-        else if (!kept.types.includes(item.specificType)) kept.types.push(item.specificType);
+        if (!kept) seen.set(key, { data: { ...item, types: [item.specificType] }, els: [el] });
+        else {
+          kept.els.push(el);
+          if (!kept.data.types.includes(item.specificType)) kept.data.types.push(item.specificType);
+        }
       }
+      for (const { data, els } of seen.values()) if (els.every((el) => el.matches(':disabled, [aria-disabled="true"]'))) data.disabled = true;
       return Array.from(seen.values());
     };
 
-    return {
+    const groups = {
       text: deduplicateGroup(inputGroups.text).slice(0, 5),
       checkbox: deduplicateGroup(inputGroups.checkbox).slice(0, 3),
       radio: deduplicateGroup(inputGroups.radio).slice(0, 3),
       select: deduplicateGroup(inputGroups.select).slice(0, 3),
     };
-  }, { controlBoxSource: CONTROL_BOX_SOURCE });
+    return {
+      data: Object.fromEntries(Object.entries(groups).map(([type, kept]) => [type, kept.map((k) => k.data)])),
+      els: Object.values(groups).flat().map((k) => k.els),
+    };
+  }, { controlBoxSource: CONTROL_BOX_SOURCE }), (data) => Object.values(data).flat());
 }
 
-export async function extractLinkStyles(page) {
-  return await page.evaluate(() => {
+export async function extractLinkStyles(page: Page): Promise<any[]> {
+  return remember(await page.evaluateHandle(() => {
     const links = Array.from(document.querySelectorAll(`a, [role="link"], [aria-current]`));
     const uniqueStyles = new Map();
+    const els = new Map();
 
     const _lcCanvas = document.createElement('canvas');
     _lcCanvas.width = _lcCanvas.height = 1;
@@ -293,40 +323,18 @@ export async function extractLinkStyles(page) {
       const key = normalizeColor(computed.color);
 
       if (!uniqueStyles.has(key)) {
-        let hoverState = null;
-        try {
-          const sheets = Array.from(document.styleSheets);
-          const className = typeof link.className === 'string' ? link.className : (link as any).className.baseVal || '';
-          const classes = className.split(' ').filter(c => c);
-          for (const sheet of sheets) {
-            try {
-              const rules = Array.from(sheet.cssRules || []) as any[];
-              for (const rule of rules) {
-                if (rule.selectorText) {
-                  const matchesLink = classes.some(cls => rule.selectorText.includes(`.${cls}`)) ||
-                    rule.selectorText.includes('a:hover');
-                  if (matchesLink && rule.selectorText.includes(':hover')) {
-                    if (!hoverState) hoverState = {};
-                    if (rule.style.color) hoverState.color = rule.style.color;
-                    if (rule.style.textDecoration) hoverState.textDecoration = rule.style.textDecoration;
-                  }
-                }
-              }
-            } catch (e) {}
-          }
-        } catch (e) {}
-
         uniqueStyles.set(key, {
           color: computed.color,
           textDecoration: computed.textDecoration,
           fontWeight: computed.fontWeight,
           states: {
             default: { color: computed.color, textDecoration: computed.textDecoration },
-            hover: hoverState,
           },
         });
+        els.set(key, [link]);
       } else {
         const existing = uniqueStyles.get(key);
+        els.get(key).push(link);
         if (!existing.states.default.textDecoration || existing.states.default.textDecoration === 'none') {
           if (computed.textDecoration && computed.textDecoration !== 'none') {
             existing.states.default.textDecoration = computed.textDecoration;
@@ -335,12 +343,12 @@ export async function extractLinkStyles(page) {
       }
     });
 
-    return Array.from(uniqueStyles.values()).slice(0, 8);
-  });
+    return { data: Array.from(uniqueStyles.values()).slice(0, 8), els: Array.from(els.values()).slice(0, 8) };
+  }), (data) => data);
 }
 
-export async function extractBadgeStyles(page) {
-  return await page.evaluate(() => {
+export async function extractBadgeStyles(page: Page): Promise<any> {
+  const { all, byVariant } = await remember(await page.evaluateHandle(() => {
     const badges = Array.from(
       document.querySelectorAll(`
         [class*="badge"], [class*="tag"], [class*="pill"], [class*="chip"],
@@ -351,6 +359,7 @@ export async function extractBadgeStyles(page) {
 
     const badgeStyles = [];
     const seenStyles = new Map();
+    const els = [];
 
     badges.forEach((badge) => {
       const computed = getComputedStyle(badge);
@@ -419,18 +428,15 @@ export async function extractBadgeStyles(page) {
           classes: className.substring(0, 50),
           confidence,
         });
-        seenStyles.set(styleKey, true);
-      }
+        seenStyles.set(styleKey, els.length);
+        els.push([badge]);
+      } else els[seenStyles.get(styleKey)].push(badge);
     });
 
-    const grouped = {
-      error: badgeStyles.filter(b => b.variant === 'error'),
-      warning: badgeStyles.filter(b => b.variant === 'warning'),
-      success: badgeStyles.filter(b => b.variant === 'success'),
-      info: badgeStyles.filter(b => b.variant === 'info'),
-      neutral: badgeStyles.filter(b => b.variant === 'neutral'),
-    };
-
-    return { all: badgeStyles.slice(0, 20), byVariant: grouped };
-  });
+    return { data: badgeStyles, els };
+  }), (data) => data).then((styles) => ({
+    all: styles.slice(0, 20),
+    byVariant: Object.fromEntries(['error', 'warning', 'success', 'info', 'neutral'].map((variant) => [variant, styles.filter((b) => b.variant === variant)])),
+  }));
+  return { all, byVariant };
 }

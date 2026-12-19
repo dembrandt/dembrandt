@@ -238,3 +238,14 @@ test('hidden colours point at the flag that writes them', () => {
   const out = render({ ...MINIMAL, colors: { semantic: {}, palette, cssVariables: {} } as never }).join('\n');
   assert.ok(out.includes('more, all written by --save-output'), out);
 });
+
+test('every component prints its measured states, and nothing for an unchanged one', () => {
+  const out = render({ ...MINIMAL, components: {
+    buttons: [{ confidence: 'high', states: { default: { backgroundColor: '#0000ff', color: '#ffffff' }, hover: { backgroundColor: '#000099', boxShadow: 'none' }, focus: { outline: '3px solid #ff9900' }, active: null } }],
+    inputs: { text: [{ specificType: 'text', states: { default: { color: '#222222' }, hover: { border: '1px solid #333333' }, focus: null } }] },
+    links: [{ color: '#0000ee', states: { default: { textDecoration: 'none' }, hover: { textDecoration: 'underline' } } }],
+    badges: { all: [{ confidence: 'high', variant: 'neutral', color: '#222222', states: { hover: { backgroundColor: '#dddddd' } } }], byVariant: {} },
+  } } as never).join('\n');
+  for (const line of [/Hover bg: .*#000099 .*shadow: none/, /Focus outline: 3px solid #ff9900/, /Hover border: 1px solid #333333/, /Hover decoration: underline/, /Hover bg: .*#dddddd/]) assert.match(out, line);
+  assert.doesNotMatch(out, /Active/);
+});
