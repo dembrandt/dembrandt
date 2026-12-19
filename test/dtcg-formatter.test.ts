@@ -1,10 +1,12 @@
 import { describe, it, expect } from './_vitest-shim.js';
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { toDtcgTokens } from '../lib/formatters/dtcg.js';
 import { validateTokensObject } from '../lib/dtcg/validate.js';
 import { SCHEMA_VERSION } from '../lib/version.js';
+import { checkConformance, readTokenDocument } from '../lib/token-conformance.js';
 
 /**
  * End-to-end guard: the DTCG formatter's own output must satisfy the DTCG
@@ -88,5 +90,79 @@ describe('typography letter spacing', () => {
     fixture.typography.styles[0].spacing = '0.05em';
     const tokens = toDtcgTokens(fixture);
     expect(JSON.stringify(tokens.typography)).toContain('"letterSpacing":{"value":0.05,"unit":"rem"}');
+  });
+});
+
+describe('typography styles', () => {
+  const style = (context, px, count, extra = {}) => ({
+    context, family: 'Inter', size: `${px}px (${(px / 16).toFixed(2)}rem)`, weight: 400, lineHeight: '1.50', spacing: null, count, ...extra,
+  });
+  const exported = (styles) => {
+    const result = { ...loadFixture(FIXTURE), typography: { styles, sources: {} } };
+    const tokens = toDtcgTokens(result);
+    expect(validateTokensObject(tokens).errors.join('; ')).toBe('');
+    return { result, tokens, styles: tokens.typography.style ?? {} };
+  };
+  const size = (token) => token.$value.fontSize.value;
+
+  it('keeps every size when a page has more than ten styles and repeated contexts', () => {
+    const { result, tokens, styles } = exported([
+      ...[96, 80, 72, 64, 60].map((px) => style('display', px, 1)),
+      ...[52, 40, 30].map((px) => style('text', px, 2)),
+      style('heading-2', 40, 3), style('heading-2', 30, 5), style('body', 16, 40), style('body', 18, 9),
+      style('link', 14, 20), style('ui', 13.6, 8), style('caption', 12, 6),
+    ]);
+    expect(Object.keys(styles)).toHaveLength(15);
+    const report = checkConformance(result, readTokenDocument(tokens, 'self'));
+    expect(report.categories.fontSize.checked).toBe(13);
+    expect(report.categories.fontSize.offToken).toBe(0);
+  });
+
+  it('gives the plain name to the most used style and names the others by size and weight', () => {
+    const { styles } = exported([style('body', 18, 2), style('body', 16, 40), style('ui', 13.6, 1), style('ui', 14, 3, { weight: 600 }), style('ui', 14, 1)]);
+    assert.deepEqual(Object.keys(styles), ['text-body-18px-400', 'text-body', 'text-ui-14px-400', 'text-ui', 'text-ui-13-6px-400']);
+    expect(size(styles['text-body'])).toBe(16);
+    expect(styles['text-ui'].$value.fontWeight).toBe(600);
+  });
+
+  it('keeps two styles that share context, size and weight, and drops an identical one', () => {
+    const { styles } = exported([
+      style('link', 16, 9), style('link', 14, 3), style('link', 14, 2, { spacing: '1px' }), style('link', 14, 1, { transform: 'uppercase' }),
+    ]);
+    assert.deepEqual(Object.keys(styles), ['text-link', 'text-link-14px-400', 'text-link-14px-400-2']);
+    expect(styles['text-link-14px-400-2'].$value.letterSpacing.value).toBe(1);
+  });
+
+  it('names do not depend on the order of the input', () => {
+    const input = [style('body', 18, 2), style('body', 16, 40), style('body', 14, 2), style('link', 14, 7)];
+    assert.deepEqual(exported([...input].reverse()).styles, exported(input).styles);
+  });
+
+  it('only the plain name follows usage: the others keep their name when counts change', () => {
+    const names = (a, b) => {
+      const { styles } = exported([style('body', 16, 50), style('body', 14, a), style('body', 14, b, { lineHeight: '1.20' })]);
+      return Object.fromEntries(Object.keys(styles).map((name) => [name, styles[name].$value.lineHeight]));
+    };
+    assert.deepEqual(names(3, 2), names(2, 3));
+  });
+
+  it('leaves out text with no size, which nobody can see', () => {
+    const { result, tokens, styles } = exported([style('body', 16, 5), style('link', 0, 30, { lineHeight: 'Infinity' })]);
+    assert.deepEqual(Object.keys(styles), ['text-body']);
+    assert.deepEqual(checkConformance(result, readTokenDocument(tokens, 'self')).categories.fontSize, { checked: 1, offToken: 0, tokens: 1 });
+  });
+
+  it('reads a saved run whose styles carry no count', () => {
+    const { styles } = exported([style('body', 18, undefined), style('body', 16, undefined)]);
+    assert.deepEqual(Object.keys(styles), ['text-body', 'text-body-16px-400']);
+  });
+});
+
+describe('border radius', () => {
+  it('does not turn a per-corner radius into a uniform token', () => {
+    const tokens = toDtcgTokens({ ...loadFixture(FIXTURE), borderRadius: { values: [
+      { value: '10px 10px 0px 0px', count: 50, confidence: 'high' }, { value: '8px', count: 20, confidence: 'high' },
+    ] } });
+    assert.deepEqual(Object.keys(tokens.radius).map((name) => tokens.radius[name].$value.value), [8]);
   });
 });

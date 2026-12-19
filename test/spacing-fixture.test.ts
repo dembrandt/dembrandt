@@ -61,3 +61,8 @@ test('a grid gap is counted once when its rows and columns share it', async () =
   const r = await scaleOf(doc('<div style="display:grid;gap:32px">x</div>'));
   assert.deepEqual(r.commonValues.map((v) => [v.px, v.count]), [['32px', 1]]);
 });
+
+test('a percentage gap is not read as pixels', async () => {
+  const r = await scaleOf(doc('<div style="display:grid;row-gap:10%;column-gap:24px">x</div>'));
+  assert.deepEqual(r.commonValues.map((v) => v.px), ['24px']);
+});

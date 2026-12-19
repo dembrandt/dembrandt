@@ -7,7 +7,7 @@
 import { convertColor, deltaE } from '../colors.js';
 import type { SemanticEvidence } from '../types.js';
 import { renderableHeight } from '../extractors/control-box.js';
-import { mostUsed } from './tailwind.js';
+import { mostUsed, uniformRadius } from './tailwind.js';
 
 /**
  * The @google/design.md release this emitter is known to satisfy.
@@ -187,7 +187,7 @@ function buildTypographyTokens(result) {
       fontFeature: normalizeFontFeature(style.fontFeatures ?? style.fontFeature),
     });
 
-    if (!token || !token.fontFamily && !token.fontSize) continue;
+    if (!token || !token.fontFamily && !token.fontSize || parseFloat(token.fontSize) === 0) continue;
     const key = JSON.stringify(token);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -224,7 +224,7 @@ function buildRoundedTokens(result) {
   if (values.includes('0px')) tokens.none = '0px';
 
   const isShape = (value: string) => ['0px', '9999px', null].includes(normalizeRadius(value));
-  const nonZero = mostUsed(radii, (entry: any) => entry?.value, 4, isShape).map(({ value }) => value);
+  const nonZero = mostUsed(radii, (entry: any) => uniformRadius(entry?.value), 4, isShape).map(({ value }) => value);
   const names = ['sm', 'md', 'lg', 'xl'];
   for (let i = 0; i < nonZero.length; i++) tokens[names[i]] = nonZero[i];
   if (values.includes('9999px')) tokens.full = '9999px';
@@ -289,10 +289,14 @@ function buildColorsSection(colorRoles, evidence?: Record<string, SemanticEviden
 function buildTypographySection(result, typographyTokens) {
   const lines = ['## Typography'];
   const tokenEntries = (Object.entries(typographyTokens) as any[]).filter(([name]) => !/-\d+$/.test(name));
-  const uppercase = new Set((result.typography?.styles ?? []).filter(s => s.transform === 'uppercase').map(s => `${s.family}|${normalizeDimension(s.size)}|${s.weight}`));
+  const uppercase = new Map<string, number>();
+  for (const s of result.typography?.styles ?? []) {
+    const key = `${s.family}|${normalizeDimension(s.size)}|${s.weight}`;
+    uppercase.set(key, (uppercase.get(key) ?? 0) + (s.transform === 'uppercase' ? 1 : -1) * (s.count || 1));
+  }
 
   for (const [name, token] of tokenEntries) {
-    const caps = uppercase.has(`${token.fontFamily}|${token.fontSize}|${token.fontWeight}`) ? 'uppercase' : null;
+    const caps = (uppercase.get(`${token.fontFamily}|${token.fontSize}|${token.fontWeight}`) ?? 0) > 0 ? 'uppercase' : null;
     const parts = [token.fontFamily, token.fontSize, humanWeight(token.fontWeight), caps]
       .filter(Boolean);
     lines.push(`- **${titleize(name)}**: ${parts.join(', ')}`);

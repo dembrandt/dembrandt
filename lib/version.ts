@@ -36,6 +36,19 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.32.0 — no field changes. BEHAVIOR: the DTCG export holds every visible
+ *          text style, where it held the ten largest. A context's plain name
+ *          (text-body) is its most used style; the others add size and weight
+ *          (text-body-18px-400). Spacing and radius tokens there and in
+ *          DESIGN.md are the most used values, not the smallest. DESIGN.md
+ *          names text styles by use, lists a repeated one once, and leaves out
+ *          a secondary equal to the primary. A crawl's typography.styles[].count
+ *          sums the pages' counts, where it counted appearances.
+ *          spacing.commonValues counts flex and grid gaps in px. Contrast pairs
+ *          come from any element in body with its own drawn text, up to about
+ *          1,500 of them, not a list of tags. Known cookie banners are removed
+ *          before measuring and --cmplz variables are dropped. A token check
+ *          skips text of size 0.
  *  1.30.1 — no field changes. BEHAVIOR: the waits for a rendered page apply the
  *          timeouts they state, where 30s applied before. A local page that has
  *          finished loading gets one 10s wait and no reload. dembrandt.com and
@@ -408,7 +421,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.30.1';
+export const SCHEMA_VERSION = '1.32.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';

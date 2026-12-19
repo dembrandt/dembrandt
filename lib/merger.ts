@@ -153,10 +153,10 @@ function mergeTypography(results) {
     (r.typography?.styles || []).forEach(s => {
       const key = `${s.family}|${s.size}|${s.weight}`;
       if (!styleMap.has(key)) {
-        styleMap.set(key, { ...s, count: 1, pageCount: 1 });
+        styleMap.set(key, { ...s, count: s.count || 1, pageCount: 1 });
         stylePages.set(key, new Set([pageIdx]));
       } else {
-        styleMap.get(key).count++;
+        styleMap.get(key).count += s.count || 1;
         stylePages.get(key).add(pageIdx);
         styleMap.get(key).pageCount = stylePages.get(key).size;
       }

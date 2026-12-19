@@ -197,7 +197,7 @@ function renderedFontSizes(result: BrandingResult): Rendered[] {
   const bySize = new Map<string, number>();
   for (const s of result.typography?.styles ?? []) {
     const px = pxOf(s.size);
-    if (px !== null) bySize.set(`${px}px`, (bySize.get(`${px}px`) ?? 0) + (s.count ?? 1));
+    if (px) bySize.set(`${px}px`, (bySize.get(`${px}px`) ?? 0) + (s.count ?? 1));
   }
   return [...bySize].map(([value, count]) => ({ value, count }));
 }

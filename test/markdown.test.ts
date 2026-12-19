@@ -305,3 +305,19 @@ test('DESIGN.md keeps the most used values, not the smallest ones', () => {
   assert.doesNotMatch(output, /label-md:|secondary:/);
   assert.match(output, /\*\*Label Lg\*\*: Afacad, 16px, [^\n]*uppercase/);
 });
+
+test('DESIGN.md leaves out hidden text, per-corner radii and a transform only a few elements use', () => {
+  const output = generateDesignMd({
+    url: 'https://example.com',
+    typography: { styles: [
+      { context: 'link', family: 'Inter', size: '0px', weight: 400, lineHeight: 'Infinity', count: 30 },
+      { context: 'link', family: 'Inter', size: '14px', weight: 400, count: 20 },
+      { context: 'body', family: 'Inter', size: '16px', weight: 400, count: 100 },
+      { context: 'link', family: 'Inter', size: '16px', weight: 400, transform: 'uppercase', count: 1 },
+    ] },
+    borderRadius: { values: [{ value: '10px 10px 0px 0px', count: 50 }, { value: '8px', count: 20 }] },
+  } as never);
+  assert.doesNotMatch(output, /"0px"|Infinity|uppercase|10px/);
+  assert.match(output, /\n {2}label-md:\n {4}fontFamily: "Inter"\n {4}fontSize: "14px"/);
+  assert.match(output, /\nrounded:\n {2}sm: "8px"\n/);
+});

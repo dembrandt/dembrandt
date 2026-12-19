@@ -656,3 +656,10 @@ test('occurrences sum per slot across pages, and keep slots apart', () => {
   ]);
   assert.deepEqual(merged.colors.occurrences.map((o) => [o.slot, o.count]), [['main', 5], ['footer', 1]]);
 });
+
+test('a crawl sums how often each page uses a style, so the body text stays the most used', () => {
+  const style = (size, count) => ({ family: 'Inter', size, weight: 400, context: 'body', count });
+  const one = () => page('https://a.test/', { typography: { styles: [style('18px', 2), style('16px', 400)], sources: {} } });
+  const merged = mergeResults([one(), one()]);
+  assert.deepEqual(merged.typography.styles.map((s) => [s.size, s.count, s.pageCount]).sort(), [['16px', 800, 2], ['18px', 4, 2]]);
+});

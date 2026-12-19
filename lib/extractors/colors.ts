@@ -1001,7 +1001,7 @@ export async function extractWcagPairs(page) {
 
       const seen = new Map();
       let checked = 0;
-      for (const el of document.querySelectorAll('body *:not(script, style, noscript, template, option, svg *)')) {
+      for (const el of document.querySelectorAll('body *:not(script, style, noscript, template, option, canvas, video, audio, iframe, object, svg *)')) {
         if (!hasOwnText(el)) continue;
         if (checked++ > 1500) break;
         try {

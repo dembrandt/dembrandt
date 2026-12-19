@@ -595,6 +595,11 @@ function normalizeLength(value: string | number | null | undefined): string | nu
   return match ? `${trimNumber(parseFloat(match[1]))}${match[2]}` : null;
 }
 
+/** A per-corner radius ("10px 10px 0px 0px") is no uniform value. */
+export function uniformRadius(value: string | number | null | undefined): string | number | null {
+  return value == null || /\s/.test(String(value).trim()) ? null : value;
+}
+
 function normalizeLineHeight(value: string | number | null | undefined): string | null {
   if (value == null) return null;
   const raw = String(value).trim();
