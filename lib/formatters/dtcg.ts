@@ -4,6 +4,7 @@
  * Spec: https://www.designtokens.org/TR/2025.10/format/
  */
 
+import { mostUsed } from './tailwind.js';
 import { parseShadow } from '../shadow-parse.js';
 import { buildDembrandtProvenance, EXTENSION_KEY } from '../version.js';
 import type { BrandingResult } from '../types.js';
@@ -315,8 +316,8 @@ function exportSpacing(spacing) {
 
   const spacingTokens: Record<string, any> = {};
 
-  spacing.commonValues.slice(0, 12).forEach((value, index) => {
-    const dim = toDtcgDimension(value.px || value);
+  mostUsed(spacing.commonValues, (entry: any) => entry?.px ?? entry, 12, undefined, 0).forEach(({ value }, index) => {
+    const dim = toDtcgDimension(value);
     if (!dim) return; // inexpressible unit (%, vw, …): omit from DTCG output
     spacingTokens[`spacing-${index + 1}`] = { $type: 'dimension', $value: dim };
   });
@@ -334,11 +335,9 @@ function exportBorderRadius(borderRadius) {
 
   const radiusTokens: Record<string, any> = {};
 
-  borderRadius.values
-    .filter(entry => entry.confidence !== 'low')
-    .slice(0, 6)
-    .forEach((entry, index) => {
-      const dim = toDtcgDimension(entry.value);
+  mostUsed(borderRadius.values.filter(entry => entry.confidence !== 'low'), (entry: any) => entry.value, 6, value => !toDtcgDimension(value), 0)
+    .forEach(({ value }, index) => {
+      const dim = toDtcgDimension(value);
       if (!dim) return; // e.g. a "50%" pill radius: no valid px/rem form, omit
       radiusTokens[`radius-${index + 1}`] = { $type: 'dimension', $value: dim };
     });

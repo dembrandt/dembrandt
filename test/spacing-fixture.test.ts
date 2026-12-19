@@ -56,3 +56,8 @@ test('rem is expressed against the root font size, not a hardcoded 16', async ()
   assert.ok(twenty, 'expected the 20px value to be reported');
   assert.equal(twenty.rem, '2.00rem');
 });
+
+test('a grid gap is counted once when its rows and columns share it', async () => {
+  const r = await scaleOf(doc('<div style="display:grid;gap:32px">x</div>'));
+  assert.deepEqual(r.commonValues.map((v) => [v.px, v.count]), [['32px', 1]]);
+});

@@ -150,6 +150,20 @@ function dismissInFrame(
   return null;
 }
 
+// Only containers a consent tool injects by itself. A name match on "cookie" would also hit <html> and <body> state classes.
+const CONSENT_CONTAINERS = [
+  '#onetrust-consent-sdk', '#CybotCookiebotDialog', '#CybotCookiebotDialogBodyUnderlay', '#cmplz-cookiebanner-container',
+  '#cmplz-manage-consent', '.cky-consent-container', '.cky-overlay', '.osano-cm-window', '#usercentrics-root', '#truste-consent-track',
+  '#qc-cmp2-container', '[id^="sp_message_container_"]', '#shopify-pc__banner', '#didomi-host',
+].join(',');
+
+/** A dismissed banner stays in the DOM, hidden, and its buttons would still be read as the site's own. */
+export async function removeConsent(page: Page): Promise<void> {
+  await page.evaluate((containers) => {
+    for (const el of document.querySelectorAll(containers)) el.remove();
+  }, CONSENT_CONTAINERS).catch(() => {});
+}
+
 const FRAME_TIMEOUT_MS = 2500;
 const MAX_FRAMES = 12;
 

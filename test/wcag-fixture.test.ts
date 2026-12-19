@@ -109,3 +109,14 @@ test('a container named after the logo does not exempt the nav inside it', async
   assert.equal(of(pairs, INBAR).length, 1, 'a .logo-bar wrapper is not a logotype');
   assert.deepEqual(of(pairs, BARLOGO), [], 'the .logo element inside it still is');
 });
+
+test('a marked word inside a heading is a pair of its own', async () => {
+  const p = await browser!.newPage();
+  try {
+    await p.setContent('<body style="background:#263150"><h2 style="font-size:80px;color:#fff">Build <mark style="background:none;color:#ef5c78">operations</mark></h2></body>');
+    const pair = (await extractWcagPairs(p)).find((x) => x.fg === '#ef5c78');
+    assert.deepEqual([pair?.bg, pair?.ratio, pair?.passAA], ['#263150', 3.95, true]);
+  } finally {
+    await p.close();
+  }
+});

@@ -206,7 +206,7 @@ export async function extractColors(page) {
         prop.startsWith("--chakra-") || prop.startsWith("--mantine-") ||
         prop.startsWith("--ant-") || prop.startsWith("--bs-") ||
         prop.startsWith("--swiper-") || prop.startsWith("--rsbs-") ||
-        prop.startsWith("--toastify-")
+        prop.startsWith("--toastify-") || prop.startsWith("--cmplz")
       ) continue;
       if (prop.includes("--system-") || prop.includes("--default-")) continue;
       if (prop.includes("--cc-") && !domain.includes("cookie") && !domain.includes("consent")) continue;
@@ -1001,16 +1001,15 @@ export async function extractWcagPairs(page) {
 
       const seen = new Map();
       let checked = 0;
-      const els = document.querySelectorAll('p, h1, h2, h3, h4, h5, h6, a, button, label, span, li, td, th, [role="button"]');
-
-      for (const el of els) {
+      for (const el of document.querySelectorAll('body *:not(script, style, noscript, template, option, svg *)')) {
+        if (!hasOwnText(el)) continue;
         if (checked++ > 1500) break;
         try {
           const s = getComputedStyle(el);
           if (s.display === 'none' || s.visibility === 'hidden' || s.opacity === '0') continue;
           const rect = el.getBoundingClientRect();
           if (rect.width === 0 || rect.height === 0) continue;
-          if (!hasOwnText(el) || isExempt(el)) continue;
+          if (isExempt(el)) continue;
           const fgRgba = parseRgba(s.color);
           if (!fgRgba || fgRgba.a < 0.1) continue;
           const bgRgb = effectiveBackground(el);

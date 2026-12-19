@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, before, after } from 'node:test';
 import { chromium, type Browser } from 'playwright';
-import { dismissConsent } from '../lib/extractors/consent.js';
+import { dismissConsent, removeConsent } from '../lib/extractors/consent.js';
 
 // The two banner placements the old main-document-only pass could not reach:
 // an open shadow root, and a child iframe. Each fixture marks window.__accepted
@@ -162,6 +162,17 @@ test('dismissConsent gives up on a frame that never answers', { timeout: 30000 }
     const started = Date.now();
     assert.equal(await dismissConsent(page), null);
     assert.ok(Date.now() - started < 15000);
+  } finally {
+    await page.close().catch(() => {});
+  }
+});
+
+test('removeConsent takes the banner away and leaves a page whose body carries its state class', async () => {
+  const page = await browser.newPage();
+  try {
+    await page.setContent('<body class="cmplz-optin cookie-banner-open"><h1>Site</h1><div id="cmplz-cookiebanner-container">Accept</div></body>');
+    await removeConsent(page);
+    assert.equal(await page.evaluate(() => document.body.innerText.trim()), 'Site');
   } finally {
     await page.close().catch(() => {});
   }

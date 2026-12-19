@@ -34,7 +34,7 @@ import {
   type AuthSession,
 } from './auth-session.js';
 import { guardExtractor } from './guard.js';
-import { dismissConsent } from './consent.js';
+import { dismissConsent, removeConsent } from './consent.js';
 import { switchToDark } from './color-scheme.js';
 import type { Browser, Page } from 'playwright';
 import type { ExtractOptions, BrandingResult, Spinner, ExtractorError, WcagPair } from '../types.js';
@@ -616,6 +616,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         } else {
           console.log(color.info(`  i No cookie banner detected`));
         }
+        await removeConsent(page);
 
         spinner.start("Dismissing region/interstitial modals...");
         // Defensive throughout: this runs on hostile third-party DOM, and a
