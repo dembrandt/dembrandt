@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import type { CDPSession, ElementHandle, Page } from 'playwright-core';
+import type { CDPSession, ElementHandle, JSHandle, Page } from 'playwright-core';
 import { elementsOf } from './components.js';
 import { pointerAway, sampleInteractive, saveScroll, transitionsSettled, uncover } from './interactive-sample.js';
 import type { CssState } from '../types.js';
@@ -13,11 +13,17 @@ const MAX_BADGES = 8;
 const TRIES = 3;
 const SLOT = 'dembrandt.state';
 
-/** The look once it has held still for two reads, animations taken to their end. Null when it keeps changing. */
-async function settledLook(el: ElementHandle<Element>): Promise<Look | null> {
-  const read = () => el.evaluate(async (node) => {
+/**
+ * The look once it has held still for two reads, null when it keeps changing.
+ * Animations that are not among `own`, the page's before the state, are taken to their end.
+ */
+async function settledLook(el: ElementHandle<Element>, own?: JSHandle<Animation[]>): Promise<Look | null> {
+  const read = () => el.evaluate(async (node, known) => {
     await new Promise<void>((done) => { setTimeout(done, 25); requestAnimationFrame(() => done()); });
-    for (const a of node.getAnimations()) try { a.finish(); } catch { /* an endless one has no end */ }
+    for (const a of known ? node.getAnimations() : []) {
+      if (known!.includes(a) || a.timeline !== document.timeline) continue;
+      try { a.finish(); } catch { /* an endless one has no end */ }
+    }
     const s = getComputedStyle(node);
     const drawn = (width: string, style: string, value: string) => (parseFloat(width) > 0 && style !== 'none' ? value : 'none');
     return {
@@ -33,7 +39,7 @@ async function settledLook(el: ElementHandle<Element>): Promise<Look | null> {
       translate: s.translate,
       opacity: s.opacity,
     };
-  });
+  }, own);
   const deadline = Date.now() + 600;
   let last: Look | null = null;
   while (Date.now() < deadline) {
@@ -67,40 +73,56 @@ async function pointTo(page: Page, el: ElementHandle<Element>): Promise<void> {
   await page.mouse.move(at.x, at.y);
 }
 
-function changes(look: Look, rest: Look, after: Look = rest): CssState | null {
-  const changed = Object.entries(look).filter(([key, value]) => value !== rest[key] && rest[key] === after[key]);
-  return changed.length ? Object.fromEntries(changed) : null;
+/** What the state changed, as far as it was gone afterwards. Undefined when nothing that changed went back. */
+function changes(look: Look, rest: Look, after: Look = rest): CssState | null | undefined {
+  const changed = Object.entries(look).filter(([key, value]) => value !== rest[key]);
+  const undone = changed.filter(([key]) => rest[key] === after[key]);
+  return undone.length ? Object.fromEntries(undone) : changed.length ? undefined : null;
 }
 
-/** Adds the states of one element to the entry. A look that does not settle adds none. */
-async function measure(page: Page, cdp: CDPSession | null, el: ElementHandle<Element>, entry: Entry, full: boolean): Promise<void> {
+/** Adds the states of one element to the entry. False when the element does not hold still by itself. */
+async function measure(page: Page, cdp: CDPSession | null, el: ElementHandle<Element>, entry: Entry, full: boolean): Promise<boolean> {
   const states = (entry.states ??= {});
+  const add = (name: string, state: CssState | null | undefined) => {
+    if (state !== undefined) states[name] = state ?? states[name] ?? null;
+  };
+  // Scripts often answer the pointer after a short delay.
+  const lookUnless = async (old: Look, same: boolean, tries: number) => {
+    let look = await settledLook(el, own);
+    for (let i = 0; i < tries && look && isDeepStrictEqual(look, old) === same; i++) {
+      await page.waitForTimeout(120);
+      look = await settledLook(el, own);
+    }
+    return look;
+  };
   await pointerAway(page, el);
   const rest = await settledLook(el);
-  if (!rest) return;
+  if (!rest) return false;
+  const own = await el.evaluateHandle((node) => node.getAnimations());
 
   await pointTo(page, el);
-  const hover = await settledLook(el);
+  const hover = await lookUnless(rest, true, 1);
   let press: Look | null = null;
   if (full && cdp && hover) {
     const release = await forceActive(cdp, el);
-    try { press = await settledLook(el); } finally { await release(); }
+    try { press = await settledLook(el, own); } finally { await release(); }
   }
   await pointerAway(page, el);
-  const after = await settledLook(el);
-  if (!after) return;
-  if (hover) states.hover = changes(hover, rest, after);
-  if (hover && press) states.active = isDeepStrictEqual(press, hover) ? null : changes(press, rest, after);
+  const after = await lookUnless(rest, false, 3);
+  if (!after) return true;
+  if (hover) add('hover', changes(hover, rest, after));
+  if (hover && press) add('active', isDeepStrictEqual(press, hover) ? null : changes(press, rest, after));
 
   if (full && !states.focus) {
     await el.evaluate((node) => (node as HTMLElement).focus({ preventScroll: true }));
     try {
-      const focus = await settledLook(el);
-      if (focus) states.focus = changes(focus, after);
+      const focus = await settledLook(el, own);
+      if (focus) add('focus', changes(focus, after));
     } finally {
       await el.evaluate((node) => (node as HTMLElement).blur());
     }
   }
+  return true;
 }
 
 /**
@@ -133,8 +155,9 @@ export async function measureComponentStates(page: Page, components: Components,
         if (entry.states?.hover || Date.now() >= deadline) break;
         const cover = await uncover(el);
         // An element the page replaced keeps the states it has.
-        await measure(page, cdp, el, entry, full).catch(() => {});
+        const still = await measure(page, cdp, el, entry, full).catch(() => true);
         await cover();
+        if (!still) break;
       }
       await restoreScroll();
     }

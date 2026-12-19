@@ -76,6 +76,43 @@ for (const [name, { css = '', attrs = '', hover }] of Object.entries(ANIMATED)) 
   });
 }
 
+const SWAP = (color: string) => `setTimeout(()=>{this.style.background='${color}'},100)`;
+const EASE = 'const t=performance.now();const f=()=>{const p=Math.min(1,(performance.now()-t)/300);this.style.opacity=1-p*p*.5;if(p<1)requestAnimationFrame(f)};f()';
+const LATE: Record<string, { attrs: string; hover: object }> = {
+  'starts late': { attrs: `onmouseenter="${SWAP('#ff0000')}" onmouseleave="this.style.background=''"`, hover: { backgroundColor: 'rgb(255, 0, 0)' } },
+  'ends late': { attrs: `onmouseenter="this.style.background='#ff0000'" onmouseleave="${SWAP('')}"`, hover: { backgroundColor: 'rgb(255, 0, 0)' } },
+  'starts slowly': { attrs: `onmouseenter="${EASE}" onmouseleave="this.style.opacity=1"`, hover: { opacity: '0.5' } },
+};
+for (const [name, { attrs, hover }] of Object.entries(LATE)) {
+  test(`a hover that ${name} is found, and does not leak into the focus`, async () => {
+    const { buttons: [b] } = await measured('.b{outline:0}', `<button class="b" ${attrs}>Buy</button>`);
+    assert.deepEqual(b.states.hover, hover);
+    assert.equal(b.states.focus, null);
+  });
+}
+
+test('a hover that never goes away is left out, not called unchanged', async () => {
+  const { buttons: [b] } = await measured('', `<button class="b" onmouseenter="this.style.background='#ff0000'">Buy</button>`);
+  assert.equal('hover' in b.states, false);
+});
+
+test('a press found on one button is kept when an equal one has none', async () => {
+  const { buttons: [b] } = await measured('.p:active{opacity:.5}', '<button class="b p">A</button><button class="b">B</button>');
+  assert.deepEqual(b.states.active, { opacity: '0.5' });
+});
+
+test("the page's own animations keep their place", async () => {
+  const page = await browser.newPage();
+  await page.setContent(`<style>.b{${BTN}}@keyframes v{to{background:#c2185b}}@keyframes f{to{opacity:0}}
+    #s{animation:v linear both;animation-timeline:scroll()}#p{border-radius:9px;animation:f 1s both paused}</style>
+    <button class="b" id="s">A</button><button class="b" id="p">B</button><div style="height:3000px"></div>`);
+  const buttons = await extractButtonStyles(page);
+  await measureComponentStates(page, { buttons, inputs: [], links: [], badges: [] });
+  assert.deepEqual(await page.evaluate(() => ['s', 'p'].map((id) => { const c = getComputedStyle(document.getElementById(id)!); return [c.backgroundColor, c.opacity]; })),
+    [['rgb(0, 0, 255)', '1'], ['rgb(0, 0, 255)', '1']]);
+  await page.close();
+});
+
 test('a logo that looks like the nav links does not hide their hover', async () => {
   const { links } = await measured('a{color:#222222;text-decoration:none}.nav a:hover{color:#ff0000}', '<a href="#x">Acme</a><div class="nav"><a href="#a">One</a> <a href="#b">Two</a></div>');
   assert.deepEqual(links.map((l) => l.states.hover), [{ color: 'rgb(255, 0, 0)' }]);
