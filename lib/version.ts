@@ -43,10 +43,11 @@
  *          DESIGN.md are the most used values, not the smallest. DESIGN.md
  *          names text styles by use, lists a repeated one once, and leaves out
  *          a secondary equal to the primary. A crawl's typography.styles[].count
- *          sums the pages' counts, where it counted appearances.
+ *          sums the pages' counts, where it counted appearances, and the
+ *          style's context, case and spacing are those of its most used form.
  *          spacing.commonValues counts flex and grid gaps in px. Contrast pairs
- *          come from any element in body with its own drawn text, up to about
- *          1,500 of them, not a list of tags. Known cookie banners are removed
+ *          come from any HTML element in body with its own drawn text, up to
+ *          about 1,500 of them, not a list of tags. Known cookie banners are removed
  *          before measuring and --cmplz variables are dropped. A token check
  *          skips text of size 0.
  *  1.30.1 — no field changes. BEHAVIOR: the waits for a rendered page apply the

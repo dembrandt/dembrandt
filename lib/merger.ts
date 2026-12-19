@@ -148,20 +148,29 @@ function mergeTypography(results) {
 
   // Dedup styles by (family, size, weight) tuple, sum counts
   const styleMap = new Map();
+  const forms = new Map<string, Map<string, { style: any; count: number }>>();
   const stylePages = new Map<string, Set<number>>();
   results.forEach((r, pageIdx) => {
     (r.typography?.styles || []).forEach(s => {
       const key = `${s.family}|${s.size}|${s.weight}`;
-      if (!styleMap.has(key)) {
-        styleMap.set(key, { ...s, count: s.count || 1, pageCount: 1 });
-        stylePages.set(key, new Set([pageIdx]));
-      } else {
-        styleMap.get(key).count += s.count || 1;
-        stylePages.get(key).add(pageIdx);
-        styleMap.get(key).pageCount = stylePages.get(key).size;
+      if (!forms.has(key)) {
+        forms.set(key, new Map());
+        stylePages.set(key, new Set());
       }
+      const keyForms = forms.get(key)!;
+      const formKey = JSON.stringify([s.context, s.transform, s.spacing, s.lineHeight]);
+      const form = keyForms.get(formKey) ?? { style: s, count: 0 };
+      form.count += s.count || 1;
+      keyForms.set(formKey, form);
+      stylePages.get(key)!.add(pageIdx);
     });
   });
+  // The most used form speaks for the style; the first seen wins a tie.
+  for (const [key, keyForms] of forms) {
+    const all = [...keyForms.values()];
+    const top = all.reduce((best, form) => (form.count > best.count ? form : best));
+    styleMap.set(key, { ...top.style, count: all.reduce((sum, form) => sum + form.count, 0), pageCount: stylePages.get(key)!.size });
+  }
 
   // Merge sources. variableAxes is an array of objects, so the generic Set
   // union below would not dedupe it by axis — handle it explicitly afterwards.
