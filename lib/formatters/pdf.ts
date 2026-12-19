@@ -75,7 +75,7 @@ export async function generatePDF(data, outputPath, existingBrowser, options: { 
     const { chromium } = await loadBrowserEngines();
     browser = await chromium.launch({ headless: true });
   }
-  const page = await browser.newPage();
+  const page = await browser.newPage({ javaScriptEnabled: false });
   // The guide carries text and names from the extracted page; only its type specimens need the network.
   await page.route(url => url.protocol !== 'data:', route =>
     (PDF_FONT_HOSTS.has(new URL(route.request().url()).hostname) ? route.continue() : route.abort()));

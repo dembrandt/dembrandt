@@ -536,9 +536,8 @@ function normalizeShadow(raw: string | null | undefined): string | null {
 /** True when a shadow layer's colour has zero alpha, in any colour notation. */
 function isTransparentLayer(layer: string): boolean {
   if (/\btransparent\b/.test(layer)) return true;
-  const color = /[a-z]+\([^)]*\)/i.exec(layer)?.[0];
-  if (!color) return false;
-  return /[,/]\s*0(\.0+)?\s*\)$/.test(color);
+  const end = layer.indexOf(')', layer.indexOf('(') + 1);
+  return end > 0 && /[,/]\s*0(\.0+)?$/.test(layer.slice(0, end).trimEnd());
 }
 
 /** Any CSS colour to lowercase hex, or null when it carries no visible colour. */

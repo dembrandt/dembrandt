@@ -26,6 +26,7 @@ const CASES: Record<string, () => unknown> = {
   'a DESIGN.md size': () => generateDesignMd(styled(`${ZEROS}x`)),
   'a DESIGN.md padding': () => generateDesignMd({ url: 'https://x.test/', components: { buttons: [{ states: { default: { backgroundColor: '#000000', padding: `${ZEROS}x` } } }] } } as never),
   'a Tailwind size': () => generateTailwindTheme(styled(`${ZEROS}x`)),
+  'a Tailwind shadow': () => generateTailwindTheme({ url: 'https://x.test/', shadows: [{ shadow: 'a('.repeat(N / 2), count: 1 }] } as never),
   'a logo address': () => getLogoImageUrl({ logo: { url: `https://x.test/${'.svg?'.repeat(N / 5)}\n` } }),
 };
 for (const [name, run] of Object.entries(CASES)) {
@@ -64,9 +65,17 @@ test('a font name cannot add a declaration to the brand guide', () => {
   assert.ok(styles[0].startsWith('font-family:Inter,'), styles[0]);
 });
 
+test('font names keep letters of every script', () => {
+  for (const name of ['मंगल', 'ฟอนต์ไทย', '微软雅黑', 'Cafe\u0301']) {
+    const html = buildHTML({ url: 'https://x.test/', colors: { palette: [], semantic: {} }, spacing: {}, components: {}, typography: { sources: { googleFonts: ['Inter'] }, styles: [{ context: 'body', family: 'Inter', size: '16px', weight: 400, fallbacks: name }] } } as never);
+    assert.ok(html.includes(`&#39;${name}&#39;`), name);
+  }
+});
+
 test('the PDF page reaches nothing but Google Fonts', async () => {
   const hits: string[] = [];
   const server = http.createServer((req, res) => { hits.push(req.url ?? ''); res.end(); });
+  server.on('upgrade', (req, socket) => { hits.push(req.url ?? ''); socket.destroy(); });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   const { port } = server.address() as { port: number };
   const dir = mkdtempSync(join(tmpdir(), 'pdf-'));
@@ -77,7 +86,7 @@ test('the PDF page reaches nothing but Google Fonts', async () => {
     const page = await real(...args);
     const set = page.setContent.bind(page);
     page.on('requestfinished', (r) => asked.push(r.url()));
-    page.setContent = (html, o) => set(html.replace('</body>', `<img src="http://127.0.0.1:${port}/img"><iframe src="http://127.0.0.1:${port}/frame"></iframe></body>`), o);
+    page.setContent = (html, o) => set(html.replace('</body>', `<img src="http://127.0.0.1:${port}/img"><iframe src="http://127.0.0.1:${port}/frame"></iframe><script>new WebSocket('ws://127.0.0.1:${port}/ws')</script></body>`), o);
     return page;
   };
   try {

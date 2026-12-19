@@ -1141,7 +1141,7 @@ function escapeHtml(str) {
 /** A font list from the page, safe inside a style attribute: names only, so nothing can end the declaration. */
 function cssFontList(...lists) {
   return lists.flatMap(list => String(list || '').split(','))
-    .map(name => name.replace(/[^\p{L}\p{N} _+.-]/gu, '').trim())
+    .map(name => name.replace(/[^\p{L}\p{M}\p{N} _+.-]/gu, '').trim())
     .filter(Boolean)
     .map(name => (/^-?[a-z_][\w-]*$/i.test(name) ? name : `&#39;${name}&#39;`))
     .join(',');
