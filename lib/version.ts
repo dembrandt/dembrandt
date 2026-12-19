@@ -44,7 +44,8 @@
  *          names text styles by use, lists a repeated one once, and leaves out
  *          a secondary equal to the primary. A crawl's typography.styles[].count
  *          sums the pages' counts, where it counted appearances, and the
- *          style's context, case and spacing are those of its most used form.
+ *          style's case, letter spacing and line height are those of its most
+ *          used form.
  *          spacing.commonValues counts flex and grid gaps in px. Contrast pairs
  *          come from any HTML element in body with its own drawn text, up to
  *          about 1,500 of them, not a list of tags. Known cookie banners are removed

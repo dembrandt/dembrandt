@@ -664,13 +664,13 @@ test('a crawl sums how often each page uses a style, so the body text stays the 
   assert.deepEqual(merged.typography.styles.map((s) => [s.size, s.count, s.pageCount]).sort(), [['16px', 800, 2], ['18px', 4, 2]]);
 });
 
-test('a merged style takes its role, case and tracking from its most used form, and adds no rows', () => {
+test('a merged style takes its case and tracking from its most used form, and keeps its role and row', () => {
   const style = (size, count, extra) => ({ family: 'Inter', size, weight: 400, context: 'body', transform: null, spacing: null, count, ...extra });
   const one = () => page('https://a.test/', { typography: { styles: [
-    style('18px', 2, {}), style('16px', 5, { context: 'link' }), style('16px', 1, { transform: 'uppercase', spacing: '2px' }), style('16px', 400, {}),
+    style('18px', 2, {}), style('16px', 1, { context: 'link', transform: 'uppercase' }), style('16px', 8, { transform: 'uppercase', spacing: '2px' }), style('16px', 397, {}),
   ], sources: {} } });
   const { styles } = mergeResults([one(), one()]).typography;
   assert.equal(styles.length, 2);
   const { context, transform, spacing, count, pageCount } = styles.find((s) => s.size === '16px');
-  assert.deepEqual({ context, transform, spacing, count, pageCount }, { context: 'body', transform: null, spacing: null, count: 812, pageCount: 2 });
+  assert.deepEqual({ context, transform, spacing, count, pageCount }, { context: 'link', transform: null, spacing: null, count: 812, pageCount: 2 });
 });

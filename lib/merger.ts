@@ -158,18 +158,19 @@ function mergeTypography(results) {
         stylePages.set(key, new Set());
       }
       const keyForms = forms.get(key)!;
-      const formKey = JSON.stringify([s.context, s.transform, s.spacing, s.lineHeight]);
+      const formKey = JSON.stringify([s.transform, s.spacing, s.lineHeight]);
       const form = keyForms.get(formKey) ?? { style: s, count: 0 };
       form.count += s.count || 1;
       keyForms.set(formKey, form);
       stylePages.get(key)!.add(pageIdx);
     });
   });
-  // The most used form speaks for the style; the first seen wins a tie.
+  // Case and spacing come from the most used form. The role stays the first seen: drift groups styles by it.
   for (const [key, keyForms] of forms) {
     const all = [...keyForms.values()];
     const top = all.reduce((best, form) => (form.count > best.count ? form : best));
-    styleMap.set(key, { ...top.style, count: all.reduce((sum, form) => sum + form.count, 0), pageCount: stylePages.get(key)!.size });
+    const { transform, spacing, lineHeight } = top.style;
+    styleMap.set(key, { ...all[0].style, transform, spacing, lineHeight, count: all.reduce((sum, form) => sum + form.count, 0), pageCount: stylePages.get(key)!.size });
   }
 
   // Merge sources. variableAxes is an array of objects, so the generic Set
