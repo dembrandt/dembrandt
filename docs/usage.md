@@ -205,7 +205,7 @@ Every run hovers one real button, input, link and badge of each kind it found, a
 { "text": "Buy", "states": { "default": { "backgroundColor": "rgb(0, 0, 255)" }, "hover": { "backgroundColor": "rgb(0, 0, 153)" }, "focus": { "outline": "rgb(255, 153, 0) solid 3px" }, "active": null } }
 ```
 
-A state holds only what changes. `null` means that nothing changes, and for `active` that a press looks like the hover. A missing state was not measured: the element was covered, or the 10 seconds for this step ran out. `disabled: true` marks a look found only on disabled buttons or inputs.
+A state holds only what changes. `null` means that nothing changes, and for `active` that a press looks like the hover. A missing state was not measured: the element was covered or kept changing by itself, the 10 seconds for this step ran out, or the entry is from the dark theme. `active` needs Chromium. `disabled: true` marks a look found only on disabled buttons or inputs.
 
 ## Motion Tokens
 

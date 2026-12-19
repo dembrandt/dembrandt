@@ -57,9 +57,54 @@ test('a hover made by script is found', async () => {
   assert.deepEqual(b.states.hover, { backgroundColor: 'rgb(17, 17, 17)' });
 });
 
-test('a button that changes by itself has no hover', async () => {
+test('a button that changes by itself is left out, not called unchanged', async () => {
   const { buttons: [b] } = await measured('@keyframes k{from{background:#0000ff}to{background:#ff0000}}.b{animation:k 700ms linear infinite alternate}', '<button class="b">Buy</button>');
+  assert.deepEqual(Object.keys(b.states), ['default']);
+});
+
+const FADE = 'let o=1;const f=()=>{o=Math.max(.5,o-.05);this.style.opacity=o;if(o>.5)requestAnimationFrame(f)};f()';
+const ANIMATED: Record<string, { css?: string; attrs?: string; hover: object }> = {
+  'keyframes': { css: '@keyframes k{to{background:#ff0000}}.b:hover{animation:k 5s forwards}', hover: { backgroundColor: 'rgb(255, 0, 0)' } },
+  'the Web Animations API': { attrs: `onmouseenter="this.animate({backgroundColor:'#ff0000'},{duration:5000,fill:'forwards'})" onmouseleave="this.animate({backgroundColor:'#0000ff'},{duration:5000,fill:'forwards'})"`, hover: { backgroundColor: 'rgb(255, 0, 0)' } },
+  'a script, frame by frame': { attrs: `onmouseenter="${FADE}" onmouseleave="this.style.opacity=1"`, hover: { opacity: '0.5' } },
+};
+for (const [name, { css = '', attrs = '', hover }] of Object.entries(ANIMATED)) {
+  test(`a hover animated by ${name} is read at its end`, async () => {
+    const { buttons: [b] } = await measured(css, `<button class="b" ${attrs}>Buy</button>`);
+    assert.deepEqual(b.states.hover, hover);
+    assert.equal(b.states.active, null);
+  });
+}
+
+test('a logo that looks like the nav links does not hide their hover', async () => {
+  const { links } = await measured('a{color:#222222;text-decoration:none}.nav a:hover{color:#ff0000}', '<a href="#x">Acme</a><div class="nav"><a href="#a">One</a> <a href="#b">Two</a></div>');
+  assert.deepEqual(links.map((l) => l.states.hover), [{ color: 'rgb(255, 0, 0)' }]);
+});
+
+test('a hover that comes from the card around the button is not a press', async () => {
+  const { buttons: [b] } = await measured('.card{padding:30px}.card:hover .b{color:#ffff00}.b:hover{background:#000099}', '<div class="card"><button class="b">Buy</button></div>');
+  assert.equal(b.states.hover.color, 'rgb(255, 255, 0)');
+  assert.equal(b.states.active, null);
+});
+
+test('an image shown on hover is not stored', async () => {
+  const { buttons: [b] } = await measured(`.b:hover{background-image:url(data:image/png;base64,${'A'.repeat(50_000)})}`, '<button class="b">Buy</button>');
   assert.equal(b.states.hover, null);
+});
+
+test('a button that has the focus already still shows its focus state', async () => {
+  const { buttons: [b] } = await measured('.b{outline:0}.b:focus{background:#000099}', '<button class="b">Buy</button>', (page) => page.focus('.b'));
+  assert.deepEqual(b.states.focus, { backgroundColor: 'rgb(0, 0, 153)' });
+});
+
+test('a fixed layer is lifted for the measurement and put back', async () => {
+  const page = await browser.newPage();
+  await page.setContent(`<style>.b{${BTN}}.b:hover{opacity:.5}</style><button class="b">Buy</button><div id="layer" style="position:fixed;inset:0;display:grid"></div>`);
+  const buttons = await extractButtonStyles(page);
+  await measureComponentStates(page, { buttons, inputs: [], links: [], badges: [] });
+  assert.deepEqual(buttons[0].states.hover, { opacity: '0.5' });
+  assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('layer')!).display), 'grid');
+  await page.close();
 });
 
 test('null means measured and unchanged', async () => {
@@ -119,7 +164,7 @@ test('measuring clicks nothing and leaves the page as it was', async () => {
 });
 
 test('the focus ring shows although the last input was a click', async () => {
-  const { buttons: [b] } = await measured('.b{outline:0}.b:focus-visible{outline:3px solid #ff9900}', '<button class="b">Buy</button><p id="p">text</p>', (page) => page.click('#p'));
+  const { buttons: [b] } = await measured('.b{outline:0}.b:focus-visible{outline:3px solid #ff9900}', '<button class="b">Buy</button><input id="i" type="checkbox">', async (page) => { await page.click('#i'); await page.click('#i'); });
   assert.deepEqual(b.states.focus, { outline: 'rgb(255, 153, 0) solid 3px' });
 });
 

@@ -695,7 +695,7 @@ function displayStates(indent: string, states, colorFormat: ColorFormat) {
       ['bg', s.backgroundColor && colorCell(s.backgroundColor, colorFormat)], ['fill', s.backgroundImage],
       ['text', s.color && colorCell(s.color, colorFormat)], ['border', s.border],
       ['shadow', s.boxShadow && (visibleShadow(s.boxShadow) ? shortShadowOf(s.boxShadow) : 'none')], ['outline', s.outline],
-      ['decoration', s.textDecoration], ['transform', s.transform], ['opacity', s.opacity],
+      ['decoration', s.textDecoration], ['transform', s.transform], ['scale', s.scale], ['translate', s.translate], ['opacity', s.opacity],
     ].filter(([, value]) => value);
     console.log(chalk.dim(`${indent}${i === measured.length - 1 ? '└─' : '├─'}`) + ' ' + color.info(name[0].toUpperCase() + name.slice(1)) + ' ' +
       props.map(([key, value]) => chalk.dim(`${key}: `) + value).join('  '));
