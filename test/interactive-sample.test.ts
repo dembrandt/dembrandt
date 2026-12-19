@@ -39,6 +39,14 @@ test('a long nav takes one slot, and closed or covered elements take none', asyn
   assert.equal(await page.evaluate(() => window.scrollY), 0);
 });
 
+test('equal looks with another class or parent share the slots that are left', () =>
+  withTab('<header><a href="#">Logo</a></header><nav><a href="#">One</a><a href="#">Two</a></nav><button class="a">A</button><button class="b">B</button><button class="b">C</button>', async (tab) => {
+    const names = async (limit: number) => Promise.all(
+      (await sampleInteractive(await findControls(tab, 'a, button'), { limit, scroll: false })).map(h => h.textContent()));
+    assert.deepEqual(await names(20), ['Logo', 'A', 'One', 'B']);
+    assert.deepEqual(await names(2), ['Logo', 'A']);
+  }));
+
 test('without scroll the sample stays in the viewport', async () => {
   assert.deepEqual(await ids(false), ['nav', 'near']);
 });
@@ -52,6 +60,16 @@ test('the hover colour is read after its transition ends', async () => {
   await page.mouse.move(0, 0);
   await transitionsSettled(el);
 });
+
+test('a slow transition costs no wait and gives its end colour', () =>
+  withTab('<style>button{transition:background-color 5s 1s}button:hover{background:rgb(0, 56, 223)}</style><button>Go</button>', async (tab) => {
+    const el = (await tab.$('button'))!;
+    await el.hover();
+    const start = performance.now();
+    await transitionsSettled(el);
+    assert.equal(await el.evaluate(e => getComputedStyle(e).backgroundColor), 'rgb(0, 56, 223)');
+    assert.ok(performance.now() - start < 500);
+  }));
 
 test('the resting state is read with the pointer off the element, even in the corner', () =>
   withTab('<style>body{margin:0}button{transition:background-color .2s;background:rgb(1, 1, 1)}button:hover{background:rgb(2, 200, 2)}</style><button>Go</button>', async (tab) => {
@@ -172,7 +190,15 @@ test('a scroll container around a slot returns to where it was', () =>
   }));
 
 const TEXT = `<p>${'Lorem ipsum dolor sit amet. '.repeat(20)}</p>`;
-const RUNS: Record<string, { html: string; fills: string[] }> = {
+const RUNS: Record<string, { html: string; fills: string[]; absent?: string }> = {
+  'nav links that look like the logo before them': {
+    fills: ['#0a9040'],
+    html: `<style>a{color:#111}nav a:hover{background:#0a9040;color:#fff}</style><header><a href="#"><svg width="40" height="20"></svg></a><nav><a href="#">One</a> <a href="#">Two</a></nav></header>${TEXT}`,
+  },
+  'nothing for a button that only scrolling recolours': {
+    fills: [], absent: '#c00000',
+    html: `<style>.in{background:#c00000}</style>${TEXT}<div style="height:3000px"></div><button id="c">Go</button><script>new IntersectionObserver(([e])=>{e.target.classList.toggle('in',e.isIntersecting)}).observe(document.getElementById('c'))</script>`,
+  },
   'a menu opened from a fixed header': {
     fills: ['#d01010', '#0a9040'],
     html: `<style>header{position:fixed;top:0;left:0;right:0;height:60px}.m{display:none;position:absolute;top:60px;left:0;right:0;height:600px;background:#fff}
@@ -203,7 +229,7 @@ const RUNS: Record<string, { html: string; fills: string[] }> = {
   },
 };
 test('a full run finds the hover fills on', { concurrency: true, timeout: 120_000 }, async (t) => {
-  await Promise.all(Object.entries(RUNS).map(([name, { html, fills }]) => t.test(name, async () => {
+  await Promise.all(Object.entries(RUNS).map(([name, { html, fills, absent }]) => t.test(name, async () => {
     const server = createServer((_, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(`<!doctype html><title>t</title>${html}`); });
     await new Promise<void>(ok => server.listen(0, '127.0.0.1', ok));
     const spinner = { text: '', start() { return this; }, stop() { return this; }, succeed() { return this; }, fail() { return this; }, warn() { return this; }, info() { return this; } };
@@ -211,6 +237,7 @@ test('a full run finds the hover fills on', { concurrency: true, timeout: 120_00
       const { colors } = await extractBranding(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`, spinner, browser, { navigationTimeout: 60000 });
       const found = colors.palette.filter(c => c.sources?.includes('hover/focus')).map(c => c.normalized);
       for (const fill of fills) assert.ok(found.includes(fill), `${fill} missing from ${found}`);
+      assert.ok(!colors.palette.some(c => c.normalized === absent), `${absent} is in the palette`);
     } finally { server.closeAllConnections(); server.close(); }
   })));
 });

@@ -37,8 +37,8 @@
  * dembrandt output contract version. Bump per the policy documented above.
  *
  *  1.31.0 — no field changes. BEHAVIOR: hover and focus colours are read from
- *          one visible, reachable element per distinct look across the page,
- *          after its transition ends. They came from the first 20 elements in
+ *          visible, reachable elements across the page, one per distinct look
+ *          first, at the end of their transition. They came from the first 20 elements in
  *          the markup, often a nav and its closed menu, 100ms into the
  *          transition. colors.palette gains hover fills, wcag state pairs and
  *          motion.interactiveDeltas change with them.

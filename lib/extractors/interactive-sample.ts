@@ -60,25 +60,31 @@ export async function findControls(page: Page, selector: string): Promise<Contro
 }
 
 /**
- * One reachable element per distinct look. `scroll: false` keeps to the current
+ * One reachable element per distinct look, then per place of a look. `scroll: false` keeps to the current
  * viewport, for passes that share the page with other extractors.
  */
 export async function sampleInteractive(controls: Controls, options: { limit: number; scroll: boolean }): Promise<ElementHandle<Element>[]> {
   const reach = await controls.evaluateHandle(reacher);
   const picked = await controls.evaluateHandle((els, { limit, scroll, reach }) => {
     const seen = new Set<string>();
+    const tried = new Set<Element>();
     const out: Element[] = [];
     const deadline = performance.now() + 2000;
-    for (const el of els) {
+    const place = (el: Element | null) => `${el?.tagName}.${el?.getAttribute('class')}`;
+    // Every look first; the slots left go to equal looks with another class or parent, which can hover differently.
+    for (const [el, byPlace] of [false, true].flatMap(p => els.map(e => [e, p] as const))) {
       if (out.length >= limit || performance.now() > deadline) break;
+      if (tried.has(el)) continue;
       if (el.matches(':disabled') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
       const s = getComputedStyle(el);
       const look = [el.tagName, s.color, s.backgroundColor, s.borderColor, s.borderRadius, s.fontSize, s.opacity].join('|');
-      if (seen.has(look)) continue;
+      const placed = [look, place(el), place(el.parentElement)].join('|');
+      if (seen.has(byPlace ? placed : look)) continue;
+      tried.add(el);
       const undo = reach(el, scroll);
       if (!undo) continue;
       undo();
-      seen.add(look);
+      seen.add(look).add(placed);
       out.push(el);
     }
     return out;
@@ -128,10 +134,9 @@ export async function pointerAway(page: Page, el: ElementHandle<Element>): Promi
   await transitionsSettled(el);
 }
 
-/** Resolves when the element's running CSS transitions end, or after `maxMs`. */
-export async function transitionsSettled(el: ElementHandle<Element>, maxMs = 1000): Promise<void> {
-  await el.evaluate((node, ms) => Promise.race([
-    Promise.allSettled(node.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished)),
-    new Promise(done => setTimeout(done, ms)),
-  ]).then(() => undefined), maxMs).catch(() => {});
+/** Takes the element's running CSS transitions to their end, so the next read is the final state. */
+export async function transitionsSettled(el: ElementHandle<Element>): Promise<void> {
+  await el.evaluate((node) => {
+    for (const a of node.getAnimations()) if (a instanceof CSSTransition) a.finish();
+  }).catch(() => {});
 }
