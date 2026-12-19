@@ -575,7 +575,7 @@ async function main() {
 
   server.tool(
     "check_tokens",
-    "Check a rendered page against your own design tokens: every measured colour, radius and font size that matches no token, how often it is used, and the nearest token to replace it with. Use it after building or changing UI, on a local dev server too, to see whether the page keeps to the token file. Takes a completed run and one or more W3C Design Tokens (DTCG) documents. Pure and synchronous, no browser. To compare two pages instead, use compute_drift.",
+    "Check a rendered page against your own design tokens: every measured colour, radius and font size that matches no token, how often it is used, and the token to replace it with when one is close enough; without one, pick the replacement yourself or extend the scale. Use it after building or changing UI, on a local dev server too, to see whether the page keeps to the token file. Takes a completed run and one or more W3C Design Tokens (DTCG) documents. Pure and synchronous, no browser. To compare two pages instead, use compute_drift.",
     {
       tokens: z.union([z.record(z.string(), z.any()), z.array(z.record(z.string(), z.any())).min(1).max(MAX_TOKEN_DOCS)])
         .describe("The DTCG token document as an object, or a list of them, such as light and dark"),

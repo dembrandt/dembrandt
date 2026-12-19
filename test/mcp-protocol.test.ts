@@ -120,7 +120,7 @@ test('check_tokens names off-token values and refuses a file it cannot read toke
   const tokens = { brand: { $type: 'color', $value: '#0000ff' } };
   const report = JSON.parse((await call('check_tokens', { result, tokens })).content[0].text);
   assert.equal(report.offToken[0].value, '#ff0000');
-  assert.equal(report.offToken[0].nearest.name, 'brand');
+  assert.equal(report.offToken[0].nearest, null, 'blue is no replacement for red');
   const empty = await call('check_tokens', { result, tokens: { a: 1 } });
   assert.equal(empty.isError, true);
   assert.match(empty.content[0].text, /no colour or dimension tokens/);

@@ -20,7 +20,7 @@ export interface OffTokenValue {
   value: string;
   count: number;
   nearest: { name: string; value: string } | null;
-  /** ΔE2000 for colours, pixels for dimensions. */
+  /** ΔE2000 for colours, pixels for dimensions; null when no token is close enough to suggest. */
   distance: number | null;
 }
 
@@ -43,6 +43,12 @@ export interface ConformanceReport {
 
 /** A rendered colour within this ΔE2000 of a token counts as that token. */
 export const COLOR_MATCH_DELTA_E = 2.3;
+/** Past these a token is another colour or another step of the scale, so naming it would be bad advice. */
+const SUGGEST_DELTA_E = 15;
+const SUGGEST_PX = 2;
+const SUGGEST_SHARE = 0.2;
+const PILL_PX = 999;
+const PILL_NAME = /(^|[.\-_])(full|pill)$/i;
 const ALIAS_DEPTH = 16;
 const ROOT_FONT_PX = 16;
 
@@ -220,6 +226,20 @@ function nearestDimension(px: number, tokens: DesignToken[]) {
   return best;
 }
 
+const closeEnough = (px: number, near: { token: DesignToken; distance: number }) =>
+  near.distance <= Math.max(SUGGEST_PX, SUGGEST_SHARE * Math.max(px, Number(near.token.value)));
+
+/** An unnamed dimension of 1200px can be a page width, so only its name or the usual 9999px makes it a pill. */
+const isPillToken = (t: DesignToken) => PILL_NAME.test(t.name) || Number(t.value) >= (t.kind === 'radius' ? PILL_PX : 9999);
+
+function nearestRadius(px: number, tokens: DesignToken[]) {
+  const exact = tokens.find((t) => t.value === px);
+  if (exact) return { token: exact, distance: 0 };
+  const pills = tokens.filter(isPillToken);
+  if (px >= PILL_PX) return pills.length ? { token: pills[0], distance: 0 } : null;
+  return nearestDimension(px, tokens.filter((t) => !pills.includes(t)));
+}
+
 function round(n: number): number {
   return Math.round(n * 100) / 100;
 }
@@ -232,8 +252,9 @@ export interface ConformanceOptions {
 
 /**
  * Every rendered colour, radius and font size against the token set. A colour
- * matches within ΔE2000; a dimension matches on the pixel value. Off-token
- * values carry the nearest token and how far it is, worst offenders first.
+ * matches within ΔE2000; a dimension matches on the pixel value, and a pill
+ * matches any pill token. Off-token values carry the nearest token when one is
+ * close enough to replace them with, worst offenders first.
  */
 export function checkConformance(result: BrandingResult, tokens: DesignToken[], options: ConformanceOptions = {}): ConformanceReport {
   const byKind = (kind: TokenKind) => tokens.filter((t) => t.kind === kind);
@@ -254,10 +275,11 @@ export function checkConformance(result: BrandingResult, tokens: DesignToken[], 
     const near = nearestColor(r.value, colorTokens);
     if (near && near.distance <= maxDeltaE) continue;
     categories.color.offToken++;
+    const suggest = near && near.distance <= Math.max(SUGGEST_DELTA_E, maxDeltaE) ? near : null;
     offToken.push({
       category: 'color', value: r.value, count: r.count,
-      nearest: near ? { name: near.token.name, value: String(near.token.value) } : null,
-      distance: near ? round(near.distance) : null,
+      nearest: suggest ? { name: suggest.token.name, value: String(suggest.token.value) } : null,
+      distance: suggest ? round(suggest.distance) : null,
     });
   }
 
@@ -268,13 +290,15 @@ export function checkConformance(result: BrandingResult, tokens: DesignToken[], 
   for (const [category, rows] of dimensionRows) {
     for (const r of rows) {
       categories[category].checked++;
-      const near = nearestDimension(Number.parseFloat(r.value), kindTokens[category]);
+      const px = Number.parseFloat(r.value);
+      const near = (category === 'radius' ? nearestRadius : nearestDimension)(px, kindTokens[category]);
       if (near && near.distance === 0) continue;
       categories[category].offToken++;
+      const suggest = near && closeEnough(px, near) ? near : null;
       offToken.push({
         category, value: r.value, count: r.count,
-        nearest: near ? { name: near.token.name, value: `${near.token.value}px` } : null,
-        distance: near ? round(near.distance) : null,
+        nearest: suggest ? { name: suggest.token.name, value: `${suggest.token.value}px` } : null,
+        distance: suggest ? round(suggest.distance) : null,
       });
     }
   }
