@@ -71,6 +71,14 @@ test('a slow transition costs no wait and gives its end colour', () =>
     assert.ok(performance.now() - start < 500);
   }));
 
+test('a colour inherited from a parent in transition is read at its end', () =>
+  withTab('<style>li{color:rgb(1, 1, 1);transition:color 5s}li:hover{color:rgb(250, 250, 250)}a{color:inherit}</style><ul><li><a href="#">Go</a></li></ul>', async (tab) => {
+    const el = (await tab.$('a'))!;
+    await el.hover();
+    await transitionsSettled(el);
+    assert.equal(await el.evaluate(e => getComputedStyle(e).color), 'rgb(250, 250, 250)');
+  }));
+
 test('the resting state is read with the pointer off the element, even in the corner', () =>
   withTab('<style>body{margin:0}button{transition:background-color .2s;background:rgb(1, 1, 1)}button:hover{background:rgb(2, 200, 2)}</style><button>Go</button>', async (tab) => {
     const el = (await tab.$('button'))!;

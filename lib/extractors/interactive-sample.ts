@@ -134,9 +134,11 @@ export async function pointerAway(page: Page, el: ElementHandle<Element>): Promi
   await transitionsSettled(el);
 }
 
-/** Takes the element's running CSS transitions to their end, so the next read is the final state. */
+/** Takes running CSS transitions on the element and above it to their end, so the next read is the final state. */
 export async function transitionsSettled(el: ElementHandle<Element>): Promise<void> {
   await el.evaluate((node) => {
-    for (const a of node.getAnimations()) if (a instanceof CSSTransition) a.finish();
+    for (let n: Node | null = node; n; n = n.parentNode ?? (n as ShadowRoot).host ?? null) {
+      if (n instanceof Element) for (const a of n.getAnimations()) if (a instanceof CSSTransition) a.finish();
+    }
   }).catch(() => {});
 }

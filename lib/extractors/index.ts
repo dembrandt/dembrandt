@@ -1087,9 +1087,9 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         });
         if (!isVisible) continue;
 
-        await pointerAway(page, element);
         // Scrolling there first: what the page changes on scroll is not a hover.
         const cover = await uncover(element);
+        await pointerAway(page, element);
         await page.waitForTimeout(50 * timeoutMultiplier);
         await transitionsSettled(element);
         const beforeState = await element.evaluate(el => {
