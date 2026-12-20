@@ -55,13 +55,16 @@ const ACCEPT_SELECTORS = [
 const ACCEPT_TEXT = /^(accept|allow|agree|i agree|got it|ok|okay|understood|continue)\b/i;
 const REJECT_TEXT = /\b(reject|decline|deny|manage|settings|preferences|customi[sz]e|options|necessary only|more info)\b/i;
 
+// Whole labels only: 同意 also starts buttons that sign in or register.
+const ACCEPT_LABEL_ZH = /^(我?(同意|接受|允许|允許)(全部|所有|并继续|並繼續|并关闭|並關閉)?|(全部|一律)(同意|接受|允许|允許)|我?知道了|(接受|同意|允许|允許)(全部|所有)?\s?cookies?)$/i;
+
 /**
  * Runs inside the page/frame — Playwright serializes this function, so it must
  * stay self-contained and reference nothing from module scope. Returns the
  * selector that was clicked, or null.
  */
 function dismissInFrame(
-  { selectors, acceptSrc, rejectSrc }: { selectors: string[]; acceptSrc: string; rejectSrc: string }
+  { selectors, acceptSrc, rejectSrc, acceptZhSrc }: { selectors: string[]; acceptSrc: string; rejectSrc: string; acceptZhSrc: string }
 ): string | null {
   const MAX_NODES = 4000;   // bound the shadow walk on pathological DOMs
   const MAX_DEPTH = 6;      // shadow roots nest, but not deeply in practice
@@ -118,6 +121,22 @@ function dismissInFrame(
     }
   }
 
+  const textOf = (el: Element): string =>
+    String(el.textContent || (el as HTMLInputElement).value || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, TEXT_CAP);
+  // The nearest box with text of its own is the notice. One that also asks for terms, sign-in or input is left alone.
+  const inCookieNotice = (el: Element): boolean => {
+    for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
+      const full = (box as HTMLElement).innerText || '';
+      let own = full;
+      for (const b of box.querySelectorAll('button, [role="button"], input, a, label')) own = own.replace((b as HTMLElement).innerText || '', '');
+      const asks = /协议|協議|条款|條款|注册|註冊|登录|登錄|登入/.test(full) ||
+        [...box.querySelectorAll('input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="hidden"]), textarea')].some(isVisible);
+      if (asks) return false;
+      if (/\p{L}/u.test(own)) return full.length <= 1500 && /cookie/i.test(full);
+    }
+    return false;
+  };
+
   // Text fallback. Only inside a frame/root that actually looks like consent
   // UI, so an ordinary "Continue" button on the site is never clicked.
   let looksLikeConsent = false;
@@ -125,8 +144,8 @@ function dismissInFrame(
     const hay = (document.body?.innerText || '').slice(0, 4000);
     looksLikeConsent = /cookie|consent|gdpr|privacy|tracking/i.test(hay);
   } catch {}
-  if (!looksLikeConsent) return null;
 
+  const acceptZh = new RegExp(acceptZhSrc, 'i');
   const accept = new RegExp(acceptSrc, 'i');
   const reject = new RegExp(rejectSrc, 'i');
   for (const root of roots) {
@@ -139,10 +158,9 @@ function dismissInFrame(
     for (const el of candidates) {
       try {
         if (!isVisible(el)) continue;
-        const raw = el.textContent || (el as HTMLInputElement).value ||
-          el.getAttribute('aria-label') || '';
-        const text = String(raw).trim().replace(/\s+/g, ' ').slice(0, TEXT_CAP);
-        if (!text || !accept.test(text) || reject.test(text)) continue;
+        const text = textOf(el);
+        const accepts = (looksLikeConsent && accept.test(text) && !reject.test(text)) || (acceptZh.test(text) && inCookieNotice(el));
+        if (!accepts) continue;
         if (safeClick(el)) return `text:${text}`;
       } catch {}
     }
@@ -194,6 +212,7 @@ export async function dismissConsent(page: Page): Promise<string | null> {
         selectors: ACCEPT_SELECTORS,
         acceptSrc: ACCEPT_TEXT.source,
         rejectSrc: REJECT_TEXT.source,
+        acceptZhSrc: ACCEPT_LABEL_ZH.source,
       }));
     } catch {
       // Detached frame, cross-origin eval refusal, or a click that navigated
