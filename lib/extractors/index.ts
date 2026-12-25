@@ -838,6 +838,14 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       }
     }
 
+    const takeScreenshot = async () => {
+      if (!options.screenshotPath) return;
+      try {
+        await page.screenshot({ path: options.screenshotPath, fullPage: false });
+      } catch { degraded.push('screenshot'); }
+    };
+    if (!options.darkMode) await takeScreenshot();
+
     log(color.info("\n  Extracting design tokens...\n"));
 
     // Font readiness is read here, at the moment styles are about to be read:
@@ -1267,6 +1275,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       try {
       spinner.start("Extracting dark mode colors...");
       await switchToDark(page, 3000 * timeoutMultiplier, 500 * timeoutMultiplier);
+      await takeScreenshot();
 
       const darkModeColors = await extractColors(page);
       const darkModeButtons = await extractButtonStyles(page);
@@ -1573,12 +1582,6 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     if (isCanvasOnly) {
       result.note = "This website uses canvas/WebGL rendering. Design system cannot be extracted from DOM.";
       result.isCanvasOnly = true;
-    }
-
-    if (options.screenshotPath) {
-      try {
-        await page.screenshot({ path: options.screenshotPath, fullPage: false });
-      } catch (e) { degraded.push('screenshot'); }
     }
 
     // Internal, opt-in: raw :root tokens + interactive-state styles → sidecar.
