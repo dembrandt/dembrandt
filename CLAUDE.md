@@ -154,7 +154,7 @@ All extraction functions use `page.evaluate()` to run analysis in browser contex
 ## Dependencies
 
 - `playwright-core` — browser automation (browsers install separately)
-- `@modelcontextprotocol/sdk`, `zod` — MCP server; both must stay regular
+- `@modelcontextprotocol/server`, `zod` — MCP server; both must stay regular
   dependencies, optional peers broke `npx` installs
 - `chalk` — terminal colors
 - `commander` — CLI parsing

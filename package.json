@@ -118,7 +118,7 @@
   "author": "thevangelist <info@esajuhana.com>",
   "license": "MIT",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "1.32.1",
+    "@modelcontextprotocol/server": "2.4.0",
     "chalk": "^6.0.0",
     "commander": "15.0.0",
     "ora": "9.4.1",
@@ -139,6 +139,7 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@google/design.md": "0.4.0",
+    "@modelcontextprotocol/client": "2.4.0",
     "@tailwindcss/cli": "4.3.3",
     "@types/node": "26.6.4",
     "eslint": "10.12.0",
@@ -149,14 +150,7 @@
     "typescript-eslint": "8.71.1"
   },
   "overrides": {
-    "hono": "4.13.18",
-    "@hono/node-server": "2.1.7",
-    "fast-uri": "^4.2.3",
     "brace-expansion": "5.0.13",
-    "body-parser": "2.4.0",
-    "proxy-addr": "^2.0.8",
-    "ip-address": "10.7.6",
-    "qs": "6.17.1",
     "source-map-js": "1.2.2",
     "minimatch": "11.0.8"
   },
