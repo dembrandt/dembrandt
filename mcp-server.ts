@@ -37,6 +37,8 @@ import { MAX_TOKEN_DOCS, tokenCheck } from "./lib/mcp/token-check.js";
 import { fromPage, leftOut, notReached, withWarnings } from "./lib/mcp/warnings.js";
 import { attachDom, takeDom } from "./lib/dom/sidecar.js";
 import { isThisMachine, refusedHop, refusedTarget } from "./lib/public-fetch.js";
+import type { ToolAnnotations, ToolCallback } from "@modelcontextprotocol/server";
+import type { ZodObject, ZodRawShape } from "zod";
 import { failedNavigation } from "./lib/extractors/failed-navigation.js";
 import { CERTIFICATE_HINT, guardApplies, guardLaunch, guardReason, PROXY_HINT, startGuardProxy, type GuardProxy } from "./lib/guard-proxy.js";
 import { checkRobotsTxt, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict, withScheme } from "./lib/robots.js";
@@ -44,7 +46,7 @@ import { checkRobotsTxt, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, ro
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
 
 /**
- * @modelcontextprotocol/sdk and zod are regular dependencies since 0.23.1 —
+ * @modelcontextprotocol/server and zod are regular dependencies since 0.23.1 —
  * they were optional peers before, which broke the documented npx install
  * (npx never installs optional peers, and the suggested `npm i` remedy cannot
  * reach the npx cache tree). The deferred import stays as a backstop so a
@@ -53,7 +55,7 @@ const { version } = JSON.parse(readFileSync(new URL("./package.json", import.met
  */
 class McpDepsMissingError extends Error {
   constructor() {
-    super("MCP server dependencies not installed, run: npm i @modelcontextprotocol/sdk zod");
+    super("MCP server dependencies not installed, run: npm i @modelcontextprotocol/server zod");
     this.name = "McpDepsMissingError";
   }
 }
@@ -61,8 +63,8 @@ class McpDepsMissingError extends Error {
 async function loadMcpDeps() {
   try {
     const [mcp, stdio, zod] = await Promise.all([
-      import("@modelcontextprotocol/sdk/server/mcp.js"),
-      import("@modelcontextprotocol/sdk/server/stdio.js"),
+      import("@modelcontextprotocol/server"),
+      import("@modelcontextprotocol/server/stdio"),
       import("zod"),
     ]);
     return { McpServer: mcp.McpServer, StdioServerTransport: stdio.StdioServerTransport, z: zod.z };
@@ -334,6 +336,8 @@ async function main() {
   console.error = () => {};
 
   const server = new McpServer({ name: "dembrandt", version }, { instructions: INSTRUCTIONS });
+  const tool = <S extends ZodRawShape>(name: string, description: string, shape: S, annotations: ToolAnnotations, handler: ToolCallback<ZodObject<S>>) =>
+    server.registerTool(name, { description, inputSchema: z.object(shape), annotations }, handler);
 
   // ── Shared params ──────────────────────────────────────────────────────
 
@@ -359,7 +363,7 @@ async function main() {
 
   // ── Extraction tools ───────────────────────────────────────────────────
 
-  server.tool(
+  tool(
     "get_design_tokens",
     "Extract the full design system from a live website: colors with semantic roles and CSS variables, type scale, spacing, radii, borders, shadows, component styles, breakpoints, logo, favicons, frameworks and icon systems. The best first call: every other get_ tool except get_page_structure reads one section of the same run. The whole result is large." + REUSE,
     {
@@ -370,7 +374,7 @@ async function main() {
     toolHandler((d) => d),
   );
 
-  server.tool(
+  tool(
     "get_color_palette",
     "Colors of a live website: semantic roles (primary, secondary, accent, background, text) and the palette ranked by use, each with its confidence and the CSS variables that name it, in hex, RGB, LCH and OKLCH. Counts what it leaves out; full: true returns everything." + REUSE,
     {
@@ -382,7 +386,7 @@ async function main() {
     toolHandler((d, asked) => colorView(d, asked.full)),
   );
 
-  server.tool(
+  tool(
     "get_typography",
     "Typography of a live website: font families with fallbacks, the type scale by context (heading, body, text, button, link, caption) with sizes, weights, line heights and letter spacing, and font sources. body marks the dominant reading text." + REUSE,
     { url, job_id, sync, ...browserParams, ...crawlParams },
@@ -390,7 +394,7 @@ async function main() {
     toolHandler((d) => ({ url: d.url, typography: d.typography })),
   );
 
-  server.tool(
+  tool(
     "get_component_styles",
     "Component styles of a live website: buttons, inputs, links and badges, each with the change measured on hover, and on focus and press for buttons and links (focus for inputs). A state is null when nothing changes and missing when it could not be measured." + REUSE,
     { url, job_id, sync, ...browserParams, ...crawlParams },
@@ -398,7 +402,7 @@ async function main() {
     toolHandler((d) => ({ url: d.url, components: d.components })),
   );
 
-  server.tool(
+  tool(
     "get_surfaces",
     "Surface styles of a live website: border radii by element (buttons, cards, inputs, modals), border patterns, and box shadows by elevation." + REUSE,
     { url, job_id, sync, ...browserParams, ...crawlParams },
@@ -411,7 +415,7 @@ async function main() {
     })),
   );
 
-  server.tool(
+  tool(
     "get_spacing",
     "Spacing system of a live website: margin and padding values by frequency in px and rem, and the detected grid (4px, 8px or custom)." + REUSE,
     { url, job_id, sync, ...browserParams, ...crawlParams },
@@ -419,7 +423,7 @@ async function main() {
     toolHandler((d) => ({ url: d.url, spacing: d.spacing })),
   );
 
-  server.tool(
+  tool(
     "get_motion",
     "Motion of a live website: durations and easings with their use per component, named keyframes, hover patterns, and gradients." + REUSE,
     { url, job_id, sync, ...browserParams, ...crawlParams },
@@ -427,7 +431,7 @@ async function main() {
     toolHandler((d) => ({ url: d.url, motion: d.motion, gradients: d.gradients })),
   );
 
-  server.tool(
+  tool(
     "get_brand_identity",
     "Brand identity of a live website: site name, logo with size and safe zone, favicons and share images, the frameworks and libraries that build the UI, icon systems, and breakpoints." + REUSE,
     { url, job_id, sync, ...browserParams, ...crawlParams },
@@ -443,7 +447,7 @@ async function main() {
     })),
   );
 
-  server.tool(
+  tool(
     "get_page_structure",
     "Read the structure of one live page as YAML, the same dom.yaml the CLI writes with --dom: one element per line in page order, with links, images, icons, labels and roles. Wrappers are folded away and alike siblings become one line with their count. Use it to rebuild a layout; styles come from get_design_tokens. The structure is always the requested page's: pages, paths and sitemap only widen the tokens the job carries. The YAML is in the dom field: pass sync: true to get it directly, or read the job with get_job_status and include_result: true. A page past 80,000 characters is cut at a line end, or mid-line when one line runs past half that, and returns truncated: true with fullChars." + REUSE,
     { url, job_id, sync, ...browserParams, ...crawlParams },
@@ -466,7 +470,7 @@ async function main() {
     .optional()
     .describe("job_id of a completed extraction to read instead of passing result inline");
 
-  server.tool(
+  tool(
     "compute_drift",
     "Compare two dembrandt extractions and return a design-drift report: a 0-100 score (0 = identical), a stable/drift verdict, per-category scores, and the list of changed/added/removed tokens (colors, typography, spacing, radius, shadows). Pure and synchronous, no browser. Takes either an inline extraction or the job_id of a completed one. Use it to check whether generated or updated UI has drifted from a brand baseline.",
     {
@@ -487,7 +491,7 @@ async function main() {
     },
   );
 
-  server.tool(
+  tool(
     "render_report",
     "Render a self-contained HTML report (inline CSS, no external resources) from a dembrandt extraction, optionally including a drift diff. Takes either an inline extraction or the job_id of a completed one. Returns the HTML as text: write it to a .html file to open offline or attach as a CI artifact.",
     {
@@ -504,7 +508,7 @@ async function main() {
     },
   );
 
-  server.tool(
+  tool(
     "get_findings",
     "Lint a dembrandt extraction for design-system quality issues: WCAG contrast failures, inconsistency (near-duplicate colors, off-scale spacing values, radius sprawl), and duplication. Returns findings with severity (error/warn), category, and a human-readable message, plus summary counts. Pure and synchronous, no browser. Takes either an inline extraction or the job_id of a completed one. Complements compute_drift: drift asks 'did it change', findings asks 'is it good'.",
     { result: extract, job_id: sourceJob },
@@ -515,7 +519,7 @@ async function main() {
     },
   );
 
-  server.tool(
+  tool(
     "export_dtcg",
     "Convert a dembrandt extraction to W3C Design Tokens (DTCG) format: color, typography, spacing, radius, border, and shadow tokens with $type/$value structure and dembrandt provenance under $extensions. Pure and synchronous, no browser. Takes either an inline extraction or the job_id of a completed one. Use it to hand tokens to Style Dictionary, Figma token plugins, or any DTCG-compatible pipeline.",
     { result: extract, job_id: sourceJob },
@@ -526,7 +530,7 @@ async function main() {
     },
   );
 
-  server.tool(
+  tool(
     "generate_design_md",
     "Render a DESIGN.md brand guide (markdown) from a dembrandt extraction: colors, typography, spacing, surfaces, and components as a human-readable design reference. Pure and synchronous, no browser. Takes either an inline extraction or the job_id of a completed one. Write the output to DESIGN.md in a project so agents and developers build UI against the extracted brand.",
     { result: extract, job_id: sourceJob },
@@ -538,7 +542,7 @@ async function main() {
     },
   );
 
-  server.tool(
+  tool(
     "export_tailwind",
     "Render a Tailwind v4 @theme CSS block from a dembrandt extraction: colors, typography, spacing, radii and shadows as custom properties, observed values only, with nothing invented. Pure and synchronous, no browser. Takes either an inline extraction or the job_id of a completed one. Write the output to a project's CSS entry point so Tailwind utilities resolve to the measured brand.",
     { result: extract, job_id: sourceJob },
@@ -550,7 +554,7 @@ async function main() {
     },
   );
 
-  server.tool(
+  tool(
     "export_shadcn",
     "Render a shadcn/ui theme from a dembrandt extraction: the :root block and the @theme inline mapping Tailwind v4 needs. A slot is written only where the page supplied a value, and the rest are named in the file header and left at shadcn's own defaults, so no slot is filled with an invented value that reads as measured. Pure and synchronous, no browser. Takes either an inline extraction or the job_id of a completed one.",
     { result: extract, job_id: sourceJob },
@@ -562,7 +566,7 @@ async function main() {
     },
   );
 
-  server.tool(
+  tool(
     "validate_dtcg",
     "Validate a W3C Design Tokens (DTCG) document against the 2025.10 spec: token types, colour objects and their component ranges, dimensions, references, and property-level $ref pointers. Returns valid plus the list of errors with the path each one sits at. Pure and synchronous, no browser. Use it after writing or editing a token file, including one this server produced, so a hand edit cannot quietly break the document.",
     { tokens: z.record(z.string(), z.any()).describe("The DTCG token document to validate, as an object") },
@@ -573,7 +577,7 @@ async function main() {
     },
   );
 
-  server.tool(
+  tool(
     "check_tokens",
     "Check a rendered page against your own design tokens: every measured colour, radius and font size that matches no token, how often it is used, and the token to replace it with when one is close enough; without one, pick the replacement yourself or extend the scale. Use it after building or changing UI, on a local dev server too, to see whether the page keeps to the token file. Takes a completed run and one or more W3C Design Tokens (DTCG) documents. Pure and synchronous, no browser. To compare two pages instead, use compute_drift.",
     {
@@ -591,7 +595,7 @@ async function main() {
     },
   );
 
-  server.tool(
+  tool(
     "check_contrast",
     "Grade colour pairs against WCAG 2.1 contrast, at the threshold the text size earns: 18pt, or 14pt bold, is large scale and needs 3:1 where body text needs 4.5:1. Takes pairs you name, so it grades colours you are about to ship rather than only colours already on a page. Returns the ratio, the required ratio, and the AA and AAA verdicts per pair. Pure and synchronous, no browser. For pairs already rendered on a site, extract with wcag instead.",
     {
@@ -619,7 +623,7 @@ async function main() {
     },
   );
 
-  server.tool(
+  tool(
     "check_robots",
     "Ask whether robots.txt allows extracting a URL, before spending a browser run on it. Optional: every run checks robots.txt itself and reports what it disallows under warnings. Returns the verdict, the rule that decided it, and the robots.txt status. A 404 or 410 means no robots.txt and everything is allowed; any other unreadable response is treated as a refusal. Cheap and synchronous: one HTTP request, no browser.",
     { url: z.string().describe("The URL you intend to extract") },
@@ -641,7 +645,7 @@ async function main() {
 
   // ── Job management tools ───────────────────────────────────────────────
 
-  server.tool(
+  tool(
     "get_job_status",
     "Wait for an async extraction job and report its status (queued/running/completed/failed/cancelled). Set wait_seconds to block until the job finishes instead of polling. The result is left out by default, since a full extraction runs to hundreds of kilobytes: hand the job_id to generate_design_md, export_dtcg, get_findings or the other tools, or set include_result for the answer of the tool that started the job.",
     {
@@ -659,7 +663,7 @@ async function main() {
     },
   );
 
-  server.tool(
+  tool(
     "list_jobs",
     "List all extraction jobs from this session with their status (queued/running/completed/failed/cancelled), URL, and timestamps. Completed jobs are kept for one hour.",
     {},
@@ -667,7 +671,7 @@ async function main() {
     () => jsonResult({ jobs: jobQueue.list() }),
   );
 
-  server.tool(
+  tool(
     "cancel_job",
     "Cancel a queued extraction job. Has no effect on jobs that are already running.",
     { job_id: z.string().describe("The job_id to cancel") },
