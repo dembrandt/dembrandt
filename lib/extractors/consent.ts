@@ -123,16 +123,19 @@ function dismissInFrame(
 
   const textOf = (el: Element): string =>
     String(el.textContent || (el as HTMLInputElement).value || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, TEXT_CAP);
-  // The nearest box with text of its own is the notice. One that also asks for terms, sign-in or input is left alone.
+  const submitsForm = (el: Element): boolean =>
+    !!(el as HTMLButtonElement).form && (el as HTMLButtonElement).type === 'submit';
+  // The nearest box with text of its own is the notice. One that also asks for anything else is left alone, and so is
+  // Japanese, which shares the label 同意. A cookie policy named among other documents is not a cookie notice.
   const inCookieNotice = (el: Element): boolean => {
     for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
       const full = (box as HTMLElement).innerText || '';
       let own = full;
       for (const b of box.querySelectorAll('button, [role="button"], input, a, label')) own = own.replace((b as HTMLElement).innerText || '', '');
-      const asks = /协议|協議|条款|條款|注册|註冊|登录|登錄|登入/.test(full) ||
+      const asks = /[\u3040-\u30ff]|协议|協議|条款|條款|规则|規則|注册|註冊|登录|登錄|登入|登陆|登陸|会员|會員|购买|購買|支付|付款|续费|續費|开通|開通|订阅|訂閱|年满|年滿|周岁|歲|岁|通知|推送|下载|下載|安装|安裝/.test(full) ||
         [...box.querySelectorAll('input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="hidden"]), textarea')].some(isVisible);
       if (asks) return false;
-      if (/\p{L}/u.test(own)) return full.length <= 1500 && /cookie/i.test(full);
+      if (/\p{L}/u.test(own)) return full.length <= 1500 && /cookie/i.test(full.replace(/《[^》]*》|cookies?\s*(政策|声明|聲明)/gi, ''));
     }
     return false;
   };
@@ -159,7 +162,7 @@ function dismissInFrame(
       try {
         if (!isVisible(el)) continue;
         const text = textOf(el);
-        const accepts = (looksLikeConsent && accept.test(text) && !reject.test(text)) || (acceptZh.test(text) && inCookieNotice(el));
+        const accepts = (looksLikeConsent && accept.test(text) && !reject.test(text)) || (acceptZh.test(text) && !submitsForm(el) && inCookieNotice(el));
         if (!accepts) continue;
         if (safeClick(el)) return `text:${text}`;
       } catch {}

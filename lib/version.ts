@@ -36,7 +36,7 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
- *  1.34.0 — no field changes. BEHAVIOR: a site that answers 401, 403, 429 or 503
+ *  1.34.0 — no field changes. BEHAVIOR: a site that answers 401, 403, 405, 429, 503 or 567
  *          with a recognised block page is an error (PAGE_BLOCKED), where the
  *          block page's own look was returned as the site's. A Chinese cookie notice is
  *          accepted like an English one, so its colours no longer count.

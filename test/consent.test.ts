@@ -226,12 +226,25 @@ for (const [what, dialog] of [
   ['only a link', `<div><a href="#">用户协议</a>${YES('同意')}</div>`],
   ['a permission', `<div><h3>位置权限</h3>${YES('允许')}</div>`],
   ['a sign-up line', `<div><p>注册即表示您同意用户协议、隐私政策和 Cookie 政策</p>${YES('同意并继续')}</div>`],
+  ['service rules', `<div><p>请阅读并同意《用户服务规则》和《Cookie 政策》</p>${YES('同意')}</div>`],
+  ['only documents', `<div><p>请阅读《隐私说明》和《Cookie 政策》</p>${YES('同意')}</div>`],
+  ['a sign-in line, misspelled', `<div><p>登陆即表示同意使用 Cookie</p>${YES('同意')}</div>`],
+  ['a purchase', `<div><p>确认购买，支付 ¥99。页面使用 Cookie。</p>${YES('同意并继续')}</div>`],
+  ['a renewal', `<div><p>开通自动续费，每月 ¥25。页面使用 Cookie。</p>${YES('同意')}</div>`],
+  ['an age check', `<div><p>您已年满18岁？本网站使用 Cookie。</p>${YES('同意')}</div>`],
+  ['notifications', `<div><p>允许发送通知？我们使用 Cookie。</p>${YES('允许')}</div>`],
+  ['Japanese terms', `<div><p>利用規約およびCookieポリシーに同意してください</p>${YES('同意')}</div>`],
+  ['a form', `<form onsubmit="window.__clicked = true; return false"><p>我们使用 Cookie</p><input type="submit" value="同意"></form>`],
   ['a text field', `<div><p>订阅邮件，我们使用 Cookie</p><input type="email">${YES('同意')}</div>`],
 ]) {
   test(`dismissConsent leaves a Chinese dialog that asks for something else: ${what}`, async () => {
     assert.equal(await clicksIn(onShortPage(dialog)), false);
   });
 }
+
+test('dismissConsent accepts a Chinese notice that also links its cookie policy', async () => {
+  assert.equal(await clicksIn(onShortPage(`<div><p>我们使用 Cookie 改善体验，详见《Cookie 政策》。</p>${YES('同意')}</div>`)), true);
+});
 
 for (const [what, row] of [
   ['a policy link', `<a href="#">查看隐私政策</a>${YES('全部接受')}`],

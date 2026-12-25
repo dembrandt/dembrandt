@@ -7,15 +7,23 @@ import { isBlockPage, PageBlockedError, throwIfBlocked } from '../lib/extractors
 import { extractBranding } from '../lib/extractors/index.js';
 import { classifyError, EXIT } from '../lib/exit-codes.js';
 
-const seen = (title: string, elements: number, empty = false) => ({ title, elements, empty });
+const seen = (title: string, elements: number, empty = false, challenge = false) => ({ title, elements, empty, challenge });
 
 for (const title of ['Access Denied', 'Just a moment...', 'Attention Required! | Cloudflare', '403 Forbidden', '429 Too Many Requests',
-  '503 Service Temporarily Unavailable', 'ERROR: The request could not be satisfied', 'Vercel Security Checkpoint', 'Pardon Our Interruption', 'Access denied | shop.example used Cloudflare to restrict access']) {
+  '503 Service Temporarily Unavailable', 'ERROR: The request could not be satisfied', 'Vercel Security Checkpoint', 'Pardon Our Interruption', 'Sucuri WebSite Firewall - Access Denied', 'Access denied | shop.example used Cloudflare to restrict access']) {
   test(`a refused status with a known title is a block page: ${title}`, () => assert.equal(isBlockPage(403, seen(title, 12)), true));
 }
 
 test('a refused status with nothing on the page is a block page', () => {
   assert.equal(isBlockPage(403, seen('shop.example', 4, true)), true);
+});
+
+test('a challenge page is recognised in any language, and only when refused and small', () => {
+  assert.equal(isBlockPage(403, seen('Nur einen Moment…', 33, false, true)), true);
+  assert.equal(isBlockPage(405, seen('Human Verification', 12)), true);
+  assert.equal(isBlockPage(567, seen('请求已被拦截', 43)), true);
+  assert.equal(isBlockPage(200, seen('Acme', 33, false, true)), false);
+  assert.equal(isBlockPage(403, seen('Acme', 900, false, true)), false);
 });
 
 test('a real page is never a block page', () => {
@@ -56,9 +64,15 @@ test('a page without plain text is read when it shows a form, an image or a shad
   const page = await browser.newPage();
   try {
     for (const body of ['<input placeholder="Email"><input type="submit">', '<svg width="80" height="20"></svg>',
+      '<div style="height:300px;background:linear-gradient(red,blue)"></div>', '<h1>Acme</h1><script src="/cdn-cgi/challenge-platform/scripts/jsd/main.js"></script>',
+      '<h1>Sign in</h1><script src="https://a.b.eu-west-1.token.awswaf.com/a/challenge.js"></script>',
       '<div id="h"></div><script>h.attachShadow({ mode: "open" }).innerHTML = "<h1>Portal</h1>"</script>']) {
       await page.setContent(`<title>Acme</title><body>${body}</body>`);
       await throwIfBlocked(page, 401);
+    }
+    for (const src of ['/cdn-cgi/challenge-platform/h/g/orchestrate/chl_page/v1', 'https://ct.captcha-delivery.com/c.js', 'https://a.b.eu-west-1.captcha.awswaf.com/a/captcha.js']) {
+      await page.setContent(`<title>请稍候…</title><body><h1>正在进行安全验证</h1><script src="${src}"></script></body>`);
+      await assert.rejects(throwIfBlocked(page, 403), PageBlockedError, src);
     }
     await page.setContent('<title>shop.example</title><body><iframe></iframe><script>1</script></body>');
     await assert.rejects(throwIfBlocked(page, 403), PageBlockedError);
