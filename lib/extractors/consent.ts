@@ -90,11 +90,12 @@ function dismissInFrame(
   let refusedForm = false;
   // The banner stays open when its form is refused, so removeConsent takes it out by this mark.
   const markBanner = (el: Element): void => {
-    let banner = el.closest('form') as Element | null;
-    for (let up = banner; up && up !== document.body; up = up.parentElement) {
-      if (up.matches('dialog, [role="dialog"], [role="alertdialog"]') || /fixed|sticky/.test(getComputedStyle(up).position)) banner = up;
-    }
-    if (banner && !banner.querySelector('main, h1') && /cookie|consent|gdpr/i.test(banner.textContent ?? '')) banner.setAttribute('data-dembrandt-consent', '');
+    let banner = el.parentElement;
+    while (banner && !banner.matches('dialog, [role="dialog"], [role="alertdialog"]') && !/fixed|sticky/.test(getComputedStyle(banner).position)) banner = banner.parentElement;
+    const text = banner?.textContent ?? '';
+    const holdsPage = 'header, nav, main, h1, [role="main"], [role="banner"], [role="navigation"], textarea, input:not([type="hidden"], [type="submit"], [type="button"], [type="checkbox"], [type="radio"])';
+    if (!banner || banner === document.body || banner.matches(holdsPage) || banner.querySelector(holdsPage)) return;
+    if (/cookie|consent|gdpr/i.test(text) && text.length < 1500) banner.setAttribute('data-dembrandt-consent', '');
   };
   const safeClick = (el: Element): boolean => {
     try {

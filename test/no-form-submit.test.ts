@@ -4,7 +4,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { chromium, type Browser } from 'playwright';
 import { extractBranding } from '../lib/extractors/index.js';
-import { dismissConsent } from '../lib/extractors/consent.js';
+import { dismissConsent, removeConsent } from '../lib/extractors/consent.js';
 import { blockFormSubmits } from '../lib/extractors/submit-guard.js';
 
 const spinner = { text: '', start() { return this; }, stop() { return this; }, succeed() { return this; }, fail() { return this; }, warn() { return this; }, info() { return this; } };
@@ -25,6 +25,7 @@ const PAGES: Record<string, string> = {
   '/clobbered': `<nav><form action="/sent" method="post"><input name="getAttribute"><button>Send</button></form></nav>`,
   '/closed-shadow': `<x-menu id="m" aria-expanded="false">Menu</x-menu><script>{const r=m.attachShadow({mode:'closed'});r.innerHTML=${JSON.stringify(form('<button>Go</button>') + '<slot></slot>')};m.onclick=()=>r.querySelector('button').click()}</script>`,
   '/saved-submit': '<script>window.send=HTMLFormElement.prototype.submit</script><form id="f" action="/sent" method="post"></form><button aria-haspopup="true" onclick="send.call(f)">Menu</button>',
+  '/closed-consent': `<x-m class="cc-accept">Accept</x-m><script>{const m=document.querySelector('x-m'),r=m.attachShadow({mode:'closed'});r.innerHTML=${JSON.stringify(form('<button>Accept</button>') + '<slot></slot>')};m.onclick=()=>r.querySelector('button').click()}</script>`,
   '/two-buttons': `${form('<button id="accept" class="accept agree" onclick="fetch(\'/accept?\' + Math.random())">Accept</button>')}<p>cookies</p><button onclick="fetch('/other')">Continue with Google</button>`,
   '/native-dialog': `<dialog id="d"><form method="dialog"><button aria-label="Close">x</button></form></dialog><script>d.addEventListener('close',()=>fetch('/opened'));d.showModal()</script>`,
   '/plain-menu': form(`<button class="menu-toggle" onclick="fetch('/opened');event.preventDefault()">Menu</button>`),
@@ -59,11 +60,26 @@ for (const path of Object.keys(PAGES)) {
 }
 
 test('a cookie notice whose form was refused is not measured as the design', { timeout: 60_000 }, async () => {
-  const notice = `<div style="position:fixed;bottom:0">${form('<p>We use cookies</p><button class="accept" style="background:#ffeb3b;padding:20px">Accept</button>')}</div>`;
+  const notice = `<form action="/sent" method="post" style="position:fixed;bottom:0"><p>We use cookies</p><input type="hidden" name="q"><button class="accept" style="background:#ffeb3b;padding:20px">Accept</button></form>`;
   PAGES['/notice'] = `${notice}<button style="background:#1144cc;color:#fff;padding:20px">Buy</button>`;
   const { colors } = await extractBranding(`${origin}/notice`, spinner, browser, { navigationTimeout: 60000 });
   const palette = colors!.palette.map((c) => c.normalized);
   assert.ok(palette.includes('#1144cc') && !palette.includes('#ffeb3b'), palette.join(' '));
+});
+
+for (const [name, page] of [
+  ['a form around the whole page', form('<header>Logo</header><p id="kept">Welcome</p><div style="position:fixed;bottom:0">We use cookies <input type="submit" value="Accept"></div><footer>Cookie policy</footer>')],
+  ['a sticky header with the notice in it', `<header id="kept" style="position:sticky;top:0">Logo<nav>Docs</nav>${form('We use cookies <button class="accept">Accept</button>')}</header>`],
+  ['a fixed app around the notice', `<div id="kept" style="position:fixed;inset:0"><nav>Docs</nav>${form('We use cookies <button class="accept">Accept</button>')}</div>`],
+  ['a sign-in dialog', `<div role="dialog" id="kept">${form('We use cookies <input type="password"><button class="accept">Accept</button>')}</div>`],
+]) test(`a refused notice does not take ${name} with it`, { timeout: 60_000 }, async () => {
+  const tab = await browser.newPage();
+  await tab.setContent(page);
+  await blockFormSubmits(tab);
+  await dismissConsent(tab);
+  await removeConsent(tab);
+  assert.equal(await tab.locator('#kept').count(), 1);
+  await tab.context().close();
 });
 
 test('a consent form that was not sent is not reported as dismissed', { timeout: 60_000 }, async () => {
