@@ -34,6 +34,10 @@ const PAGES: Record<string, string> = {
   '/other-realm': `<iframe id="i"></iframe><script>{const f=i.contentDocument.createElement('form');f.action='/sent';f.innerHTML='<button class="accept-all">Accept</button>';document.body.append(f)}</script>`,
   '/other-realm-root': `<iframe id="i"></iframe><x-m class="cc-accept">Accept</x-m><script>{const m=document.querySelector('x-m'),r=i.contentWindow.Element.prototype.attachShadow.call(m,{mode:'closed'});r.innerHTML='<form><button>Accept</button></form><slot></slot>';r.querySelector('form').onsubmit=(e)=>{e.preventDefault();fetch('/sent',{method:'POST'})};m.onclick=()=>r.querySelector('button').click()}</script>`,
   '/written-frame': `<iframe id="i" width="600" height="300"></iframe><script>onload=()=>{const d=i.contentDocument;d.open();d.write(${JSON.stringify('<form action="/sent"><button class="accept-all">Accept</button></form>')});d.close()}</script>`,
+  '/click-writes-frame': `<button class="accept-all" onclick='const i=document.createElement("iframe");document.body.append(i);const d=i.contentDocument;d.open();d.write("<form action=/sent><button id=b>Send</button></form>");d.close();d.getElementById("b").click()'>Accept</button>`,
+  '/click-writes-only': `<button class="accept-all" onclick='const i=document.createElement("iframe");document.body.append(i);const d=i.contentDocument;d.write("<form action=/sent><button id=b>Send</button></form>");d.getElementById("b").click()'>Accept</button>`,
+  '/click-writes-script': `<button class="accept-all" onclick='const i=document.createElement("iframe");document.body.append(i);i.contentDocument.write("<form action=/sent><button id=b>Send</button></form><script>addEventListener(\\"submit\\",(e)=>e.stopImmediatePropagation(),true);b.click()<\\/script>")'>Accept</button>`,
+  '/click-writelns-script': `<button class="accept-all" onclick='const i=document.createElement("iframe");document.body.append(i);i.contentDocument.writeln("<form action=/sent><button id=b>Send</button></form><script>addEventListener(\\"submit\\",(e)=>e.stopImmediatePropagation(),true);b.click()<\\/script>")'>Accept</button>`,
   '/own-tag': `<form is="my-form" id="f" action="/sent"><button class="accept-all" type="button" onclick="f.submit()">Accept</button></form><script>customElements.define('my-form',class extends HTMLFormElement{get [Symbol.toStringTag](){return 'MyForm'}},{extends:'form'})</script>`,
   '/two-buttons': `${form('<button id="accept" class="accept agree" onclick="fetch(\'/accept?\' + Math.random())">Accept</button>')}<p>cookies</p><button onclick="fetch('/other')">Continue with Google</button>`,
   '/native-dialog': `<dialog id="d"><form method="dialog"><button aria-label="Close">x</button></form></dialog><script>d.addEventListener('close',()=>fetch('/opened'));d.showModal()</script>`,
@@ -123,4 +127,20 @@ test('until our own clicks begin, the page sends its forms and its functions loo
   await page.evaluate(() => document.forms[0].requestSubmit());
   await page.waitForURL('**/sent');
   await page.context().close();
+});
+
+test('while the guard is on, a page still writes exactly the text it asked for', async () => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(`${origin}/two-buttons`);
+  await blockFormSubmits(page);
+  const written = await page.evaluate(() => {
+    const frame = document.body.appendChild(document.createElement('iframe'));
+    const doc = frame.contentDocument!;
+    doc.writeln('<pre>a');
+    doc.writeln('b</pre>');
+    return doc.querySelector('pre')!.textContent;
+  });
+  assert.equal(written, 'a\nb');
+  await context.close();
 });

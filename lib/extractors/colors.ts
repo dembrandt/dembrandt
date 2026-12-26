@@ -309,11 +309,12 @@ export async function extractColors(page) {
 
     // Boxes of one size in many different fills are a chart of colours, wherever each one sits in the tree.
     // No colour stands out in a chart. Links and buttons are used, not shown.
+    const pressed = (el: Element) => !!el.closest('a, button, [role="button"]') || /(^|\s)([Bb]tn|[Bb]utton|[Cc]ta|BTN|BUTTON|CTA)(?![a-z])/.test(el.getAttribute('class') ?? '');
     const boxKey = (el: Element, rect: DOMRect) => `${el.tagName} ${Math.round(rect.width)} ${Math.round(rect.height)}`;
     const boxFills = new Map<string, Map<string, number>>();
     for (const el of elements) {
       const fill = getComputedStyle(el).backgroundColor;
-      if (!isOpaque(toLegacy(fill)) || el.closest('a, button, [role="button"]')) continue;
+      if (!isOpaque(toLegacy(fill)) || pressed(el)) continue;
       const rect = el.getBoundingClientRect();
       if (!rect.width || !rect.height) continue;
       const fills = boxFills.get(boxKey(el, rect)) ?? new Map<string, number>();
@@ -324,7 +325,7 @@ export async function extractColors(page) {
       const count = uses.reduce((sum, n) => sum + n, 0);
       return uses.length >= 10 && uses.length * 3 >= count && Math.max(...uses) <= Math.max(2, count * 0.15);
     }).map(([key]) => key));
-    const inColorChart = (el: Element, rect: DOMRect) => charts.size > 0 && charts.has(boxKey(el, rect)) && !el.closest('a, button, [role="button"]');
+    const inColorChart = (el: Element, rect: DOMRect) => charts.size > 0 && charts.has(boxKey(el, rect)) && !pressed(el);
 
     // A palette being documented is not a palette being used. Swatch strips,
     // colour labels and code samples paint real pixels that carry no brand
