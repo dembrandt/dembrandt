@@ -36,6 +36,10 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.41.0 — no field changes. BEHAVIOR: a contrast pair keeps the direction most of
+ *          its text has. A header of icon buttons is measured, and the menu link to
+ *          the page itself is the current one when no other mark says so. The fill of
+ *          a skip link that waits out of sight is not counted as a color.
  *  1.40.0 — components: `cards` (drawn boxes the page repeats, with title and body
  *          type, padding, columns and gap) and `navigation` (header, sidebar and
  *          footer, with their most common link and the marked current one). Both
@@ -469,7 +473,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.40.0';
+export const SCHEMA_VERSION = '1.41.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';

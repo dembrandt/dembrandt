@@ -61,3 +61,14 @@ test('a pale grey button does not beat the black ones as primary', { timeout: 60
   const dark = await on(`<style>body{background:#111!important}</style>${button('#eeeeee', 2)}${button('#000', 2)}`, extractColors);
   assert.equal(dark.semantic.primary, 'rgb(238, 238, 238)');
 });
+
+test('a skip link that waits out of sight is not the primary color', { timeout: 60_000 }, async () => {
+  const skip = (hide: string) => `<div style="${hide}"><a class="btn" href="#main" style="display:inline-block;background:#4c0bce;color:#fff;padding:10px 20px">Skip to content</a></div>`;
+  const start = '<a class="btn" href="/start" style="display:inline-block;background:#7740ff;color:#fff;padding:10px 20px">Start</a>';
+  for (const hide of ['position:absolute;width:1px;height:1px;overflow:hidden;background:#4c0bce', 'position:absolute;top:-200px', 'position:absolute;left:-9999px']) {
+    assert.equal((await on(skip(hide).repeat(2) + start, extractColors)).semantic.primary, 'rgb(119, 64, 255)', hide);
+  }
+  const inScroller = `<div style="height:200px;overflow:auto" id="s">${start.replace('/start', '#start').repeat(2)}<div style="height:900px"></div></div>`;
+  const scrolled = await on(inScroller, async (page) => { await page.evaluate(() => { document.getElementById('s').scrollTop = 500; }); return extractColors(page); });
+  assert.equal(scrolled.semantic.primary, 'rgb(119, 64, 255)');
+});

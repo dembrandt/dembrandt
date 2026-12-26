@@ -164,3 +164,57 @@ test('a pseudo-element that is not drawn does not count as the background', { ti
   }
   assert.deepEqual(await pairs('background:linear-gradient(#000,#fff)'), [1]);
 });
+
+test('a header of icon buttons on a phone is read', { timeout: 60_000 }, async () => {
+  const { navigation } = await measured('<body style="margin:0"><header style="height:64px;background:#123456"><a href="/" aria-label="Home"><svg width="24" height="24"></svg></a><button aria-label="Open menu"><svg width="24" height="24"></svg></button></header><main>Text</main>');
+  assert.deepEqual(navigation.map(({ region, box, backgroundColor, links }) => [region, box.height, backgroundColor, links]), [['header', 64, 'rgb(18, 52, 86)', 0]]);
+  assert.deepEqual(navigation[0].states, { default: {} });
+});
+
+test('the menu link to the page itself is the current one', { timeout: 60_000 }, async () => {
+  const current = async (address: string, html: string) => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body: html }));
+    await page.goto('http://docs.test' + address);
+    const [bar] = await extractNavigation(page);
+    const label = await page.evaluate((color) => [...document.querySelectorAll('a')].find((a) => getComputedStyle(a).color === color)?.textContent ?? null, bar.current?.color ?? '');
+    await page.close();
+    return label;
+  };
+  const menu = (...links: [string, string, string?][]) => links.map(([href, label, more], i) => `<a style="display:inline-block;height:60px;color:rgb(${i + 1},0,0)" href="${href}" ${more ?? ''}>${label}</a>`).join(' ');
+  const header = (...links: [string, string, string?][]) => `<body style="margin:0"><header style="height:64px">${menu(...links)}</header>`;
+  assert.equal(await current('/docs/b', `<aside style="width:240px;height:400px">${menu(['/docs/a', 'Alpha'], ['/docs/b/', 'Beta'], ['/docs/b#part', 'Part'], ['/docs/b?x=1', 'Query'], ['/docs/c', 'Gamma'])}</aside>`), 'Beta');
+  assert.equal(await current('/pricing', header(['/', 'Acme'], ['#', 'Products'], ['', 'More'], ['/docs', 'Docs'])), null);
+  assert.equal(await current('/pricing', header(['/', 'Acme'], ['/pricing', 'Pricing'], ['/docs', 'Docs'])), 'Pricing');
+  assert.equal(await current('/en/about', header(['/en', 'Acme'], ['/en/about', 'English'], ['/en/company', 'Company', 'class="active"'])), 'Company');
+  assert.equal(await current('/en/about', header(['/en', 'Acme'], ['/en/about', 'EN'], ['/fi/about', 'FI'])), null);
+  assert.equal(await current('/en/about', header(['/en', 'Acme'], ['/en/about', 'English'], ['/fi/about', 'Suomi'])), null);
+  assert.equal(await current('/en', header(['/en', 'Acme'], ['/en/docs', 'Docs'])), null);
+  assert.equal(await current('/en', header(['#main', 'Skip'], ['/sale', 'Winter sale'], ['/en', 'Acme'], ['/en/docs', 'Docs'])), null);
+  assert.equal(await current('/app/#/users', header(['/', 'Acme'], ['/app/', 'Start'], ['#/users', 'Users'])), null);
+});
+
+test('a phone header is not given the look of a closed drawer or a hidden skip link', { timeout: 60_000 }, async () => {
+  const icons = '<a href="/" aria-label="Home"><svg width="24" height="24"></svg></a><button aria-label="Open menu"><svg width="24" height="24"></svg></button>';
+  const header = async (inside: string) => (await measured(`<body style="margin:0"><header style="height:64px;background:#101820">${icons}${inside}</header>`)).navigation[0];
+  for (const closed of ['visibility:hidden', 'opacity:0', 'top:100%', 'transform:translateX(-100%)']) {
+    assert.equal((await header(`<div style="position:fixed;top:0;left:0;width:100%;height:100%;background:#fff;${closed}"></div>`)).backgroundColor, 'rgb(16, 24, 32)', closed);
+  }
+  for (const box of ['position:absolute;top:-200px', 'position:absolute;width:1px;height:1px;overflow:hidden']) {
+    const { links, states } = await header(`<div style="${box}"><a href="#main">Skip to content</a></div>`);
+    assert.deepEqual([links, states], [0, { default: {} }], box);
+  }
+});
+
+test('a contrast pair keeps the direction most of its text has', { timeout: 60_000 }, async () => {
+  const page = await browser.newPage();
+  await page.setContent(`<div style="background:#123456;color:#fff"><p style="font-size:13px">One</p><p style="font-size:13px">Two</p><p style="font-size:14px">Three</p><p style="font-size:14px">Four</p></div>${'<p style="color:#123456;font-size:16px">Dark</p>'.repeat(3)}`);
+  const pairs = await extractWcagPairs(page);
+  await page.close();
+  assert.deepEqual(pairs.map(({ fg, bg, count }) => [fg, bg, count]), [['#ffffff', '#123456', 7]]);
+});
+
+test('a footer keeps the fill of a floated box that overflows it', { timeout: 60_000 }, async () => {
+  const { navigation } = await measured('<body style="margin:0"><main style="height:900px">Text</main><footer style="height:0"><div style="float:left;width:100%;background:#0a2540"><a href="/a" style="color:#fff">About</a> <a href="/b" style="color:#fff">Careers</a></div></footer>');
+  assert.equal(navigation.find(({ region }) => region === 'footer')?.backgroundColor, 'rgb(10, 37, 64)');
+});
