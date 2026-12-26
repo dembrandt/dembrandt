@@ -438,7 +438,7 @@ export async function extractTypography(page) {
       }
 
       const lines = lineHeights.get(key) ?? new Map<string | null, number>();
-      lineHeights.set(key, lines.set(lineHeightValue, (lines.get(lineHeightValue) ?? 0) + directTextLen));
+      lineHeights.set(key, lines.set(lineHeightValue, (lines.get(lineHeightValue) ?? 0) + (Number(lineHeightValue) > 2.5 ? 0 : directTextLen)));
       if (seen.has(key)) {
         // First occurrence still defines the style, but how often it recurs is
         // the only evidence that separates a real type token from one element
@@ -464,7 +464,7 @@ export async function extractTypography(page) {
       });
     });
 
-    // One size can be set on several line heights: the menu's, a label's, the paragraphs'. The style carries the one most text is set on.
+    // One size can be set on several line heights: the menu's, a label's, the paragraphs'. The style carries the one most text is set on; one far taller than the text only centres a label.
     for (const [key, lines] of lineHeights) seen.get(key).lineHeight = [...lines].reduce((most, next) => next[1] > most[1] ? next : most)[0];
 
     const result = Array.from(seen.values()).sort((a, b) => {

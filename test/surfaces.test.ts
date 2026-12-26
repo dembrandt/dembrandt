@@ -263,7 +263,7 @@ test('a page cannot make the rows of a header something else than rows', { timeo
 });
 
 test('a menu link looks like the words in it, not like the link around them', { timeout: 60_000 }, async () => {
-  const { navigation } = await measured('<style>a{color:#222;font:400 16px Arial} a span{color:#3c3c43;font:500 13px Arial} a:hover span{color:#42b883} a[aria-current] span{color:#0a7}</style><body style="margin:0"><header style="height:60px;background:#fff"><a href="/a"><span>Docs</span></a> <a href="/b"><span>Team</span></a> <a href="/c" aria-current="page"><span>Blog</span></a></header>');
+  const { navigation } = await measured(`<style>a{color:#222;font:400 16px Arial} a span{color:#3c3c43;font:500 13px Arial} a:hover span{color:#42b883} a[aria-current] span{color:#0a7}</style><body style="margin:0"><header style="height:60px;background:#fff"><a href="/a"><span>Docs</span></a> <a href="/b"><span>Team</span></a> <a href="/c" aria-current="page"><span>Blog</span></a>${'<a href="/x" aria-label="Code"><svg width="20" height="20"></svg></a> '.repeat(4)}</header>`);
   const { states, current } = navigation[0];
   assert.deepEqual([states.default?.fontSize, states.default?.fontWeight, states.default?.color], ['13px', '500', 'rgb(60, 60, 67)']);
   assert.equal(states.hover?.color, 'rgb(66, 184, 131)');

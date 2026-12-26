@@ -190,7 +190,8 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
     const describe = (region: string, el: HTMLElement) => {
       const links = linksIn(el);
       const plain = links.filter((a) => a.matches('a[href]') && clear(getComputedStyle(a).backgroundColor) && a.getAttribute('aria-current') !== 'page');
-      const common = most(plain.length ? plain : links, (a) => Object.values(textLook(deepest(a))).join('|'));
+      const worded = plain.filter((a) => words(a));
+      const common = most(worded.length ? worded : plain.length ? plain : links, (a) => Object.values(textLook(deepest(a))).join('|'));
       const marked = links.filter((a) => a.matches('[aria-current="page"], [aria-current="true"]') && !(a.querySelector('svg, img') && ((a as HTMLAnchorElement).pathname === '/' || a.getAttribute('href') === '/')));
       const named = links.filter((a) => [a, a.closest('li')].some((n) => n && el.contains(n) && /(^|[\s_-])(active|current|selected)(\s|$)/.test(n.getAttribute('class') ?? '')));
       const current = marked[0] ?? (named.length === 1 ? named[0] : pageLink(el, links, region));
