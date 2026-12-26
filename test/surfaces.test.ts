@@ -271,12 +271,14 @@ test('a menu link looks like the words in it, not like the link around them', { 
 });
 
 test('links to parts of the home page are menu links, not the logo', { timeout: 60_000 }, async () => {
-  const page = await browser.newPage();
-  await page.route('https://one.test/', (route) => route.fulfill({ contentType: 'text/html', body: '<body style="margin:0"><header style="height:60px;font:14px Arial"><a href="/" style="font-size:20px">One</a> <a href="#a" style="color:#666">Features</a> <a href="#b" style="color:#666">Pricing</a> <a href="/login" style="font:700 18px Arial;color:#000">Log in</a></header>' }));
-  await page.goto('https://one.test/');
-  const [header] = await extractNavigation(page);
-  await page.close();
-  assert.equal(header.states.default?.fontSize, '14px');
+  for (const mark of ['#', '?page=']) {
+    const page = await browser.newPage();
+    await page.route('https://one.test/', (route) => route.fulfill({ contentType: 'text/html', body: `<body style="margin:0"><header style="height:60px;font:14px Arial"><a href="/" style="font-size:20px">One</a> <a href="${mark}a" style="color:#666">Features</a> <a href="${mark}b" style="color:#666">Pricing</a> <a href="/login" style="font:700 18px Arial;color:#000">Log in</a></header>` }));
+    await page.goto('https://one.test/');
+    const [header] = await extractNavigation(page);
+    await page.close();
+    assert.equal(header.states.default?.fontSize, '14px');
+  }
 });
 
 test('a card that is a link keeps the hover of its title, whatever its text does', { timeout: 60_000 }, async () => {

@@ -178,7 +178,14 @@ export async function extractTypography(page) {
     // Text a reader sees. A line far taller than its text only centres a label, unless the text runs over several.
     const read = (el: Element, line: number, size: number) => {
       const box = el.getBoundingClientRect();
-      return el.checkVisibility() && box.width > 2 && (el.parentElement?.getBoundingClientRect().width ?? 9) > 2 && !(line > size * 2.5 && box.height < line * 1.5);
+      if (!el.checkVisibility() || box.width <= 2 || line > size * 2.5 && box.height < line * 1.5) return false;
+      for (let n = el.parentElement, up = 0; n && up < 4; n = n.parentElement, up++) {
+        const { width, height } = n.getBoundingClientRect();
+        if (width > 2 && height > 2) continue;
+        const { overflow, display } = getComputedStyle(n);
+        if (overflow !== 'visible' && display !== 'contents') return false;
+      }
+      return true;
     };
     const lineHeights = new Map<string, Map<string | null, number>>();
     const variationSettings: string[] = [];

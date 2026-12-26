@@ -193,7 +193,7 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
       const links = linksIn(el);
       const plain = links.filter((a) => a.matches('a[href]') && clear(getComputedStyle(a).backgroundColor) && a.getAttribute('aria-current') !== 'page');
       // Icons can carry words for screen readers only, and the logo is not a menu link.
-      const worded = plain.filter((a) => words(a) && [...a.childNodes].some((c) => c.nodeType === 3 ? c.textContent!.trim() : c instanceof Element && words(c) && seen(c)) && !((a as HTMLAnchorElement).origin === location.origin && (a as HTMLAnchorElement).pathname === '/' && !(a as HTMLAnchorElement).hash));
+      const worded = plain.filter((a) => words(a) && [...a.childNodes].some((c) => c.nodeType === 3 ? c.textContent!.trim() : c instanceof Element && words(c) && seen(c)) && !((a as HTMLAnchorElement).origin === location.origin && (a as HTMLAnchorElement).pathname === '/' && !(a as HTMLAnchorElement).hash && !(a as HTMLAnchorElement).search));
       const common = most(worded.length ? worded : plain.length ? plain : links, (a) => Object.values(textLook(deepest(a))).join('|'));
       const marked = links.filter((a) => a.matches('[aria-current="page"], [aria-current="true"]') && !(a.querySelector('svg, img') && ((a as HTMLAnchorElement).pathname === '/' || a.getAttribute('href') === '/')));
       const named = links.filter((a) => [a, a.closest('li')].some((n) => n && el.contains(n) && /(^|[\s_-])(active|current|selected)(\s|$)/.test(n.getAttribute('class') ?? '')));
