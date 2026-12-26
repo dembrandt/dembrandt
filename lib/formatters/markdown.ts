@@ -32,10 +32,16 @@ export const DESIGN_MD_TARGET_SPEC = '0.5';
 
 /** Page text stays on one line, so a site cannot write headings of its own into the file. */
 function singleLine(value: any): any {
-  if (typeof value === 'string') return value.replace(/[\p{Cc}\p{Cf}\u2028\u2029<>`]+/gu, ' ').slice(0, 300);
+  if (typeof value === 'string') return value.replace(/[\p{Cc}\p{Cf}\u2028\u2029<>`]+/gu, ' ').slice(0, 2000);
   if (Array.isArray(value)) return value.filter((entry) => entry != null).map(singleLine);
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, singleLine(child)]));
   return value;
+}
+
+/** A name the page chose: letters and simple punctuation, and too short to hold instructions. */
+function plainName(value, limit = 60) {
+  const words = String(value ?? '').replace(/[^\p{L}\p{M}\p{N} .,&'’|:·+!?_-]+/gu, ' ').replace(/ +/g, ' ').trim();
+  return words.length <= limit && words.split(' ').length <= 8 ? words : '';
 }
 
 export function generateDesignMd(extraction: any, options: { version?: string } = {}) {
@@ -85,14 +91,14 @@ function getDomain(result) {
 }
 
 function getName(result, domain) {
-  return result.siteName?.trim() || domain;
+  return plainName(result.siteName) || domain;
 }
 
 function buildOverviewSection(domain, result) {
   const day = /^\d{4}-\d{2}-\d{2}/.exec(result.extractedAt ?? '')?.[0];
   const { width, height } = result.meta?.viewport ?? {};
   const measured = day ? ` Measured on ${day}${Number.isFinite(width) && Number.isFinite(height) ? ` at ${width}x${height} px` : ''}.` : '';
-  return `## Overview\nDesign tokens extracted from ${domain}. The YAML front matter contains machine-readable values observed by Dembrandt when available; the sections below summarize the extracted evidence without redesigning or correcting the source site.${measured} Cards, navigation and the phone layout are not measured: do not present values for them as the site's own.`;
+  return `## Overview\nDesign tokens extracted from ${domain}. The YAML front matter contains machine-readable values observed by Dembrandt when available; the sections below summarize the extracted evidence without redesigning or correcting the source site.${measured} ${width <= 500 ? 'Cards and navigation' : 'Cards, navigation and the phone layout'} are not measured: do not present values for them as the site's own.`;
 }
 
 function buildColorRoles(result) {
@@ -165,7 +171,7 @@ function buildColorRoles(result) {
       return null;
     };
 
-    if (!roles.primary) roles.primary = pick(byRank);
+    if (!roles.primary && result.colors?.semanticEvidence?.primary?.decision !== 'refused') roles.primary = pick(byRank);
     roles.surface ??= roles.background ?? pick([...byLum].reverse());
     const readableText = roles.text && !(roles.surface && Math.abs(lumOf(roles.text) - lumOf(roles.surface)) < 0.3) ? roles.text : null;
     roles['on-surface'] ??= readableText ?? pick(roles.surface && lumOf(roles.surface) < 0.5 ? [...byLum].reverse() : byLum);
@@ -182,12 +188,20 @@ function buildColorRoles(result) {
   }) ?? {};
 }
 
+const ROLE_SIZES = {
+  headline: ['display', 'lg', 'md', 'sm', 'xs', 'xxs'],
+  label: ['lg', 'md', 'sm', 'xs', 'xxs'],
+  body: ['xxxl', 'xxl', 'xl', 'lg', 'md', 'sm', 'xs', 'xxs'],
+  code: ['xl', 'lg', 'md', 'sm', 'xs'],
+};
 const ROLE_LIMITS = { headline: 4, label: 3, body: 4, code: 2 };
+const MONOSPACE = /mono(?!t)|courier|consolas|menlo/i;
 
 /** One entry per look: the same font, size and weight in a link and a paragraph is one text style. */
 function textStyles(result) {
   const looks = new Map<string, { token: any; role: string; count: number; roleCount: number; caps: number }>();
   const styles = [...(result.typography?.styles ?? [])].sort((a, b) => (b.count ?? 0) - (a.count ?? 0));
+  const allMono = styles.every((style) => MONOSPACE.test(style.fontFamily ?? style.family ?? ''));
   for (const style of styles) {
     const token = compactObject({
       fontFamily: normalizeFontFamily(style.fontFamily ?? style.family),
@@ -199,7 +213,9 @@ function textStyles(result) {
     });
     if (!token || !token.fontFamily && !token.fontSize || parseFloat(token.fontSize) === 0) continue;
     const key = `${token.fontFamily}|${token.fontSize}|${token.fontWeight}`;
-    const role = typographyTokenName(style);
+    const named = typographyTokenName(style);
+    const role = !allMono && MONOSPACE.test(token.fontFamily) && !named.startsWith('headline') ? 'code-md' : named;
+    const title = role === 'headline-display' && parseFloat(token.fontSize) >= 24;
     const count = style.count || 1;
     const caps = style.transform === 'uppercase' ? count : -count;
     const look = looks.get(key);
@@ -207,27 +223,33 @@ function textStyles(result) {
     else {
       look.count += count;
       look.caps += caps;
-      if (role.startsWith('headline') && !look.role.startsWith('headline') && count * 2 >= look.roleCount) look.role = role;
+      if (title || role.startsWith('headline') && !look.role.startsWith('headline') && count * 2 >= look.roleCount) look.role = role;
     }
   }
   return [...looks.values()];
 }
 
-/** The most used look of each role and size takes the name. Other weights of that size are named in the prose. */
+/** The page title and the most used looks of each role, named from large to small. */
 function buildTypographyTokens(result) {
   const all = textStyles(result);
-  const kept = Object.entries(ROLE_LIMITS).flatMap(([group, limit]) => {
+  const px = (look) => parseFloat(look.token.fontSize) || 0;
+  const isTitle = (look) => look.role === 'headline-display' ? 1 : 0;
+  const named = Object.entries(ROLE_LIMITS).flatMap(([group, limit]) => {
     const sizes = new Map<string, any>();
-    for (const look of all.filter(({ role }) => role.startsWith(group)).sort((a, b) => b.count - a.count)) {
+    const looks = all.filter(({ role }) => role.startsWith(group)).sort((a, b) => isTitle(b) - isTitle(a) || b.count - a.count || px(b) - px(a));
+    for (const look of looks) {
       const key = `${look.token.fontFamily}|${look.token.fontSize}`;
-      if (!sizes.has(key)) sizes.set(key, look);
+      if (!sizes.has(key) && !(isTitle(look) && [...sizes.values()].filter(isTitle).length > 1)) sizes.set(key, look);
     }
-    return [...sizes.values()].slice(0, limit);
+    const kept = [...sizes.values()].slice(0, limit);
+    if (!kept.length) return [];
+    const step = (look) => ROLE_SIZES[group].indexOf(look.role.slice(group.length + 1));
+    const bySize = [...kept].sort((a, b) => px(b) - px(a) || step(a) - step(b));
+    const anchored = group === 'body' || group === 'code';
+    const first = anchored ? step(kept[0]) - bySize.indexOf(kept[0]) : Math.min(...kept.map(step));
+    return bySize.map((look, i) => ({ look, name: `${group}-${ROLE_SIZES[group][first + i]}` }));
   });
-  const usedNames = new Set();
-  const named = kept.map((look) => ({ look, name: uniqueTokenName(look.role, usedNames) }));
-  const px = ({ look }) => parseFloat(look.token.fontSize) || 0;
-  return Object.fromEntries(named.sort((a, b) => px(b) - px(a)).map(({ name, look }) => [name, look.token]));
+  return Object.fromEntries(named.sort((a, b) => px(b.look) - px(a.look)).map(({ name, look }) => [name, look.token]));
 }
 
 /** clamp() and em sizes compute to long fractions; a tenth of a pixel is finer than anyone can see. */
@@ -328,7 +350,7 @@ function plainLabel(text) {
   return [...words].slice(0, 30).join('').trim();
 }
 
-const CSS_WORD = /^(#[0-9a-f]{3,8}|[+-]?[\d.]+(e[+-]?\d+)?(px|r?em|%|deg|turn|m?s)?|none|inset|solid|dashed|dotted|double|groove|ridge|outset|transparent|underline|overline|line-through|wavy|(repeating-)?(linear|radial|conic)-gradient|to|at|from|top|right|bottom|left|center|circle|ellipse|matrix|translate|scale|rotate|cubic-bezier|steps|(jump-)?(start|end)|linear|ease(-in)?(-out)?)?$/i;
+const CSS_WORD = /^(#[0-9a-f]{3,8}|[+-]?[\d.]+(e[+-]?\d+)?(px|r?em|%|deg|turn|m?s)?|none|inset|solid|dashed|dotted|double|groove|ridge|outset|transparent|in|oklab|oklch|srgb(-linear)?|lab|lch|hsl|hwb|display-p3|longer|shorter|hue|underline|overline|line-through|wavy|(repeating-)?(linear|radial|conic)-gradient|to|at|from|top|right|bottom|left|center|circle|ellipse|matrix|translate|scale|rotate|cubic-bezier|steps|(jump-)?(start|end)|linear|ease(-in)?(-out)?)?$/i;
 
 /** The page controls these strings and an agent reads the file, so anything that is not plain CSS is left out. */
 function css(value) {
@@ -364,6 +386,10 @@ function describeState(name, changes) {
   return parts.length ? `${name}: ${parts.join(', ')}` : null;
 }
 
+function radiusText(value) {
+  return css(value).replace(/\S*e\+\d+px/gi, '9999px');
+}
+
 function mostUsedValue(list) {
   return css((Array.isArray(list) ? [...list] : []).sort((a, b) => (b.count ?? 0) - (a.count ?? 0))[0]?.value);
 }
@@ -385,13 +411,13 @@ function buildColorsSection(colorRoles, evidence?: Record<string, SemanticEviden
   for (const [role, hex] of (Object.entries(colorRoles) as any[])) {
     const ev = evidence?.[role];
     const why = ev?.decision === 'elected'
-      ? `Elected: ${ev.reason}${ev.tokens.length ? ` (${ev.tokens.slice(0, 2).join(', ')})` : ''}.`
+      ? `Elected: ${ev.reason}${ev.tokens.length ? ` (${ev.tokens.filter((token) => /^--[\w-]{1,60}$/.test(token)).slice(0, 2).join(', ')})` : ''}.`
       : "Observed color token extracted from the site's palette, semantic CSS, or component styles.";
     lines.push(`- **${titleize(role)}** (${hex}): ${why}`);
   }
   const refused = evidence?.primary?.decision === 'refused' ? evidence.primary : null;
   if (refused && !colorRoles.primary) {
-    const candidates = refused.alternates.length ? ` Candidates: ${refused.alternates.map((a) => a.color).join(', ')}.` : '';
+    const candidates = refused.alternates.length ? ` Candidates: ${refused.alternates.map((a) => css(a.color)).filter(Boolean).join(', ')}.` : '';
     lines.push(`- **Primary**: not elected, ${refused.reason}.${candidates}`);
   }
   if (pairs?.length) {
@@ -414,22 +440,29 @@ function buildTypographySection(result, typographyTokens) {
   }
   const shown = new Set((Object.values(typographyTokens) as any[]).map((token) => `${token.fontFamily}|${token.fontSize}`));
   const left = new Set(all.map(({ token }) => `${token.fontFamily}|${token.fontSize}`).filter((key) => !shown.has(key))).size;
-  if (left) lines.push(`- **Less used**: ${left} more font and size combinations were measured and are left out here`);
+  if (left) lines.push(`- **Not listed**: ${left} more measured font and size combinations`);
 
   if (result.typography?.sources?.googleFonts?.length) {
-    lines.push(`- **Font source**: Google Fonts (${result.typography.sources.googleFonts.join(', ')})`);
+    lines.push(`- **Font source**: Google Fonts (${result.typography.sources.googleFonts.map((font) => plainName(font, 40)).filter(Boolean).join(', ')})`);
   }
 
-  if (result.typography?.sources?.urls?.length) {
-    lines.push(`- **Font URLs**: ${result.typography.sources.urls.join(', ')}`);
-  }
+  const files = [...new Set((result.typography?.sources?.urls ?? []).map(fontFile).filter(Boolean))];
+  if (files.length) lines.push(`- **Font URLs**: ${files.slice(0, 4).join(', ')}${files.length > 4 ? ` and ${files.length - 4} more` : ''}`);
 
   return lines.join('\n');
 }
 
+function fontFile(value) {
+  if (!URL.canParse(value)) return null;
+  const { protocol, origin, pathname, search, hostname } = new URL(value);
+  if (!/^https?:$/.test(protocol)) return null;
+  const file = `${origin}${pathname}${hostname === 'fonts.googleapis.com' ? search : ''}`;
+  return file.length <= 300 ? file : null;
+}
+
 function buildLayoutSection(result, spacingTokens) {
-  const scale = result.spacing?.scaleType ? `${result.spacing.scaleType} spacing scale` : null;
-  const breakpoints = (result.breakpoints ?? []).map(bp => bp.px).filter(Boolean).slice(0, 6);
+  const scale = plainName(result.spacing?.scaleType, 30) ? `${plainName(result.spacing.scaleType, 30)} spacing scale` : null;
+  const breakpoints = (result.breakpoints ?? []).map(bp => css(bp.px)).filter(Boolean).slice(0, 6);
   const lines = ['## Layout'];
 
   if (scale) {
@@ -464,15 +497,18 @@ function buildShapesSection(roundedTokens) {
 function buildComponentsSection(result, colorRoles) {
   const lines = ['## Components'];
 
-  const buttons = visibleButtons(result, colorRoles).slice(0, 8);
+  const visible = visibleButtons(result, colorRoles);
+  const buttons = visible.slice(0, 8);
   const plain = firstButton(result.components?.buttons);
   if (!buttons.length && plain) buttons.push({ look: plain, height: plain.box?.height, states: plain.states, label: '' });
   buttons.forEach(({ look, height, states, label }, i) => {
     const parts = [
-      ['radius', css(look.borderRadius)],
+      ['radius', radiusText(look.borderRadius)],
       ['background', css(look.backgroundImage) || solidFill(look)],
       ['text', css(look.color ?? look.textColor)],
       ['padding', css(look.padding)],
+      ['font size', oneDecimal(normalizeDimension(look.fontSize))],
+      ['weight', normalizeFontWeight(look.fontWeight)],
       ['height', renderableHeight({ height }) && `${renderableHeight({ height })}px`],
       ['border', drawnBorder(look.border) && css(look.border)],
       ['shadow', shadow(look.boxShadow).replace(/^none$/, '')],
@@ -482,6 +518,8 @@ function buildComponentsSection(result, colorRoles) {
     lines.push(`- **${name}**: Observed sample${label ? ` "${label}"` : ''} with ${parts.join(', ')}${statesText(states)}`);
   });
 
+  if (visible.length > 8) lines.push(`- **More buttons**: ${visible.length - 8} more measured button styles are not listed`);
+
   const input = firstInput(result.components?.inputs);
   if (input) {
     const inp = input.states?.default ?? input;
@@ -490,7 +528,7 @@ function buildComponentsSection(result, colorRoles) {
     if (css(inp.borderRadius)) parts.push(`${css(inp.borderRadius)} radius`);
     if (!/^(none)?$/.test(shadow(inp.boxShadow))) parts.push(`shadow ${shadow(inp.boxShadow)}`);
     if (renderableHeight(input.box)) parts.push(`${renderableHeight(input.box)}px height`);
-    if (parts.length && input.types?.length > 1) parts.push(`types ${input.types.join(', ')}`);
+    if (parts.length && input.types?.length > 1) parts.push(`types ${input.types.filter((type) => /^[a-z-]{1,20}$/.test(type)).join(', ')}`);
     if (parts.length) {
       lines.push(`- **Inputs**: Observed sample with ${parts.join(', ')}${statesText(input.states)}`);
     }
@@ -498,7 +536,10 @@ function buildComponentsSection(result, colorRoles) {
 
   for (const link of (Array.isArray(result.components?.links) ? result.components.links : []).slice(0, 4)) {
     const color = css(link.color);
-    if (color && color !== 'transparent') lines.push(`- **Link**: text ${color}${statesText(link.states)}`);
+    if (color && color !== 'transparent') {
+      const fills = ['hover', 'active', 'focus'].some((state) => solidFill(link.states?.[state] ?? {}));
+      lines.push(`- **Link**: text ${color}${fills ? ', fill at rest not measured' : ''}${statesText(link.states)}`);
+    }
   }
 
   const [duration, easing] = [result.motion?.durations, result.motion?.easings].map(mostUsedValue);
@@ -516,7 +557,7 @@ function buildRulesSection(result, colorRoles) {
   if (main.length && main.length < buttons.length) {
     rules.push(`- Do: keep ${colorRoles.primary} for the main buttons. ${main.length} of ${buttons.length} measured button styles are filled with it${names ? `: ${names}` : ''}.`);
   }
-  const radii = new Set(buttons.map(({ look }) => css(look.borderRadius)));
+  const radii = new Set(buttons.map(({ look }) => radiusText(look.borderRadius)));
   if (buttons.length > 2 && radii.size === 1 && [...radii][0]) {
     rules.push(`- Do: use one button radius, ${[...radii][0]}. All ${buttons.length} measured button styles have it.`);
   }
@@ -561,22 +602,10 @@ function typographyTokenName(style) {
   if (normalized.some(c => /^h2$/.test(c) || c === 'heading-2')) return 'headline-lg';
   if (normalized.some(c => /^h3$/.test(c) || c === 'heading-3')) return 'headline-md';
   if (normalized.some(c => /^h[4-6]$/.test(c) || /^heading-[4-6]$/.test(c))) return 'headline-sm';
-  if (normalized.some(c => c === 'mono')) return 'code';
   if (normalized.some(c => c === 'button' || c === 'ui')) return 'label-lg';
   if (normalized.some(c => c === 'a' || c === 'link')) return 'label-md';
   if (normalized.some(c => c === 'caption')) return 'body-sm';
   return 'body-md';
-}
-
-function uniqueTokenName(baseName, usedNames) {
-  let name = sanitizeTokenName(baseName);
-  let suffix = 2;
-  while (usedNames.has(name)) {
-    name = `${sanitizeTokenName(baseName)}-${suffix}`;
-    suffix++;
-  }
-  usedNames.add(name);
-  return name;
 }
 
 function sanitizeTokenName(name) {
@@ -590,7 +619,7 @@ function sanitizeTokenName(name) {
 
 function normalizeFontFamily(value) {
   if (!value) return null;
-  return String(value).trim().replace(/\s+/g, ' ');
+  return plainName(value, 40) || null;
 }
 
 function normalizeFontFeature(value) {
@@ -627,7 +656,7 @@ function normalizeDimension(value) {
 function normalizeRadius(value) {
   if (value == null) return null;
   const raw = String(value).trim();
-  if (raw === '50%' || raw === '100%') return '9999px';
+  if (raw === '50%' || raw === '100%' || /^[\d.e+]+px$/i.test(raw) && parseFloat(raw) >= 1000) return '9999px';
   return normalizeDimension(raw);
 }
 
@@ -678,7 +707,7 @@ function hasElevationEvidence(result) {
 
 function firstButton(buttons) {
   if (!Array.isArray(buttons)) return null;
-  const normalized = buttons.map(button => ({ ...(button.states?.default ?? button), box: button.box }));
+  const normalized = buttons.filter((button) => !button.disabled).map(button => ({ ...(button.states?.default ?? button), box: button.box }));
   return normalized.find(button => button.backgroundColor && !isTransparentColor(button.backgroundColor))
   ?? normalized.find(button =>
     positiveDimension(button.borderRadius) ||
@@ -696,8 +725,8 @@ function firstButton(buttons) {
 
 function firstInput(inputs) {
   if (!inputs) return null;
-  if (Array.isArray(inputs)) return inputs[0] ?? null;
-  return inputs.text?.[0] ?? inputs.search?.[0] ?? (Object.values(inputs) as any[]).flat()[0] ?? null;
+  const all = Array.isArray(inputs) ? inputs : [inputs.text, inputs.search, ...Object.values(inputs)].flat();
+  return all.find((input) => input && !input.disabled) ?? null;
 }
 
 function compactObject(object) {
