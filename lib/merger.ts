@@ -10,6 +10,7 @@
 import { randomUUID } from 'node:crypto';
 import { coverageEntry, scopeOf, summarizeCoverage, type TokenScope } from './coverage.js';
 import { deltaE } from './colors.js';
+import { followPrimary } from './extractors/primary.js';
 import type { ColorOccurrence } from './types.js';
 import { applyBudget, computeMetrics, totalWords, WORD_FLOOR } from './voice/metrics.js';
 
@@ -49,20 +50,21 @@ function normalizeHex(c: string): string | null {
   return /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : null;
 }
 
-/** The homepage's colours, with the primary that more than half of the pages elect when the homepage stands alone. */
+const WEAK_RULES = ['token', 'chromatic', 'neutral-rescue-token', 'not-text', 'not-background', 'not-quiet-button'];
+
+/** The homepage's colours, with the primary that more than half of the pages elect when the homepage stands alone on weak evidence. */
 function withSharedPrimary(results) {
   const base = results[0].colors;
-  const elected = results.map((r) => ({ colors: r.colors, hex: normalizeHex(r.colors?.semantic?.primary ?? '') })).filter(({ hex }) => hex);
-  const agree = (hex: string) => elected.filter((other) => deltaE(hex, other.hex) < 10).length;
   const home = normalizeHex(base?.semantic?.primary ?? '');
-  if (!home || agree(home) > 1) return base;
-  const shared = elected.find(({ hex }) => agree(hex) * 2 > results.length);
+  const elected = results.map(({ colors }) => ({ colors, hex: normalizeHex(colors?.semantic?.primary ?? '') })).filter(({ hex }) => hex);
+  const agree = (hex: string) => elected.filter((other) => deltaE(hex, other.hex) < 10).length;
+  if (!home || agree(home) > 1 || !WEAK_RULES.includes(base.semanticEvidence?.primary?.rule)) return base;
+  const shared = elected.find(({ hex }) => agree(hex) * 2 > results.length)?.colors;
   if (!shared) return base;
-  const primary = shared.colors.semanticEvidence?.primary;
   return {
     ...base,
-    semantic: { ...base.semantic, primary: shared.colors.semantic.primary },
-    ...(base.semanticEvidence && primary && { semanticEvidence: { ...base.semanticEvidence, primary } }),
+    semantic: { ...base.semantic, primary: shared.semantic.primary },
+    semanticEvidence: { ...base.semanticEvidence, primary: shared.semanticEvidence?.primary },
   };
 }
 
@@ -150,7 +152,7 @@ function mergeColors(results) {
     }
   });
 
-  return {
+  const colors = {
     ...base,
     semantic,
     ...(Object.keys(semanticEvidence).length ? { semanticEvidence } : {}),
@@ -158,6 +160,8 @@ function mergeColors(results) {
     palette: merged,
     cssVariables,
   };
+  if (base !== results[0].colors) followPrimary(colors);
+  return colors;
 }
 
 function mergeTypography(results) {

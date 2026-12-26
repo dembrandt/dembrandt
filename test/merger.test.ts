@@ -708,10 +708,19 @@ test('mergeResults keeps the header that has links over one with icons only', ()
   assert.equal(merged.components.navigation[0].links, 4);
 });
 
-test('a crawl takes the primary most pages elect, unless another page agrees with the homepage', () => {
-  const merged = (...primaries: string[]) => mergeResults(primaries.map((primary, i) => page(`https://a.test/${i}`, { colors: { palette: [], semantic: { primary }, cssVariables: {} } }))).colors.semantic.primary;
-  assert.equal(merged('#0072c6', '#0000bf', '#0000bf'), '#0000bf');
-  assert.equal(merged('#0072c6', '#0000bf', '#0072c7'), '#0072c6');
-  assert.equal(merged('#0072c6', '#0000bf'), '#0072c6');
-  assert.equal(merged('#0072c6', '#0000bf', '#00aa00'), '#0072c6');
+test('a crawl takes the primary most pages elect when the homepage stands alone on usage', () => {
+  const merged = (rule: string, ...primaries: string[]) => mergeResults(primaries.map((primary, i) => page(`https://a.test/${i}`, { colors: {
+    palette: [{ color: primary, normalized: primary, count: 9, confidence: 'high', ...(i ? {} : { variantOf: 'primary' }) }],
+    semantic: { primary, ...(i ? {} : { accent: '#1010c0' }) }, cssVariables: {},
+    semanticEvidence: { primary: { decision: 'elected', rule: i ? 'token' : rule, reason: '', tokens: [], alternates: [] } },
+  } }))).colors;
+  assert.equal(merged('token', '#e11d48', '#0000bf', '#0000bf').semantic.primary, '#0000bf');
+  assert.equal(merged('class', '#e11d48', '#0000bf', '#0000bf').semantic.primary, '#e11d48');
+  assert.equal(merged('cta', '#e11d48', '#0000bf', '#0000bf').semantic.primary, '#e11d48');
+  assert.equal(merged('token', '#e11d48', '#0000bf', '#e11d49').semantic.primary, '#e11d48');
+  assert.equal(merged('token', '#e11d48', '#0000bf').semantic.primary, '#e11d48');
+  assert.equal(merged('token', '#e11d48', '#0000bf', '#00aa00').semantic.primary, '#e11d48');
+  const moved = merged('token', '#e11d48', '#0000bf', '#0000bf');
+  assert.equal(moved.semantic.accent, undefined);
+  assert.deepEqual(moved.palette.filter((c) => c.variantOf).map((c) => c.normalized), ['#0000bf']);
 });

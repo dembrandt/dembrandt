@@ -79,9 +79,9 @@ test('an accent with no token or CTA backing does not displace a neutral primary
 });
 
 const entry = (normalized: string, count: number, more = {}) => ({ color: normalized, normalized, count, confidence: 'high', sources: [], ...more });
-function settled(rule: string, primary: string, rest: { text?: string; background?: string }, palette: object[], tokens: string[] = [], buttons: string[] = []) {
+function settled(rule: string, primary: string, rest: { text?: string; background?: string }, palette: object[], tokens: string[] = [], buttons: object[] = []) {
   const colors = { semantic: { background: '#ffffff', ...rest, primary }, palette: [entry(primary, 40), ...palette], semanticEvidence: { primary: { decision: 'elected', rule, reason: '', tokens, alternates: [] } } };
-  settlePrimary(colors as never, buttons.map((backgroundColor) => ({ states: { default: { backgroundColor } } })));
+  settlePrimary(colors as never, buttons.map((look) => ({ states: { default: look } })));
   return `${colors.semantic.primary} ${colors.semanticEvidence.primary.rule}`;
 }
 const BLUE = entry('#0072ce', 21, { tokens: ['--pacific'] });
@@ -92,10 +92,28 @@ for (const [what, got, expected] of [
   ['navy copy gives way to a declared colour of the logo', () => settled('neutral-rescue-token', '#213547', { text: '#213547' }, [MARK]), '#42b883 not-text'],
   ['navy copy stays without a logo colour', () => settled('token', '#133174', { text: '#133174' }, [BLUE]), '#133174 token'],
   ['a brand that is dark by name stays', () => settled('token', '#101820', { text: '#101820' }, [BLUE], ['--brand-primary']), '#101820 token'],
-  ['a dark brand with a dark button stays', () => settled('token', '#101820', { text: '#101820' }, [BLUE], [], ['rgb(16, 24, 32)']), '#101820 token'],
+  ['a dark brand with a dark button stays', () => settled('token', '#101820', { text: '#101820' }, [BLUE], [], [{ backgroundColor: 'rgb(16, 24, 32)' }]), '#101820 token'],
   ['a colour seen once is no replacement', () => settled('token', '#101820', { text: '#101820' }, [{ ...BLUE, count: 1 }]), '#101820 token'],
   ['a sale colour is no replacement', () => settled('token', '#101820', { text: '#101820' }, [entry('#d92d20', 9, { tokens: ['--sale'] })]), '#101820 token'],
   ['the page background gives way to the logo', () => settled('class', '#16171d', { text: '#ffffff', background: '#16171d' }, [entry('#863bff', 10, { sources: ['logo'] })]), '#863bff not-background'],
   ['a pale button gives way to a declared colour', () => settled('cta', '#e0e5f5', { text: '#00002e' }, [BLUE]), '#0072ce not-quiet-button'],
   ['a button colour is kept', () => settled('cta', '#a72145', { text: '#101820' }, [MARK]), '#a72145 cta'],
+  ['a dark brand with an outlined button stays', () => settled('token', '#101820', { text: '#101820' }, [BLUE], [], [{ border: '1px solid rgb(16, 24, 32)' }]), '#101820 token'],
+  ['an outlined button beside a filled one in colour is the secondary one', () => settled('token', '#101820', { text: '#101820' }, [BLUE], [], [{ backgroundColor: 'rgb(0, 114, 206)', border: '0px solid rgb(16, 24, 32)' }, { border: '1px solid rgb(16, 24, 32)' }]), '#0072ce not-text'],
+  ['a border without width is no outline', () => settled('token', '#101820', { text: '#101820' }, [BLUE], [], [{ border: '0px none rgb(16, 24, 32)' }]), '#0072ce not-text'],
+  ['a see-through grey button is no brand', () => settled('token', '#101820', { text: '#101820' }, [BLUE], [], [{ backgroundColor: 'rgba(16, 24, 32, 0.05)' }]), '#0072ce not-text'],
+  ['a token named primary in camel case is the brand', () => settled('token', '#101820', { text: '#101820' }, [BLUE], ['--colorPrimary']), '#101820 token'],
+  ['a token for primary text is no brand', () => settled('token', '#101820', { text: '#101820' }, [BLUE], ['--text-primary']), '#0072ce not-text'],
+  ['a token used twice is no replacement', () => settled('token', '#101820', { text: '#101820' }, [entry('#ef4444', 2, { tokens: ['--color-red-500'] })]), '#101820 token'],
+  ['a colour name that only starts like a status is a colour', () => settled('token', '#101820', { text: '#101820' }, [entry('#7fff00', 9, { tokens: ['--chartreuse'] })]), '#7fff00 not-text'],
+  ['a class name with logo in it is not the logo', () => settled('token', '#133174', { text: '#133174' }, [entry('#e11d48', 9, { sources: ['dialogOpen', 'logout-box'] })]), '#133174 token'],
+  ['a colour that is not the copy stays, whatever the logo has', () => settled('token', '#0c66e4', { text: '#101820' }, [MARK]), '#0c66e4 token'],
+  ['a pale button beside a black one gives way to nothing', () => settled('cta', '#eeeeee', { text: '#111111' }, [BLUE], [], [{ backgroundColor: 'rgb(17, 17, 17)' }]), '#eeeeee cta'],
 ] as const) test(what, () => assert.equal(got(), expected));
+
+test('the evidence and the accent follow the primary', () => {
+  const colors = { semantic: { primary: '#101820', text: '#101820', background: '#ffffff', accent: '#7dd3fc' }, palette: [entry('#101820', 40), entry('#0284c7', 20, { tokens: ['--sky'] })], semanticEvidence: { primary: { decision: 'elected', rule: 'token', reason: '', tokens: [], alternates: [{ color: '#0284c7', count: 20, sources: [] }] } } };
+  settlePrimary(colors as never);
+  assert.equal(colors.semantic.accent, undefined);
+  assert.deepEqual(colors.semanticEvidence.primary.alternates.map(({ color }) => color), ['#101820']);
+});

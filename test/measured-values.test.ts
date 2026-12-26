@@ -75,6 +75,8 @@ for (const [title, url, homeLink, expected] of [
   ['Northwind | Pricing', 'https://nwt.com/pricing', '', 'Northwind'],
   ['</> acme - high power tools', 'https://acme.org/', '', 'acme'],
   ['.NET | Build', 'https://dot.net/', '', '.NET'],
+  ['Pricing | Vercel', 'https://vercel.com/pricing', '', 'Vercel'],
+  ['Welcome Break | Motorway services', 'https://wb.com/services', '', 'Welcome Break'],
 ] as const) test(`the site name in "${title}" is ${expected}`, () => assert.equal(siteNameFromTitle(title, url, homeLink), expected));
 
 async function measuredButton(html: string, csp = '') {
