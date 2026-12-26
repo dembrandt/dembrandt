@@ -8,6 +8,7 @@ import {
   fitPaintedBox,
   isLogoSized,
   isOwnBrandMark,
+  linksToAnotherSite,
   LOGO_HEURISTICS_SOURCE,
 } from '../lib/extractors/logo-heuristics.js';
 
@@ -279,4 +280,27 @@ test('LOGO_HEURISTICS_SOURCE re-hydrates to functions that behave identically', 
 
 test('LOGO_HEURISTICS_SOURCE is self-contained: no module refs leak in', () => {
   assert.ok(!/\bexports\b|\brequire\(|\bimport\b/.test(LOGO_HEURISTICS_SOURCE));
+});
+
+// ---- linksToAnotherSite ----------------------------------------------------
+test('linksToAnotherSite: a header icon that opens GitHub or a sponsor leaves the site', () => {
+  assert.equal(linksToAnotherSite('https://github.com/uswds/uswds', 'https://designsystem.digital.gov/'), true);
+  assert.equal(linksToAnotherSite('https://workos.com/', 'https://www.radix-ui.com/'), true);
+  assert.equal(linksToAnotherSite('https://github.com/acme/kit', 'https://acme.github.io/kit/'), true);
+  assert.equal(linksToAnotherSite('https://www.gsa.gov/', 'https://designsystem.digital.gov/'), true);
+});
+
+test('linksToAnotherSite: own pages, subdomains and a parent site that shares the name stay', () => {
+  for (const [href, page] of [
+    ['/', 'https://x.com/'], ['/docs', 'https://x.com/'], ['https://x.com/a', 'https://x.com/'],
+    ['https://acme.com/', 'https://docs.acme.com/'], ['https://www.atlassian.com/', 'https://atlassian.design/'],
+    ['https://www.microsoft.com/', 'https://fluent2.microsoft.design/'], ['https://spotify.com/', 'https://spotifydesign.com/'],
+  ]) assert.equal(linksToAnotherSite(href, page), false, `${href} from ${page}`);
+});
+
+test('linksToAnotherSite: links that are not web addresses, and bad input, never count', () => {
+  for (const href of ['mailto:a@b.com', 'javascript:void(0)', '#', '', null, undefined, 'https://']) {
+    assert.equal(linksToAnotherSite(href, 'https://x.com/'), false, String(href));
+  }
+  assert.equal(linksToAnotherSite('https://github.com/', 'not a url'), false);
 });

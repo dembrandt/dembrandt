@@ -183,6 +183,24 @@ export function isOwnBrandMark(altText: unknown, fileUrl: unknown, siteDomain: u
   return matches(fileName);
 }
 
+/**
+ * Does this link leave for another company's site? A header icon that opens GitHub is a
+ * link to GitHub, not the page's logo. A parent site that shares a name with the page
+ * (atlassian.design and atlassian.com) is not another site.
+ */
+export function linksToAnotherSite(href: unknown, pageUrl: unknown): boolean {
+  try {
+    const page = new URL(String(pageUrl));
+    const link = new URL(String(href ?? ''), page);
+    if (!/^https?:$/.test(link.protocol) || link.hostname === page.hostname) return false;
+    const names = (host: string) => host.toLowerCase().replace(/\.(github|gitlab)\.io$/, '.io').split('.').slice(0, -1)
+      .filter((l) => l.length > 1 && !/^(www|com?|org|net|gov|edu|ac)$/.test(l));
+    const ours = names(page.hostname);
+    return !names(link.hostname).some((l) => ours.some((o) => o === l
+      || (Math.min(o.length, l.length) >= 4 && (o.includes(l) || l.includes(o)))));
+  } catch { return false; }
+}
+
 // Serialized twins, injected into page.evaluate so the browser runs identical code.
 // Order matters only for readability; none reference each other.
 export const LOGO_HEURISTICS_SOURCE: string = [
@@ -193,4 +211,5 @@ export const LOGO_HEURISTICS_SOURCE: string = [
   fitPaintedBox,
   isLogoSized,
   isOwnBrandMark,
+  linksToAnotherSite,
 ].map((fn) => fn.toString()).join('\n\n');
