@@ -40,6 +40,9 @@
  *          separated rgb and 4-digit hex were written as black. A color that cannot be read is
  *          left out and named in $extensions `skippedColors`, and a line height the page left
  *          at normal is marked `assumed`.
+ *  1.37.0 — no field changes. BEHAVIOR: a mark in the header that links to another site
+ *          is a logo only when it is named as this site's own. `logo` can be null and
+ *          `logoInstances` shorter where a GitHub icon or a sponsor's mark was listed.
  *  1.36.0 — no field changes. BEHAVIOR: our clicks no longer send a form. A cookie
  *          notice over the page that is answered by sending a form is taken out
  *          unanswered; other gates of that kind stay open and are measured as they are.
