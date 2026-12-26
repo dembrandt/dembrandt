@@ -98,7 +98,7 @@ function buildOverviewSection(domain, result) {
   const day = /^\d{4}-\d{2}-\d{2}/.exec(result.extractedAt ?? '')?.[0];
   const { width, height } = result.meta?.viewport ?? {};
   const measured = day ? ` Measured on ${day}${Number.isFinite(width) && Number.isFinite(height) ? ` at ${width}x${height} px` : ''}.` : '';
-  return `## Overview\nDesign tokens extracted from ${domain}. The YAML front matter contains machine-readable values observed by Dembrandt when available; the sections below summarize the extracted evidence without redesigning or correcting the source site.${measured} ${width <= 500 ? 'Cards and navigation' : 'Cards, navigation and the phone layout'} are not measured: do not present values for them as the site's own.`;
+  return `## Overview\nDesign tokens extracted from ${domain}. The YAML front matter contains machine-readable values observed by Dembrandt when available; the sections below summarize the extracted evidence without redesigning or correcting the source site.${measured} ${width <= 500 ? 'The desktop layout' : 'The phone layout'} is not measured: do not present values for it as the site's own.`;
 }
 
 function buildColorRoles(result) {
@@ -307,6 +307,11 @@ function buildComponentTokens(result, colorRoles, roundedTokens) {
   };
   visibleButtons(result, colorRoles).slice(0, 8).forEach((button, i) => add(i ? `button-observed-${i + 1}` : 'button-observed', button));
 
+  list(result.components?.cards).forEach((card, i) => add(i ? `card-${i + 1}` : 'card', { look: { ...card.states?.default, color: card.title?.color }, states: card.states }));
+  for (const nav of list(result.components?.navigation)) {
+    if (/^(header|sidebar|footer)$/.test(nav.region)) add(nav.region, { look: { backgroundColor: nav.backgroundColor, color: nav.states?.default?.color }, height: nav.region === 'header' ? nav.box?.height : null });
+  }
+
   const input = firstInput(result.components?.inputs);
   if (input) {
     add('input-observed', { look: input.states?.default ?? input, height: input.box?.height, states: input.states });
@@ -390,6 +395,15 @@ function describeState(name, changes) {
 
 function radiusText(value) {
   return css(value).replace(/\S*e\+\d+px/gi, '9999px');
+}
+
+function list(value) {
+  return (Array.isArray(value) ? value : []).filter((entry) => entry && typeof entry === 'object');
+}
+
+function textLook(look) {
+  if (!look) return '';
+  return [normalizeFontFamily(look.fontFamily), css(look.fontSize), css(look.fontWeight), css(look.color)].filter(Boolean).join(' ');
 }
 
 function mostUsedValue(list) {
@@ -543,6 +557,41 @@ function buildComponentsSection(result, colorRoles) {
       lines.push(`- **Link**: text ${color}${fills ? ', fill at rest not measured' : ''}${statesText(link.states)}`);
     }
   }
+
+  for (const nav of list(result.components?.navigation)) {
+    const parts = [
+      ['height', nav.region !== 'footer' && Number.isFinite(nav.box?.height) && nav.box.height < 300 && `${nav.box.height}px`],
+      ['width', nav.region === 'sidebar' && Number.isFinite(nav.box?.width) && `${nav.box.width}px`],
+      ['background', solidFill(nav)],
+      ['border', css(nav.border)],
+      ['shadow', shadow(nav.boxShadow).replace(/^none$/, '')],
+      ['position', /^(sticky|fixed)$/.test(nav.position) && nav.position],
+      ['backdrop', nav.blur === true && 'blurred'],
+      ['links', textLook(nav.states?.default)],
+      ['link padding', css(nav.states?.default?.padding).replace(/^0px$/, '')],
+      ['smallest gap', css(nav.gap)],
+      ['current page', nav.current && [textLook(nav.current), solidFill(nav.current) && `on ${solidFill(nav.current)}`, css(nav.current.border) && `line ${css(nav.current.border)}`].filter(Boolean).join(' ')],
+    ].filter(([, value]) => value).map(([key, value]) => `${key} ${value}`);
+    const name = { header: 'Header', sidebar: 'Side navigation', footer: 'Footer' }[nav.region as string];
+    if (name && parts.length) lines.push(`- **${name}**: ${parts.join(', ')}${statesText(nav.states)}`);
+  }
+
+  list(result.components?.cards).forEach((card, i) => {
+    const look = card.states?.default ?? {};
+    const parts = [
+      ['radius', radiusText(look.borderRadius)],
+      ['background', solidFill(look)],
+      ['border', drawnBorder(look.border) && css(look.border)],
+      ['shadow', shadow(look.boxShadow).replace(/^none$/, '')],
+      ['padding', css(look.padding)],
+      ['title', textLook(card.title)],
+      ['text', textLook(card.body)],
+      ['columns', card.columns > 1 && String(card.columns)],
+      ['gap', css(card.gap)],
+    ].filter(([, value]) => value).map(([key, value]) => `${key} ${value}`);
+    const label = plainLabel(card.text);
+    if (parts.length) lines.push(`- **${i ? `Card ${i + 1}` : 'Card'}**: ${card.count} on the page${label ? `, such as "${label}"` : ''}, with ${parts.join(', ')}${card.isLink ? ', the whole card is a link' : ''}${statesText(card.states)}`);
+  });
 
   const [duration, easing] = [result.motion?.durations, result.motion?.easings].map(mostUsedValue);
   if (duration) lines.push(`- **Motion**: most common duration ${duration}${easing ? `, most common easing ${easing}` : ''}`);

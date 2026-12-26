@@ -279,12 +279,21 @@ function mergeComponentGroups(groupObjects) {
   return merged;
 }
 
+/** One entry per region, from the first page that has it: a site repeats its header and footer. */
+function mergeNavigation(results) {
+  const regions = new Map();
+  for (const entry of results.flatMap(r => r.components?.navigation || [])) if (!regions.has(entry.region)) regions.set(entry.region, entry);
+  return [...regions.values()];
+}
+
 function mergeComponents(results) {
   return {
     buttons: mergeComponentArray(results.map(r => r.components?.buttons || [])),
     inputs:  mergeComponentGroups(results.map(r => r.components?.inputs).filter(Boolean)),
     links:   mergeComponentArray(results.map(r => r.components?.links || [])),
     badges:  mergeComponentGroups(results.map(r => r.components?.badges).filter(Boolean)),
+    cards:   mergeComponentArray(results.map(r => r.components?.cards || [])),
+    navigation: mergeNavigation(results),
   };
 }
 

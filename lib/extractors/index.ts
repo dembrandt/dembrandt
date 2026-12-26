@@ -38,6 +38,7 @@ import {
 import { guardExtractor } from './guard.js';
 import { throwIfBlocked } from './block-page.js';
 import { dismissConsent, removeConsent } from './consent.js';
+import { extractCards, extractNavigation } from './surfaces.js';
 import { blockFormSubmits } from './submit-guard.js';
 import { switchToDark } from './color-scheme.js';
 import { stayOnPage } from './stay-on-page.js';
@@ -892,6 +893,8 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       buttons,
       links,
       badges,
+      cards,
+      navigation,
       breakpoints,
       iconSystem,
       frameworks,
@@ -909,6 +912,8 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       guardExtractor('buttons', extractButtonStyles(page), [], extractorErrors),
       guardExtractor('links', extractLinkStyles(page), [], extractorErrors),
       guardExtractor('badges', extractBadgeStyles(page), { all: [], byVariant: {} }, extractorErrors),
+      guardExtractor('cards', extractCards(page), [], extractorErrors),
+      guardExtractor('navigation', extractNavigation(page), [], extractorErrors),
       guardExtractor('breakpoints', extractBreakpoints(page), [], extractorErrors),
       guardExtractor('iconSystem', detectIconSystem(page), [], extractorErrors),
       guardExtractor('frameworks', detectFrameworks(page), [], extractorErrors),
@@ -1268,7 +1273,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
 
     try {
       spinner.start("Measuring component states...");
-      await measureComponentStates(page, { buttons, inputs, links, badges }, { budgetMs: 10_000 * timeoutMultiplier });
+      await measureComponentStates(page, { buttons, inputs, links, badges, cards, navigation }, { budgetMs: 10_000 * timeoutMultiplier });
       spinner.stop();
       const entries = [...buttons, ...links, ...Object.values(inputs).flat() as object[], ...badges.all];
       const changing = entries.filter((e: { states?: Record<string, unknown> }) => ['hover', 'focus', 'active'].some((s) => e.states?.[s])).length;
@@ -1571,7 +1576,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       shadows,
       gradients,
       motion,
-      components: { buttons, inputs, links, badges },
+      components: { buttons, inputs, links, badges, cards, navigation },
       breakpoints,
       iconSystem,
       frameworks,

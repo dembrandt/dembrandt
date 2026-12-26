@@ -396,7 +396,7 @@ async function main() {
 
   tool(
     "get_component_styles",
-    "Component styles of a live website: buttons, inputs, links and badges, each with the change measured on hover, and on focus and press for buttons and links (focus for inputs). A state is null when nothing changes and missing when it could not be measured." + REUSE,
+    "Component styles of a live website: buttons, inputs, links, badges, cards and navigation (header, sidebar, footer), each with the change measured on hover, and on focus and press for buttons and links (focus for inputs). A state is null when nothing changes and missing when it could not be measured." + REUSE,
     { url, job_id, sync, ...browserParams, ...crawlParams },
     READS_PAGE,
     toolHandler((d) => ({ url: d.url, components: d.components })),

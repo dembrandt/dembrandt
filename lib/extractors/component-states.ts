@@ -5,7 +5,7 @@ import { pointerAway, sampleInteractive, saveScroll, transitionsSettled, uncover
 import type { CssState } from '../types.js';
 
 type Entry = { states?: Record<string, CssState | null>; disabled?: boolean };
-type Components = { buttons: Entry[]; inputs: object; links: Entry[]; badges: object };
+type Components = { buttons: Entry[]; inputs: object; links: Entry[]; badges: object; cards?: object[]; navigation?: object[] };
 type Look = Record<string, string>;
 
 const MAX_BADGES = 8;
@@ -137,6 +137,8 @@ export async function measureComponentStates(page: Page, components: Components,
     ...components.buttons.map((entry) => ({ entry, full: true })),
     ...Object.values(components.inputs).flat().map((entry: Entry) => ({ entry, full: false })),
     ...components.links.map((entry) => ({ entry, full: true })),
+    ...(components.navigation ?? []).map((entry: Entry) => ({ entry, full: false })),
+    ...(components.cards ?? []).map((entry: Entry) => ({ entry, full: false })),
     ...badges.slice(0, MAX_BADGES).map((entry) => ({ entry, full: false })),
   ];
   const cdp = await page.context().newCDPSession(page).catch(() => null);
