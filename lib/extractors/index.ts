@@ -36,6 +36,7 @@ import {
   type AuthSession,
 } from './auth-session.js';
 import { guardExtractor } from './guard.js';
+import { throwIfBlocked } from './block-page.js';
 import { dismissConsent, removeConsent } from './consent.js';
 import { switchToDark } from './color-scheme.js';
 import type { Browser, Page } from 'playwright';
@@ -806,6 +807,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     }
 
     spinner.stop();
+    await throwIfBlocked(page, lastNavigationStatus);
 
     // Determinism: drive every animation and transition to its final frame, then
     // hold it. Animated elements (cycling hero swatches, fade-ins) otherwise
