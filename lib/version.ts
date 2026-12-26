@@ -7,21 +7,21 @@
  * without coupling to which CLI release produced it.
  *
  *  - toolVersion   — the dembrandt CLI release (package.json version, e.g.
- *                   "0.16.0"). Surfaced as meta.dembrandtVersion. Changes on
- *                   every npm publish, including pure refactors.
+ *                    "0.16.0"). Surfaced as meta.dembrandtVersion. Changes on
+ *                    every npm publish, including pure refactors.
  *  - schemaVersion — the dembrandt OUTPUT CONTRACT. Bumps only when the JSON
- *                   shape changes in a way a consumer must adapt to. A tool
- *                   release that does not change the shape leaves this alone.
+ *                    shape changes in a way a consumer must adapt to. A tool
+ *                    release that does not change the shape leaves this alone.
  *  - specVersion   — the W3C DTCG spec revision the `--dtcg` export targets.
  *
  * Version info is surfaced through the two extraction chokepoints, so every
  * consumer inherits it without special-casing:
  *  - native JSON  : meta.schemaVersion (alongside meta.dembrandtVersion),
- *                  produced by extractBranding().
+ *                   produced by extractBranding().
  *  - DTCG export  : $extensions["com.dembrandt"], produced by toDtcgTokens().
- *                  The DTCG spec mandates that tools preserve vendor extension
- *                  data they do not understand, so this block survives a
- *                  round-trip through any compliant tool.
+ *                   The DTCG spec mandates that tools preserve vendor extension
+ *                   data they do not understand, so this block survives a
+ *                   round-trip through any compliant tool.
  *
  * schemaVersion bump policy (semver over the output contract, not the tool):
  *  - PATCH : additive, non-semantic (a new optional field a consumer can ignore)
@@ -543,15 +543,15 @@ export function buildDembrandtProvenance(result: ExtractionLike = {}): Dembrandt
  *
  *  - 'current'    : found === SCHEMA_VERSION exactly.
  *  - 'compatible' : same major, different minor/patch. Safe to consume: within a
- *                  major the contract only changes additively, so a newer
- *                  producer just carries extra fields a consumer can ignore,
- *                  and an older producer is missing fields a consumer tolerates.
+ *                   major the contract only changes additively, so a newer
+ *                   producer just carries extra fields a consumer can ignore,
+ *                   and an older producer is missing fields a consumer tolerates.
  *  - 'outdated'   : found major < expected major. A breaking contract change
- *                  landed since; re-extraction recommended.
+ *                   landed since; re-extraction recommended.
  *  - 'ahead'      : found major > expected major. The producer is newer than
- *                  this build; upgrade the consumer to read it reliably.
+ *                   this build; upgrade the consumer to read it reliably.
  *  - 'legacy'     : no schemaVersion present but a toolVersion is. A pre-1.0
- *                  extraction made before the contract existed.
+ *                   extraction made before the contract existed.
  *  - 'unknown'    : no version metadata at all.
  *
  * `compatible` is true only for 'current' and 'compatible'; every other status

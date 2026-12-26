@@ -662,7 +662,7 @@ function buildRulesSection(result, colorRoles) {
   if (buttons.length > 2 && radii.size === 1 && [...radii][0]) {
     rules.push(`- Do: use one button radius, ${[...radii][0]}. All ${buttons.length} measured button styles have it.`);
   }
-  for (const { fg, bg, ratio } of gradedPairs(result).filter((pair) => !pair.state && pair.large === false && !passesAA(pair)).slice(0, 2)) {
+  for (const { fg, bg, ratio } of gradedPairs(result).filter((pair) => !pair.state && pair.count !== 1 && pair.large === false && !passesAA(pair)).slice(0, 2)) {
     rules.push(`- Don't: copy ${fg.toUpperCase()} on ${bg.toUpperCase()} for small text. The site uses it, but ${ratio}:1 is below the 4.5:1 of WCAG AA.`);
   }
   return rules.length ? ["## Do's and Don'ts", ...rules].join('\n') : null;

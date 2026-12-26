@@ -134,12 +134,13 @@ export async function measureComponentStates(page: Page, components: Components,
   const deadline = Date.now() + (options.budgetMs ?? 10_000);
   const badges = (components.badges as { all?: Entry[] }).all ?? [];
   const jobs = [
-    ...components.buttons.map((entry) => ({ entry, full: true })),
+    ...components.buttons.slice(0, 8).map((entry) => ({ entry, full: true })),
     ...Object.values(components.inputs).flat().map((entry: Entry) => ({ entry, full: false })),
     ...components.links.map((entry) => ({ entry, full: true })),
     ...(components.navigation ?? []).map((entry: Entry) => ({ entry, full: false })),
     ...(components.cards ?? []).map((entry: Entry) => ({ entry, full: false })),
     ...badges.slice(0, MAX_BADGES).map((entry) => ({ entry, full: false })),
+    ...components.buttons.slice(8).map((entry) => ({ entry, full: true })),
   ];
   const cdp = await page.context().newCDPSession(page).catch(() => null);
   try {

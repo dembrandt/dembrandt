@@ -112,9 +112,27 @@ test('a page cannot put text or control codes where a measurement belongs', { ti
 
 test('contrast is left out where the background or the text cannot be seen', { timeout: 60_000 }, async () => {
   const page = await browser.newPage();
-  await page.setContent(`<body style="background:#fff;color:#000"><p>Plain text</p><div style="background:linear-gradient(#303,#404)"><p style="color:#fcfcfc">On a gradient</p></div>
+  await page.setContent(`<body style="background:#fff;color:#000"><p>Plain text</p><div style="background:linear-gradient(#303,#b0b)"><p style="color:#fcfcfc">On a gradient</p></div>
     <div style="opacity:0"><p style="color:#e5a000">Faded out</p></div><a style="position:absolute;left:-999px;color:#e6e6e6">Skip</a>`);
   const pairs = await extractWcagPairs(page);
   await page.close();
   assert.deepEqual(pairs.map(({ fg, bg }) => [fg, bg]), [['#000000', '#ffffff']]);
+});
+
+test('a faint gradient, a corner picture and an underline do not hide the contrast', { timeout: 60_000 }, async () => {
+  const contrast = async (html: string) => {
+    const page = await browser.newPage();
+    await page.setContent(html);
+    const pairs = await extractWcagPairs(page);
+    await page.close();
+    return pairs.map(({ fg, bg }) => `${fg} ${bg}`);
+  };
+  assert.deepEqual(await contrast('<body style="color:#000;background-image:linear-gradient(#fff,#f8f8ff)"><p>Text</p>'), ['#000000 #ffffff']);
+  assert.deepEqual(await contrast('<body style="color:#000"><div style="background:#fff url(data:,x) no-repeat right top"><p>Text</p></div>'), ['#000000 #ffffff']);
+  assert.deepEqual(await contrast('<body><a style="color:#aaa;background:linear-gradient(#f00,#00f) 0 100%/100% 1px no-repeat">Text</a>'), ['#aaaaaa #ffffff']);
+});
+
+test('a logo or a bullet drawn as a background is not the surface', { timeout: 60_000 }, async () => {
+  const { navigation } = await measured('<body style="margin:0"><header style="height:60px;background:#003366 url(data:,x) no-repeat"><a href="/a">One</a> <a href="/b">Two</a></header>');
+  assert.deepEqual([navigation[0].backgroundColor, navigation[0].backgroundImage], ['rgb(0, 51, 102)', undefined]);
 });

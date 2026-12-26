@@ -40,3 +40,17 @@ test('a chart color does not replace the black of the buttons as primary', { tim
   assert.equal(await primary('--chart-2'), 'rgb(0, 0, 0)');
   assert.equal(await primary('--brand'), 'rgb(43, 127, 255)');
 });
+
+test('a label survives display:contents, slots and letter animation', { timeout: 60_000 }, async () => {
+  const buttons = await on(`<button style="height:40px;background:#ddd"><span style="display:contents">Buy now</span></button><button style="height:41px;background:#ccc"><slot>Order</slot></button>
+    <button style="height:42px;background:#bbb">${[...'Go on'].map((c) => `<span style="display:inline-block;white-space:pre">${c}</span>`).join('')}</button>`, extractButtonStyles);
+  assert.deepEqual(buttons.map(({ text }) => text).sort(), ['Buy now', 'Go on', 'Order']);
+});
+
+test('filled tags do not push out buttons, and aria-current="false" is an ordinary button', { timeout: 60_000 }, async () => {
+  const tags = Array.from({ length: 20 }, (_, i) => `<a href="/${i}" style="display:inline-block;height:24px;width:80px;background:rgb(200,${i * 10},90)">Tag ${i}</a>`).join('');
+  const buttons = await on(`${tags}<div style="height:1200px"></div><button style="background:#05f;height:40px;width:120px">Save</button>`, extractButtonStyles);
+  assert.equal(buttons[0].text, 'Save');
+  const [start] = await on('<a class="btn" aria-current="false" href="/s" style="display:inline-block;background:#05f;height:40px;width:120px">Start free</a>', extractButtonStyles);
+  assert.equal(start.text, 'Start free');
+});

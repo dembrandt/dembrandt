@@ -1,10 +1,11 @@
 import type { Page } from 'playwright-core';
 import { remember } from './components.js';
+import { PAINTED } from './painted.js';
 import type { CardStyle, NavigationStyle } from '../types.js';
 
 const MAX_CARDS = 6;
 
-const plain = (value: unknown, limit = 300) => typeof value === 'string' ? value.replace(/[\x00-\x1f\x7f-\x9f]/g, '').slice(0, limit) : value === null || typeof value === 'boolean' ? value : Number(value) || 0;
+const plain = (value: unknown, limit = 2000) => typeof value === 'string' ? value.replace(/[\x00-\x1f\x7f-\x9f]/g, '').slice(0, limit) : value === null || typeof value === 'boolean' ? value : Number(value) || 0;
 /** A hostile page can answer with text where a number belongs, or with control codes. */
 const checked = <T>(value: T, numbers = false): T => clean(value, numbers) as T;
 const clean = (value: unknown, numbers = false): unknown =>
@@ -13,7 +14,7 @@ const clean = (value: unknown, numbers = false): unknown =>
       : numbers ? Number(value) || 0 : plain(value);
 
 /** Runs in the page, so it must stay self-contained. */
-const SHARED = `
+const SHARED = `${PAINTED}
   const clear = (c) => !c || c === 'transparent' || /[,\\/]\\s*0(\\.0+)?\\)$/.test(c) && /^(rgba|[a-z-]+\\(.*\\/)/.test(c);
   const shown = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   const textLook = (el) => {
@@ -25,7 +26,7 @@ const SHARED = `
     ? s['border' + side + 'Width'] + ' ' + s['border' + side + 'Style'] + ' ' + s['border' + side + 'Color'] : null;
   const drawnShadow = (s) => s.boxShadow !== 'none' && s.boxShadow.split(/,(?![^(]*\\))/).some((l) => !clear((l.match(/[a-z-]+\\([^)]*\\)/) || [''])[0])) ? s.boxShadow : null;
   const behind = (el) => { for (let n = el; n; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (!clear(c)) return c; } return 'rgb(255, 255, 255)'; };
-  const image = (el) => { const i = getComputedStyle(el).backgroundImage; return i === 'none' ? null : /^[a-z-]*gradient\\(/.test(i) ? i.slice(0, 300) : 'image'; };
+  const image = (el) => paintedImage(el)?.image ?? null;
   const deepest = (el) => { let n = el; for (let next = n; next; next = [...n.children].find((c) => shown(c) && words(c).length > words(n).length * 0.8)) n = next; return n; };
   const most = (list, key) => { const n = new Map(); for (const x of list) { const k = key(x); n.set(k, [...(n.get(k) || []), x]); } return [...n.values()].sort((a, b) => b.length - a.length)[0] || []; };
 `;
@@ -82,7 +83,7 @@ export async function extractCards(page: Page): Promise<CardStyle[]> {
       const heading = el.querySelector('h1, h2, h3, h4, h5, h6');
       const title = heading && shown(heading) ? deepest(heading) : [...inside].sort((a, b) => size(b) - size(a))[0];
       const text = inside.filter((n) => n !== title && !title?.contains(n) && !n.contains(title ?? null)).sort((a, b) => words(b).length - words(a).length)[0];
-      const row = list.filter((card) => Math.abs(card.box.top - box.top) < 4).sort((a, b) => a.box.left - b.box.left);
+      const row = list.filter((card) => Math.abs(card.box.top - box.top) < 4 && card.box.left >= -4 && card.box.right <= innerWidth + 4).sort((a, b) => a.box.left - b.box.left);
       const below = list.find((card) => card.el === el.nextElementSibling && card.box.top > box.bottom - 1);
       const gap = row.length > 1 ? row[1].box.left - row[0].box.right : below ? below.box.top - box.bottom : null;
       return {

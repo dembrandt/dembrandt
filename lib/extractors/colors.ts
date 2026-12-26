@@ -1,3 +1,4 @@
+import { PAINTED } from './painted.js';
 import { contrastRatio, convertColor, relativeLuminance } from '../colors.js';
 import type { CssVariable } from '../types.js';
 
@@ -412,7 +413,7 @@ export async function extractColors(page) {
       const ctaFill = isOpaque(bgColor) || !buttonBox ? bgColor : pseudoFill(el) ?? bgColor;
       const ctaShaped = (context.includes('button') || context.includes('btn') || context.includes('cta') || buttonBox) &&
         isOpaque(ctaFill);
-      const isCta = ctaShaped && !el.matches('a[aria-current]') &&
+      const isCta = ctaShaped && !el.matches('a[aria-current]:not([aria-current="false"])') &&
         ctaFill !== 'rgb(255, 255, 255)' && ctaFill !== 'rgb(0, 0, 0)' && ctaFill !== 'rgb(239, 239, 239)';
       if (ctaShaped && (ctaFill === 'rgb(0, 0, 0)' || ctaFill === 'rgb(255, 255, 255)')) {
         const n = normalizeColor(ctaFill);
@@ -644,7 +645,7 @@ export async function extractColors(page) {
     // Fallback: pick most chromatic non-gray palette color as primary
     if (!semanticColors.primary && perceptuallyDeduped.length > 0) {
       const best = perceptuallyDeduped
-        .filter(c => c.confidence !== 'low' && !forData(c.normalized))
+        .filter(c => c.confidence !== 'low' && !(c.count < 10 && forData(c.normalized)))
         .map(c => ({ c, chroma: chroma(c.normalized), isToken: tokenHexes.has(c.normalized) }))
         .filter(({ chroma }) => chroma > 0.15)
         // Brand-token provenance is a bonus on top of prominence, not an
@@ -913,7 +914,8 @@ function isSameHueFamily(rgb, primaryRgb, threshold = 30) {
 export async function extractWcagPairs(page) {
   let rawPairs = [];
   try {
-    rawPairs = await page.evaluate(() => {
+    rawPairs = await page.evaluate((painted) => {
+      const paintedImage = new Function(`${painted}; return paintedImage;`)();
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = 1;
       const ctx = canvas.getContext('2d');
@@ -974,7 +976,14 @@ export async function extractWcagPairs(page) {
         while (node && node.tagName !== 'HTML' && alphaRem > 0.001) {
           try {
             const rgba = parseRgba(getComputedStyle(node).backgroundColor);
-            if (getComputedStyle(node).backgroundImage !== 'none' && !(rgba && rgba.a >= 0.999 && node === document.body)) return null;
+            const over = paintedImage(node);
+            if (over) {
+              const stops = (over.stops ?? []).map(parseRgba);
+              const spread = Math.max(...['r', 'g', 'b'].map((k) => Math.max(...stops.map((c) => c?.[k] ?? 999)) - Math.min(...stops.map((c) => c?.[k] ?? 0))));
+              if (!stops.length || spread > 24 || stops.some((c) => c.a < 0.95)) return null;
+              layers.push(stops[0]);
+              break;
+            }
             if (rgba && rgba.a > 0.001) { layers.push(rgba); alphaRem *= (1 - rgba.a); }
           } catch { /* skip stale node */ }
           node = node.parentElement;
@@ -1038,7 +1047,7 @@ export async function extractWcagPairs(page) {
       }
 
       return Array.from(seen.values()).sort((a, b) => b.count - a.count).slice(0, 200);
-    });
+    }, PAINTED);
   } catch {
     return [];
   }

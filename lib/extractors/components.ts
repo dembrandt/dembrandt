@@ -51,8 +51,11 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
       const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       let text = '';
       for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-        if (!node.parentElement?.checkVisibility()) continue;
-        const apart = node.parentElement !== el && getComputedStyle(node.parentElement).display !== 'inline';
+        let box = node.parentElement;
+        while (box !== el && box?.parentElement && getComputedStyle(box).display === 'contents') box = box.parentElement;
+        if (!box?.checkVisibility()) continue;
+        const letter = /^\p{L}$/u.test(node.textContent.trim());
+        const apart = !letter && box !== el && getComputedStyle(box).display !== 'inline';
         text += apart ? ` ${node.textContent} ` : node.textContent;
       }
       return text.trim().replace(/\s+/g, ' ');
@@ -73,7 +76,7 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
         if (['tab', 'menuitem', 'option', 'switch', 'treeitem'].includes(role)) continue;
         if (el.closest('[role="tablist"], [role="menu"], [role="menubar"], nav, footer')) continue;
         const isLink = el.tagName === 'A';
-        if (isLink && (el.matches('[aria-current]') || el.closest('aside'))) continue;
+        if (isLink && (el.matches('[aria-current]:not([aria-current="false"])') || el.closest('aside'))) continue;
 
         // Must have a visible background or border — not just inherited
         const bg = computed.backgroundColor;
@@ -125,7 +128,7 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
 
         // Score by prominence
         let score = 0;
-        if (el.tagName === 'BUTTON' || isLink && hasBackground && rect.height <= 64) score += 30;
+        if (el.tagName === 'BUTTON' || isLink && hasBackground && rect.height >= 34 && rect.height <= 64) score += 30;
         if (role === 'button') score += 20;
         if (hasBackground) score += 20;
         if (hasBorder && !hasBackground) score += 10;
