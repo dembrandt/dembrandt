@@ -36,6 +36,9 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.43.0 — no field changes. BEHAVIOR: a text style carries the line height most of its
+ *          text is set on, not the first one found, and links report the size, weight
+ *          and colour of the words in them when a child element styles those.
  *  1.42.0 — components.navigation[]: `rows` on a header made of several bars, the fill
  *          and height of each from the top of the page down. BEHAVIOR: a header with
  *          one link is measured, and a language switch is not the current link.
@@ -478,7 +481,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.42.0';
+export const SCHEMA_VERSION = '1.43.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';

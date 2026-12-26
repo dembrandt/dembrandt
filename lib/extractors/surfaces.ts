@@ -109,8 +109,8 @@ export async function extractCards(page: Page): Promise<CardStyle[]> {
 /** The bar at the top, the menu at the side and the footer, each with the look of its links. */
 export async function extractNavigation(page: Page): Promise<NavigationStyle[]> {
   return remember(await page.evaluateHandle(({ shared }) => {
-    const { clear, shown, textLook, words, line, drawnShadow, behind, image, most } =
-      new Function(`${shared}; return { clear, shown, textLook, words, line, drawnShadow, behind, image, most };`)();
+    const { clear, shown, textLook, words, line, drawnShadow, behind, image, deepest, most } =
+      new Function(`${shared}; return { clear, shown, textLook, words, line, drawnShadow, behind, image, deepest, most };`)();
     const inSight = (el: Element) => {
       const b = el.getBoundingClientRect();
       return shown(el) && b.right + scrollX > 0 && b.bottom + scrollY > 0 && ![el, el.parentElement, el.parentElement?.parentElement].some((n) => n && n.clientWidth === 1 && n.clientHeight === 1);
@@ -190,7 +190,7 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
     const describe = (region: string, el: HTMLElement) => {
       const links = linksIn(el);
       const plain = links.filter((a) => a.matches('a[href]') && clear(getComputedStyle(a).backgroundColor) && a.getAttribute('aria-current') !== 'page');
-      const common = most(plain.length ? plain : links, (a) => Object.values(textLook(a)).join('|'));
+      const common = most(plain.length ? plain : links, (a) => Object.values(textLook(deepest(a))).join('|'));
       const marked = links.filter((a) => a.matches('[aria-current="page"], [aria-current="true"]') && !(a.querySelector('svg, img') && ((a as HTMLAnchorElement).pathname === '/' || a.getAttribute('href') === '/')));
       const named = links.filter((a) => [a, a.closest('li')].some((n) => n && el.contains(n) && /(^|[\s_-])(active|current|selected)(\s|$)/.test(n.getAttribute('class') ?? '')));
       const current = marked[0] ?? (named.length === 1 ? named[0] : pageLink(el, links, region));
@@ -225,8 +225,8 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
           ...(rows.length > 1 && { rows }),
           links: links.length,
           gap: Number.isFinite(step) ? `${Math.round(step)}px` : null,
-          states: { default: link ? { ...textLook(link), padding: getComputedStyle(link).padding } : {} },
-          current: mark ? { ...textLook(current!), backgroundColor: clear(mark.backgroundColor) ? null : mark.backgroundColor, border: line(mark, 'Bottom') ?? line(mark, 'Left') } : null,
+          states: { default: link ? { ...textLook(deepest(link)), padding: getComputedStyle(link).padding } : {} },
+          current: mark ? { ...textLook(deepest(current!)), backgroundColor: clear(mark.backgroundColor) ? null : mark.backgroundColor, border: line(mark, 'Bottom') ?? line(mark, 'Left') } : null,
         },
       };
     };

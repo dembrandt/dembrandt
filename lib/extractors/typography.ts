@@ -175,6 +175,7 @@ export async function extractTypography(page) {
       });
 
     const seen = new Map();
+    const lineHeights = new Map<string, Map<string | null, number>>();
     const variationSettings: string[] = [];
     const featureSettings: string[] = [];
     // family -> total directly-contained visible body text length. Drives the
@@ -410,11 +411,11 @@ export async function extractTypography(page) {
       // size heuristic; counting it lets a display face out-vote the real body
       // font on heading-heavy pages (e.g. SF Pro Display beating SF Pro Text on
       // apple.com). Restrict the vote to the typical reading-copy range.
+      let directTextLen = 0;
+      el.childNodes.forEach((node: ChildNode) => {
+        if (node.nodeType === 3) directTextLen += (node.textContent || "").trim().length;
+      });
       if (context === "body" && size >= 11 && size <= 24) {
-        let directTextLen = 0;
-        el.childNodes.forEach((node: ChildNode) => {
-          if (node.nodeType === 3) directTextLen += (node.textContent || "").trim().length;
-        });
         if (directTextLen > 0) familyBodyWeight[family] = (familyBodyWeight[family] || 0) + directTextLen;
       }
 
@@ -426,15 +427,6 @@ export async function extractTypography(page) {
         && !(() => { for (let n: Element | null = el; n; n = n.parentElement) if (/inset\(\s*(50|100)%/.test(getComputedStyle(n).clipPath || '')) return true; return false; })()
         && (typeof el.checkVisibility !== 'function' || el.checkVisibility({ opacityProperty: true, visibilityProperty: true })));
       const key = `${family}|${size}|${weight}|${context}|${letterSpacing}|${textTransform}`;
-      if (seen.has(key)) {
-        // First occurrence still defines the style, but how often it recurs is
-        // the only evidence that separates a real type token from one element
-        // that a third-party embed dropped on the page.
-        seen.get(key).count++;
-        if (isH1) seen.get(key).h1 = true;
-        return;
-      }
-
       let lineHeightValue = null;
       if (lineHeight !== 'normal') {
         const lhNum = parseFloat(lineHeight);
@@ -443,6 +435,17 @@ export async function extractTypography(page) {
         } else {
           lineHeightValue = lhNum.toFixed(2);
         }
+      }
+
+      const lines = lineHeights.get(key) ?? new Map<string | null, number>();
+      lineHeights.set(key, lines.set(lineHeightValue, (lines.get(lineHeightValue) ?? 0) + directTextLen));
+      if (seen.has(key)) {
+        // First occurrence still defines the style, but how often it recurs is
+        // the only evidence that separates a real type token from one element
+        // that a third-party embed dropped on the page.
+        seen.get(key).count++;
+        if (isH1) seen.get(key).h1 = true;
+        return;
       }
 
       seen.set(key, {
@@ -460,6 +463,9 @@ export async function extractTypography(page) {
         fontFeatures: fontFeatures || undefined,
       });
     });
+
+    // One size can be set on several line heights: the menu's, a label's, the paragraphs'. The style carries the one most text is set on.
+    for (const [key, lines] of lineHeights) seen.get(key).lineHeight = [...lines].reduce((most, next) => next[1] > most[1] ? next : most)[0];
 
     const result = Array.from(seen.values()).sort((a, b) => {
       const aSize = parseFloat(a.size);

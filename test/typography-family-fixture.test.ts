@@ -98,3 +98,11 @@ test('a role-qualified name does not win semantic.primary', async (t) => {
   assert.notEqual(semantic.primary, 'rgb(18, 23, 21)');
   assert.equal(semantic.primary, 'rgb(0, 220, 130)');
 });
+
+test('a text style carries the line height most of its text is set on', { timeout: 60_000 }, async () => {
+  const page = await browser!.newPage();
+  await page.setContent(`<style>body{font:16px/24px Arial} p{line-height:28px}</style><nav><span>Menu</span> <span>More</span> <span>Help</span></nav>${'<p>A paragraph that is long enough to be the text people read on this page.</p>'.repeat(2)}`);
+  const { styles } = await extractTypography(page);
+  await page.close();
+  assert.equal((styles as TypographyStyle[]).find((s) => s.context === 'body' && s.size?.startsWith('16px'))?.lineHeight, '1.75');
+});

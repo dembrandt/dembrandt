@@ -25,11 +25,15 @@ async function settledLook(el: ElementHandle<Element>, own?: JSHandle<Animation[
       try { a.finish(); } catch { /* an endless one has no end */ }
     }
     const s = getComputedStyle(node);
+    // The words can sit in a child with a colour of its own.
+    const words = (n: Element) => (n.textContent ?? '').trim().length;
+    let label = node;
+    for (let next: Element | undefined = node; next; next = words(label) ? [...label.children].find((c) => c.checkVisibility() && words(c) > words(label) * 0.8) : undefined) label = next;
     const drawn = (width: string, style: string, value: string) => (parseFloat(width) > 0 && style !== 'none' ? value : 'none');
     return {
       backgroundColor: s.backgroundColor,
       backgroundImage: s.backgroundImage.includes('gradient(') && !s.backgroundImage.includes('url(') ? s.backgroundImage : 'none',
-      color: s.color,
+      color: getComputedStyle(label).color,
       border: drawn(s.borderTopWidth, s.borderTopStyle, `${s.borderWidth} ${s.borderStyle} ${s.borderColor}`),
       boxShadow: s.boxShadow,
       outline: drawn(s.outlineWidth, s.outlineStyle, `${s.outlineColor} ${s.outlineStyle} ${s.outlineWidth}`),
