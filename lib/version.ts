@@ -36,6 +36,10 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.45.0 — components.buttons[]: `source: "frame"` on a button seen only in a frame of
+ *          the same site; it has no measured states. BEHAVIOR: buttons inside open shadow
+ *          roots are found, and so are a header pushed down by a notice and a footer that
+ *          is not a footer element or has no text links.
  *  1.44.0 — components.buttons[].states.default: `fontFamily`. BEHAVIOR: semantic.primary
  *          is no longer the page's text or background colour or a pale button when a
  *          declared or logo colour is in use (rules `not-text`, `not-background`,
@@ -488,7 +492,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.44.0';
+export const SCHEMA_VERSION = '1.45.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';

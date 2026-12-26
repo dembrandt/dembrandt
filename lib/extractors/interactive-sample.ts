@@ -9,7 +9,7 @@ type Undo = () => Promise<void>;
  * are hidden until the undo; a layer that contains the element never is.
  */
 const reacher = () => (el: Element, move: boolean): (() => void) | null => {
-  const up = (n: Node): Node | null => (n as Element).assignedSlot ?? n.parentNode ?? (n as ShadowRoot).host ?? null;
+  const up = (n: Node): Node | null => (n as Element).assignedSlot ?? n.parentNode ?? (n instanceof ShadowRoot ? n.host : null);
   const path = (from: Node) => { const all: Node[] = []; for (let n: Node | null = from; n; n = up(n)) all.push(n); return all; };
   const hidden: Array<{ layer: HTMLElement; value: string; priority: string }> = [];
   const undo = () => {
@@ -100,7 +100,7 @@ export async function saveScroll(controls: Controls): Promise<Undo> {
     const at = new Map<Element, { left: number; top: number }>();
     const seen = new Set<Node>();
     for (const el of els) {
-      for (let n: Node | null = el; n && !seen.has(n); n = (n as Element).assignedSlot ?? n.parentNode ?? (n as ShadowRoot).host ?? null) {
+      for (let n: Node | null = el; n && !seen.has(n); n = (n as Element).assignedSlot ?? n.parentNode ?? (n instanceof ShadowRoot ? n.host : null)) {
         seen.add(n);
         if (n instanceof Element) at.set(n, { left: n.scrollLeft, top: n.scrollTop });
       }
@@ -138,7 +138,7 @@ export async function pointerAway(page: Page, el: ElementHandle<Element>): Promi
 export async function transitionsSettled(el: ElementHandle<Element>): Promise<void> {
   await el.evaluate((node) => {
     const path: Element[] = [];
-    for (let n: Node | null = node; n; n = n.parentNode ?? (n as ShadowRoot).host ?? null) if (n instanceof Element) path.unshift(n);
+    for (let n: Node | null = node; n; n = n.parentNode ?? (n instanceof ShadowRoot ? n.host : null)) if (n instanceof Element) path.unshift(n);
     // From the outside in: an end colour above starts the transition of the text that inherits it.
     for (const el of path) for (const a of el.getAnimations()) if (a instanceof CSSTransition) a.finish();
   }).catch(() => {});
