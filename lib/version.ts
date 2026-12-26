@@ -36,10 +36,10 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
- *  1.45.0 — no field changes. BEHAVIOR: components.buttons also holds buttons inside open
- *          shadow roots and same-origin frames (a button in a frame has no measured
- *          states), a header pushed down by a notice is found, and a footer is found
- *          without a footer element or without text links.
+ *  1.45.0 — components.buttons[]: `source: "frame"` on a button seen only in a frame of
+ *          the same site; it has no measured states. BEHAVIOR: buttons inside open shadow
+ *          roots are found, and so are a header pushed down by a notice and a footer that
+ *          is not a footer element or has no text links.
  *  1.44.0 — components.buttons[].states.default: `fontFamily`. BEHAVIOR: semantic.primary
  *          is no longer the page's text or background colour or a pale button when a
  *          declared or logo colour is in use (rules `not-text`, `not-background`,

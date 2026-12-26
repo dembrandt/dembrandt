@@ -138,7 +138,8 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
       return bar;
     }).filter((el) => {
       const b = el.getBoundingClientRect();
-      return top(el) < (own && el.contains(own) ? innerHeight / 2 : 200) && b.width >= innerWidth * 0.6 && b.height >= 32 && b.height <= 200 && [...el.querySelectorAll('a[href], button')].filter(inSight).length > (el.matches('header, [role="banner"]') && !el.closest('main, article, section') ? 0 : 1);
+      const pushed = own && el.contains(own) && top(el) < innerHeight / 2 && !el.querySelector('h1') && linksIn(el).length > 1;
+      return (top(el) < 200 || pushed) && b.width >= innerWidth * 0.6 && b.height >= 32 && b.height <= 200 && [...el.querySelectorAll('a[href], button')].filter(inSight).length > (el.matches('header, [role="banner"]') && !el.closest('main, article, section') ? 0 : 1);
     });
     const header = bars.sort((a, b) => linksIn(b).length - linksIn(a).length || a.getBoundingClientRect().height - b.getBoundingClientRect().height)[0];
     // A header can be several bars on top of each other. A row is what the last full-width box paints there.
@@ -185,10 +186,13 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
       const b = el.getBoundingClientRect();
       return !header?.contains(el) && b.width >= 120 && b.width <= 400 && b.height >= 240 && b.left < innerWidth * 0.35 && !el.closest('footer') && linksIn(el).length > 3;
     }).sort((a, b) => linksIn(b).length - linksIn(a).length)[0];
-    const wide = (el: HTMLElement) => el.getBoundingClientRect().width >= innerWidth * 0.6 && !el.closest('article') && (words(el) || el.querySelector('a[href]'));
-    const named = () => all('[class*="footer" i], [id*="footer" i]').find((el) => wide(el) && !el.querySelector('main, h1') && el.querySelectorAll('a[href]').length > 1 &&
-      top(el) > innerHeight / 2 && top(el) + el.getBoundingClientRect().height > document.documentElement.scrollHeight - 8);
-    const footer = all('footer, [role="contentinfo"]').filter(wide).pop() ?? named();
+    const wide = (el: Element) => el.getBoundingClientRect().width >= innerWidth * 0.6 && !el.closest('article');
+    const last = (el: Element) => top(el) > innerHeight / 2 && top(el) + el.getBoundingClientRect().height > document.documentElement.scrollHeight - 8 &&
+      !/fixed|sticky/.test(getComputedStyle(el).position) && !el.closest('main, section, blockquote, figure');
+    const nameOf = (el: Element) => `${el.id} ${el.getAttribute('class') ?? ''}`;
+    const footer = all('footer, [role="contentinfo"]').filter((el) => wide(el) && (linksIn(el).length || last(el) && (words(el) || el.querySelector('a[href]')))).pop()
+      ?? all('[class*="footer" i], [id*="footer" i]').find((el) => wide(el) && last(el) && !/card|modal|dialog|cookie|consent|with-/i.test(nameOf(el)) &&
+        el.getBoundingClientRect().height <= innerHeight * 1.2 && !el.querySelector('main, article, h1') && linksIn(el).length > 1);
 
     const describe = (region: string, el: HTMLElement) => {
       const links = linksIn(el);

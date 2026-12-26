@@ -117,21 +117,43 @@ for (const [family, expected] of [
   ['Geist-b17c5c92c1d3a205', 'Geist'], ['__JetBrains_Mono_1ea6b4', 'JetBrains Mono'], ['Source Sans 3', 'Source Sans 3'], ['Route-159', 'Route-159'],
 ]) test(`the font "${family}" is ${expected}`, () => assert.equal(familyName(family), expected));
 
-test('buttons in web components and in frames of the same site are found, buttons in ad frames are not', async () => {
-  const button = (fill: string, text: string) => `<button style="background:${fill};color:#fff;padding:9px 20px">${text}</button>`;
+const pill = (fill: string, text: string) => `<button style="background:${fill};color:#fff;padding:9px 20px">${text}</button>`;
+async function buttonsOf(html: string, preview = pill('#00703c', 'Save and continue')) {
   const page = await browser.newPage();
   try {
-    await page.route('https://acme.test/**', (route) => route.fulfill({ contentType: 'text/html', body: route.request().url().endsWith('/preview') ? button('#00703c', 'Save and continue') : `
-      <style>acme-button:hover{--fill:#f00}</style><acme-button>Sign up now</acme-button><nav><acme-button>Menu item</acme-button></nav>
-      <iframe src="/preview"></iframe><iframe srcdoc='${button('#ff00ff', 'Buy this today')}'></iframe>
-      <script>customElements.define('acme-button', class extends HTMLElement { connectedCallback() {
-        this.attachShadow({ mode: 'open' }).innerHTML = '<style>button{background:var(--fill,#112233);color:#fff;padding:9px 20px}</style><button><slot></slot></button>'; } })</script>` }));
+    await page.route('https://acme.test/**', (route) => route.fulfill({ contentType: 'text/html', body: route.request().url() === 'https://acme.test/' ? html : preview }));
     await page.goto('https://acme.test/', { waitUntil: 'load' });
     const buttons = await extractButtonStyles(page);
-    await measureComponentStates(page, { buttons, inputs: {}, links: [], badges: { all: [] } }, { budgetMs: 8000 });
-    assert.deepEqual(buttons.map((b) => [b.text, b.states.default.backgroundColor, b.states.hover?.backgroundColor, b.disabled]), [
-      ['Sign up now', 'rgb(17, 34, 51)', 'rgb(255, 0, 0)', undefined],
-      ['Save and continue', 'rgb(0, 112, 60)', undefined, undefined],
-    ]);
+    await measureComponentStates(page, { buttons, inputs: {}, links: [], badges: { all: [] } }, { budgetMs: 4000 });
+    return buttons;
   } finally { await page.close(); }
+}
+const element = (name: string, html: string) => `<script>customElements.define('${name}', class extends HTMLElement { connectedCallback() { this.attachShadow({ mode: 'open' }).innerHTML = ${JSON.stringify(html)}; } })</script>`;
+
+test('buttons in web components and in frames of the same site are found', async () => {
+  const buttons = await buttonsOf(`<style>acme-button:hover{--fill:#f00}</style><acme-button>Sign up now</acme-button><nav><acme-button>Menu item</acme-button></nav>
+    <acme-button><svg width="60" height="30"><title>Close it</title></svg></acme-button><iframe src="/preview"></iframe><footer><iframe src="/other"></iframe></footer>
+    ${element('acme-button', '<style>button{background:var(--fill,#112233);color:#fff;padding:9px 20px}</style><button><slot></slot></button>')}`);
+  assert.deepEqual(buttons.map((b) => [b.text, b.states.default.backgroundColor, b.states.hover?.backgroundColor, b.source]), [
+    ['Sign up now', 'rgb(17, 34, 51)', 'rgb(255, 0, 0)', undefined],
+    ['Save and continue', 'rgb(0, 112, 60)', undefined, 'frame'],
+  ]);
+});
+
+test('what is laid over the page by a widget, a notice or an ad is not a button of the site', async () => {
+  const buttons = await buttonsOf(`${pill('#112233', 'Buy it now')}<acme-chat></acme-chat><acme-notice></acme-notice><iframe srcdoc='${pill('#ff00ff', 'Ad of today')}'></iframe><iframe id="w"></iframe><iframe src="/cookie-notice"></iframe>
+    <script>w.contentDocument.open();w.contentDocument.write('${pill('#ff00ff', 'Chat with us')}');w.contentDocument.close()</script>
+    ${element('acme-chat', `<div style="position:fixed;bottom:0">${pill('#ff0000', 'Ask us')}</div>`)}${element('acme-notice', `<div role="dialog">${pill('#ff0000', 'Accept all')}</div>`)}`);
+  assert.deepEqual(buttons.map((b) => b.text), ['Buy it now']);
+});
+
+test('the buttons of the page come before those in frames', async () => {
+  const many = (n: number, from: number) => Array.from({ length: n }, (_, i) => pill(`rgb(${from + i}, 20, 90)`, `Button ${from + i}`)).join('');
+  const buttons = await buttonsOf(`<iframe src="/preview" height="600"></iframe><div style="height:2000px"></div>${many(10, 100)}`, many(14, 10));
+  assert.equal(buttons.slice(0, 10).every((b) => !b.source), true);
+  assert.equal(buttons.length, 16);
+});
+
+for (const name of ['matches', 'host', 'shadowRoot', 'getRootNode']) test(`a form field or a form named ${name} does not hide the buttons`, async () => {
+  assert.equal((await buttonsOf(`<form name="${name}"><input name="${name}"></form>${pill('#112233', 'Buy it now')}`)).length, 1);
 });
