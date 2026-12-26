@@ -5,7 +5,7 @@ import { extractBorders } from '../lib/extractors/spacing.js';
 import { extractBreakpoints, extractMotion } from '../lib/extractors/breakpoints.js';
 import { siteNameFromTitle } from '../lib/extractors/logo.js';
 import { extractColors } from '../lib/extractors/colors.js';
-import { extractButtonStyles } from '../lib/extractors/components.js';
+import { extractBadgeStyles, extractButtonStyles } from '../lib/extractors/components.js';
 import { measureComponentStates } from '../lib/extractors/component-states.js';
 import { familyName } from '../lib/extractors/label.js';
 
@@ -104,6 +104,7 @@ for (const csp of ['', "script-src 'self'", "script-src 'self'; require-trusted-
 for (const [what, html, color, hover] of [
   ['a slow transition on the words', '<style>button{background:#123;color:#fff;padding:9px 20px} span{transition:all .8s} button:hover{background:#f00;color:#ff0}</style><button><span>Go now</span></button>', 'rgb(255, 255, 255)', { backgroundColor: 'rgb(255, 0, 0)', color: 'rgb(255, 255, 0)' }],
   ['words with an endless animation', '<style>@keyframes a{50%{color:#00f}} button{background:#123;color:#fff;padding:9px 20px} span{animation:a .2s steps(1) infinite} button:hover{background:#f00}</style><button><span>Go now</span></button>', null, { backgroundColor: 'rgb(255, 0, 0)' }],
+  ['words that move without end', '<style>@keyframes a{50%{transform:scale(1.1)}} button{background:#123;color:#fff;padding:9px 20px} span{display:inline-block;animation:a .2s infinite} button:hover span{color:#ff0}</style><button><span>Go now</span></button>', 'rgb(255, 255, 255)', { color: 'rgb(255, 255, 0)' }],
   ['words that only show on hover', '<style>button{background:#123;color:#fff;padding:9px 20px} span{display:none;color:#ff0} button:hover span{display:inline}</style><button>Go<span> to the pricing page</span></button>', 'rgb(255, 255, 255)', null],
   ['a long badge beside short words', '<button style="background:#123;color:#fff;padding:9px 20px">Hi <span style="color:#f0f">999 new messages</span></button>', 'rgb(255, 255, 255)', null],
   ['words drawn with a gradient', '<button style="background:#123;color:#fff;padding:9px 20px"><span style="color:transparent">Go now</span></button>', 'rgb(255, 255, 255)', null],
@@ -141,10 +142,15 @@ test('buttons in web components and in frames of the same site are found', async
 });
 
 test('what is laid over the page by a widget, a notice or an ad is not a button of the site', async () => {
-  const buttons = await buttonsOf(`${pill('#112233', 'Buy it now')}<acme-chat></acme-chat><acme-notice></acme-notice><iframe srcdoc='${pill('#ff00ff', 'Ad of today')}'></iframe><iframe id="w"></iframe><iframe src="/cookie-notice"></iframe>
-    <script>w.contentDocument.open();w.contentDocument.write('${pill('#ff00ff', 'Chat with us')}');w.contentDocument.close()</script>
-    ${element('acme-chat', `<div style="position:fixed;bottom:0">${pill('#ff0000', 'Ask us')}</div>`)}${element('acme-notice', `<div role="dialog">${pill('#ff0000', 'Accept all')}</div>`)}`);
+  const buttons = await buttonsOf(`${pill('#112233', 'Buy it now')}<acme-chat></acme-chat><acme-notice></acme-notice><iframe srcdoc='${pill('#ff00ff', 'Ad of today')}'></iframe><iframe id="w"></iframe><iframe id="v" src=""></iframe><iframe src="/cookie-notice"></iframe><iframe src="/cmp" title="Cookie consent"></iframe>
+    <script>onload=()=>{for(const f of [w,v]){const d=f.contentDocument;d.open();d.write('${pill('#ff00ff', 'Chat with us')}');d.close()}}</script>
+    <acme-layer></acme-layer>${element('acme-layer', `<div style="position:fixed;inset:0">We use cookies ${pill('#ff0000', 'Accept them')}</div>`)}${element('acme-chat', `<div style="position:fixed;bottom:0">${pill('#ff0000', 'Ask us')}</div>`)}${element('acme-notice', `<div role="dialog">${pill('#ff0000', 'Accept all')}</div>`)}`);
   assert.deepEqual(buttons.map((b) => b.text), ['Buy it now']);
+});
+
+test('buttons of an app that fills the screen are buttons of the site', async () => {
+  const buttons = await buttonsOf(`<acme-app></acme-app>${element('acme-app', `<div style="position:fixed;inset:0">${pill('#112233', 'Create project')}</div>`)}`);
+  assert.deepEqual(buttons.map((b) => b.text), ['Create project']);
 });
 
 test('the buttons of the page come before those in frames', async () => {
@@ -156,4 +162,11 @@ test('the buttons of the page come before those in frames', async () => {
 
 for (const name of ['matches', 'host', 'shadowRoot', 'getRootNode']) test(`a form field or a form named ${name} does not hide the buttons`, async () => {
   assert.equal((await buttonsOf(`<form name="${name}"><input name="${name}"></form>${pill('#112233', 'Buy it now')}`)).length, 1);
+});
+
+test('a badge has its font', async () => {
+  const page = await browser.newPage();
+  await page.setContent('<span class="badge" style="background:#123;color:#fff;padding:4px 8px;font:600 12px __Inter_1ea6b4, serif">New</span>');
+  assert.equal((await extractBadgeStyles(page)).all[0].fontFamily, 'Inter');
+  await page.close();
 });

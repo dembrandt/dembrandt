@@ -31,9 +31,11 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
     // Pattern libraries show their buttons in frames with an address on the site. Ads and chats write into a frame without one.
     const frames = [...document.querySelectorAll('iframe[src]')].flatMap((frame: HTMLIFrameElement) => {
       try {
-        const address = new URL(frame.getAttribute('src')!, location.href);
-        const own = address.origin === location.origin && !/consent|cookie|captcha|chat/i.test(`${address.pathname} ${frame.id} ${frame.className}`);
-        return own && frame.contentDocument && frame.getBoundingClientRect().height > 0 && frame.checkVisibility() ? [frame.contentDocument] : [];
+        const src = frame.getAttribute('src')!.trim();
+        const address = new URL(src, location.href);
+        const own = src && address.origin === location.origin && !/consent|cookie|captcha|chat/i.test(`${address.pathname} ${frame.id} ${frame.className} ${frame.title} ${frame.name}`);
+        // A frame that a script writes into has the address of the page.
+        return own && frame.contentDocument && frame.contentDocument.URL.split('#')[0] !== document.URL.split('#')[0] && frame.getBoundingClientRect().height > 0 && frame.checkVisibility() ? [frame.contentDocument] : [];
       } catch { return []; }
     }).slice(0, 12);
     const candidates = [document, ...frames].flatMap((root) => { try { return inTree(root); } catch { return []; } });
@@ -48,7 +50,8 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
       if (within(el, 'dialog, [role="dialog"], [role="alertdialog"]')) return true;
       for (let n: Element | null = el; n; n = n.parentElement ?? holder(n)) {
         const s = getComputedStyle(n);
-        if (s.opacity === '0' || s.position === 'fixed' && n.getBoundingClientRect().bottom > innerHeight / 2) return true;
+        const box = n.getBoundingClientRect();
+        if (s.opacity === '0' || s.position === 'fixed' && box.bottom > innerHeight / 2 && (box.height < innerHeight * 0.9 || /cookie|consent/i.test((n.textContent ?? '').slice(0, 3000)))) return true;
       }
       return false;
     };
@@ -403,7 +406,8 @@ export async function extractLinkStyles(page: Page): Promise<any[]> {
 }
 
 export async function extractBadgeStyles(page: Page): Promise<any> {
-  const { all, byVariant } = await remember(await page.evaluateHandle(() => {
+  const { all, byVariant } = await remember(await page.evaluateHandle((labelSource) => {
+    const { familyName } = new Function(labelSource + '\nreturn { familyName };')();
     const badges = Array.from(
       document.querySelectorAll(`
         [class*="badge"], [class*="tag"], [class*="pill"], [class*="chip"],
@@ -472,6 +476,7 @@ export async function extractBadgeStyles(page: Page): Promise<any> {
           padding: computed.padding,
           borderRadius: computed.borderRadius,
           border: computed.border,
+          fontFamily: familyName(computed.fontFamily.split(',')[0].replace(/["']/g, '').trim()),
           fontSize: computed.fontSize,
           fontWeight: computed.fontWeight,
           lineHeight: computed.lineHeight,
@@ -489,7 +494,7 @@ export async function extractBadgeStyles(page: Page): Promise<any> {
     });
 
     return { data: badgeStyles, els };
-  }), (data) => data).then((styles) => ({
+  }, LABEL), (data) => data).then((styles) => ({
     all: styles.slice(0, 20),
     byVariant: Object.fromEntries(['error', 'warning', 'success', 'info', 'neutral'].map((variant) => [variant, styles.filter((b) => b.variant === variant)])),
   }));

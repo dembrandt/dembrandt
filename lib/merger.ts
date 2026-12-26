@@ -257,6 +257,7 @@ function mergeComponentArray(arrays, keyOf = fingerprintComponent) {
       kept.count += (item.count || 1);
       if (item.states) kept.states = { ...item.states, ...kept.states };
       if (!item.disabled) delete kept.disabled;
+      if (kept.source === 'frame' && !item.source) delete kept.source;
       if (item.types) kept.types = [...new Set([...(kept.types ?? [kept.specificType].filter(Boolean)), ...item.types])];
     }
   });
@@ -638,6 +639,7 @@ export function mergeResults(results) {
     pages: results.map(r => ({
       url: r.url,
       extractedAt: r.extractedAt,
+      ...(r.meta?.errorPage ? { errorPage: true } : {}),
       ...(r.colors?.rawColors ? { rawColors: r.colors.rawColors } : {}),
       ...(r.voice !== undefined ? { voice: r.voice } : {}),
       ...(r.voiceSkipped ? { voiceSkipped: r.voiceSkipped } : {}),

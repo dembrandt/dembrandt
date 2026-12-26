@@ -187,11 +187,12 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
       return !header?.contains(el) && b.width >= 120 && b.width <= 400 && b.height >= 240 && b.left < innerWidth * 0.35 && !el.closest('footer') && linksIn(el).length > 3;
     }).sort((a, b) => linksIn(b).length - linksIn(a).length)[0];
     const wide = (el: Element) => el.getBoundingClientRect().width >= innerWidth * 0.6 && !el.closest('article');
+    const pinned = (el: Element | null): boolean => !!el && (/fixed|sticky/.test(getComputedStyle(el).position) || pinned(el.parentElement));
     const last = (el: Element) => top(el) > innerHeight / 2 && top(el) + el.getBoundingClientRect().height > document.documentElement.scrollHeight - 8 &&
-      !/fixed|sticky/.test(getComputedStyle(el).position) && !el.closest('main, section, blockquote, figure');
+      !pinned(el) && !el.parentElement?.closest('main, section, blockquote, figure');
     const nameOf = (el: Element) => `${el.id} ${el.getAttribute('class') ?? ''}`;
     const footer = all('footer, [role="contentinfo"]').filter((el) => wide(el) && (linksIn(el).length || last(el) && (words(el) || el.querySelector('a[href]')))).pop()
-      ?? all('[class*="footer" i], [id*="footer" i]').find((el) => wide(el) && last(el) && !/card|modal|dialog|cookie|consent|with-/i.test(nameOf(el)) &&
+      ?? all('[class*="footer" i], [id*="footer" i]').find((el) => wide(el) && last(el) && !/card|modal|dialog|cookie|consent|with-footer/i.test(nameOf(el)) &&
         el.getBoundingClientRect().height <= innerHeight * 1.2 && !el.querySelector('main, article, h1') && linksIn(el).length > 1);
 
     const describe = (region: string, el: HTMLElement) => {

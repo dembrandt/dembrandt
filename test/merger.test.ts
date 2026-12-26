@@ -727,3 +727,14 @@ test('a crawl takes the primary most pages elect when the homepage stands alone 
   assert.equal(moved.semantic.accent, undefined);
   assert.deepEqual(moved.palette.filter((c) => c.variantOf).map((c) => c.normalized), ['#0000bf']);
 });
+
+test('a button seen in a frame on one page and on another page itself is a button of the site', () => {
+  const button = (source?: string) => ({ states: { default: { backgroundColor: 'rgb(1, 2, 3)' } }, text: 'Go', ...(source && { source }) });
+  const merged = mergeResults([page('https://a.test/', { components: { buttons: [button('frame')] } }), page('https://a.test/x', { components: { buttons: [button()] } })]);
+  assert.deepEqual(merged.components.buttons.map((b: { source?: string; count: number }) => [b.source, b.count]), [[undefined, 2]]);
+});
+
+test('an error page in a crawl keeps its mark', () => {
+  const merged = mergeResults([page('https://a.test/', { meta: {} }), page('https://a.test/gone', { meta: { errorPage: true } })]);
+  assert.deepEqual(merged.pages.map((p: { errorPage?: boolean }) => p.errorPage), [undefined, true]);
+});

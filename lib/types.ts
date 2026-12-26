@@ -523,6 +523,8 @@ export interface ExtractionMeta {
    * consumers' only signal to distinguish a genuine brand from an error page.
    */
   httpStatus?: number | null;
+  /** Present when the status, the title or the main heading says this is an error page, also when it answered 200. */
+  errorPage?: true;
   /** Provenance: the CLI release that produced this. Doubles as source.cliVersion. */
   dembrandtVersion?: string | null;
   /**
