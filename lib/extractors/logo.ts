@@ -168,7 +168,7 @@ export async function extractLogo(page, url) {
     // code. guardExtractor wraps this whole evaluate, so even a rehydration failure only
     // yields an empty logo result for this one site — never a crash.
     const H = new Function(heuristicsSource +
-      '\nreturn { isHomeHref, classifyContextByPosition, thirdPartyBrandFromAlt, positionFraction, fitPaintedBox, isLogoSized, isOwnBrandMark };')() as {
+      '\nreturn { isHomeHref, classifyContextByPosition, thirdPartyBrandFromAlt, positionFraction, fitPaintedBox, isLogoSized, isOwnBrandMark, linksToAnotherSite };')() as {
         isHomeHref: (href: any, origin: any) => boolean;
         classifyContextByPosition: (top: any, docHeight: any, foldY?: number) => 'header'|'footer'|'hero'|'body';
         thirdPartyBrandFromAlt: (alt: any, site: any) => string | null;
@@ -176,6 +176,7 @@ export async function extractLogo(page, url) {
         fitPaintedBox: (content: any, intrinsic: any, fit: any, px?: number, py?: number) => { x: number; y: number; width: number; height: number };
         isLogoSized: (w: any, h: any, minLongEdge?: number) => boolean;
         isOwnBrandMark: (alt: any, fileUrl: any, site: any) => boolean;
+        linksToAnotherSite: (href: any, pageUrl: any) => boolean;
       };
 
     // A customer / partner logo wall is a STRUCTURAL pattern, not a naming one: three or
@@ -656,6 +657,7 @@ export async function extractLogo(page, url) {
 
           candidates.push({
             el: null,
+            link: el,
             score: scoreLogo(el, context) + 10,
             context,
             cssBackground: {
@@ -858,6 +860,17 @@ export async function extractLogo(page, url) {
       ? sidebarZone(sidebarEl)
       : [];
 
+    const opensAnotherSite = (el: any) => {
+      const link = el?.closest('a[href]');
+      if (!link || !H.linksToAnotherSite(link.getAttribute('href'), location.href)) return false;
+      const service = new URL(link.getAttribute('href'), location.href).hostname.match(/(?:^|\.)(github|gitlab|twitter|x|linkedin|facebook|instagram|youtube|discord|slack|npmjs|bsky|figma)\.\w+$/)?.[1];
+      const named = [el, link].some((node) => `${node.getAttribute('class') ?? ''} ${node.id ?? ''}`.toLowerCase().includes('logo'));
+      if (named && !service && link.closest('header, [role="banner"], [class*="header" i]')) return false;
+      const names = [el.getAttribute('alt'), el.getAttribute('aria-label'), el.querySelector('title')?.textContent, link.getAttribute('aria-label'), link.getAttribute('title')]
+        .filter((name) => !service || !new RegExp(`\\b${service}\\b`, 'i').test(name ?? ''));
+      return !names.some((name) => H.isOwnBrandMark(name, el.getAttribute('src'), siteDomain));
+    };
+
     const allCandidates = [
       ...globalLogoCandidates,
       ...headerCandidates,
@@ -865,7 +878,7 @@ export async function extractLogo(page, url) {
       ...sidebarCandidates,
       ...findLogosInZone(footerEl, 'footer'),
       ...findLogosInZone(heroEl, 'hero'),
-    ];
+    ].filter((c) => !opensAnotherSite(c.el ?? c.link));
 
     allCandidates.sort((a, b) => b.score - a.score);
 
