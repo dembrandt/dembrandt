@@ -36,6 +36,10 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.35.0 — no field changes. BEHAVIOR: `wcag`, `voice`, `url` and the links a crawl
+ *          follows are read before menus are clicked open. A theme button in the
+ *          navigation no longer flips the measured contrast, and text or contrast
+ *          that exists only in an opened menu is no longer included.
  *  1.33.0 — components: buttons, inputs, links and badges carry `states.hover`
  *          measured on a real element, buttons and links also `states.focus`
  *          and `states.active`. A state holds only what changes, is null when
@@ -437,7 +441,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.33.0';
+export const SCHEMA_VERSION = '1.35.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';
