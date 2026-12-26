@@ -132,3 +132,8 @@ for (const [what, html] of [
 ]) test(`a colour chart does not swallow ${what}`, async () => {
   assert.ok((await paletteOf(page_(html + '<p>Plain copy.</p>'.repeat(60)))).includes('#d4145a'));
 });
+
+test('a colour chart is still told on a page whose body has a button class', async () => {
+  const html = page_(cards([...manyFills(12), ...manyFills(12)])).replace('<body', '<body class="button docs has-btn-primary"');
+  assert.deepEqual((await paletteOf(html)).filter((hex) => hex !== '#ffffff'), []);
+});

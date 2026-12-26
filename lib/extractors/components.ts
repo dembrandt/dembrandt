@@ -51,7 +51,7 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
       for (let n: Element | null = el; n; n = n.parentElement ?? holder(n)) {
         const s = getComputedStyle(n);
         const box = n.getBoundingClientRect();
-        if (s.opacity === '0' || s.position === 'fixed' && box.bottom > innerHeight / 2 && (box.height < innerHeight * 0.9 || (n.textContent ?? '').length < 1500 && /cookie|consent/i.test(n.textContent ?? ''))) return true;
+        if (s.opacity === '0' || s.position === 'fixed' && box.bottom > innerHeight / 2 && (box.height < innerHeight * 0.9 || !n.querySelector('header, nav, main, h1') && /cookie|consent/i.test((n.textContent ?? '').slice(0, 3000)))) return true;
       }
       return false;
     };
