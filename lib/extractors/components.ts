@@ -1,5 +1,6 @@
 import type { JSHandle, Page } from 'playwright-core';
 import { CONTROL_BOX_SOURCE } from './control-box.js';
+import { LABEL } from './label.js';
 
 const found = new WeakMap<object, { groups: JSHandle<Element[][]>; index: number }>();
 
@@ -17,8 +18,9 @@ export async function remember<T>(result: JSHandle<{ data: T; els: Element[][] }
 }
 
 export async function extractButtonStyles(page: Page): Promise<any[]> {
-  return remember(await page.evaluateHandle(({ controlBoxSource }) => {
+  return remember(await page.evaluateHandle(({ controlBoxSource, labelSource }) => {
     const controlBox = new Function(controlBoxSource + '\nreturn controlBox;')();
+    const { deepest, familyName } = new Function(labelSource + '\nreturn { deepest, familyName };')();
     // Only real interactive buttons — not tabs, menus, dropdowns
     const candidates = Array.from(document.querySelectorAll(
       'button, a[href], [role="button"]'
@@ -142,19 +144,21 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
         // Skip fully transparent backgrounds with no border (ghost-only inherited bg)
         if (!hasBackground && !hasBorder) continue;
 
+        const label = getComputedStyle(deepest(el));
         results.push({
           el,
           score,
           state: {
             backgroundColor: bg,
             backgroundImage: gradient,
-            color: computed.color,
+            color: label.color,
             padding: computed.padding,
             borderRadius: computed.borderRadius,
             border: `${computed.borderWidth} ${computed.borderStyle} ${computed.borderColor}`,
             boxShadow: computed.boxShadow !== 'none' ? computed.boxShadow : undefined,
-            fontSize: computed.fontSize,
-            fontWeight: computed.fontWeight,
+            fontFamily: familyName(label.fontFamily.split(',')[0].replace(/["']/g, '').trim()),
+            fontSize: label.fontSize,
+            fontWeight: label.fontWeight,
           },
           box: controlBox(computed, rect.height),
           text: text.slice(0, 40),
@@ -188,7 +192,7 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
     unique.forEach((entry, i) => { if (els[i].every((el) => el.matches(':disabled, [aria-disabled="true"]'))) entry.disabled = true; });
 
     return { data: unique, els };
-  }, { controlBoxSource: CONTROL_BOX_SOURCE }), (data) => data);
+  }, { controlBoxSource: CONTROL_BOX_SOURCE, labelSource: LABEL }), (data) => data);
 }
 
 export async function extractInputStyles(page: Page): Promise<any> {

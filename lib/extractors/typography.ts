@@ -1,3 +1,4 @@
+import { familyName } from './label.js';
 import type { VariableFontAxis } from '../types.js';
 
 /**
@@ -544,10 +545,10 @@ export async function extractTypography(page) {
   );
 
   return {
-    styles,
+    styles: styles.map((style) => ({ ...style, family: familyName(style.family) })),
     sources: {
       ...data.sources,
-      customFonts,
+      customFonts: [...new Set(customFonts.map(familyName))],
       ...(variableAxes.length ? { variableAxes } : {}),
       ...(openTypeFeatures.length ? { openTypeFeatures } : {}),
       urls,

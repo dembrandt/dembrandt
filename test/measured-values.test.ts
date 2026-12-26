@@ -5,6 +5,9 @@ import { extractBorders } from '../lib/extractors/spacing.js';
 import { extractBreakpoints, extractMotion } from '../lib/extractors/breakpoints.js';
 import { siteNameFromTitle } from '../lib/extractors/logo.js';
 import { extractColors } from '../lib/extractors/colors.js';
+import { extractButtonStyles } from '../lib/extractors/components.js';
+import { measureComponentStates } from '../lib/extractors/component-states.js';
+import { familyName } from '../lib/extractors/label.js';
 
 let browser: Browser;
 before(async () => { browser = await chromium.launch(); });
@@ -63,4 +66,27 @@ for (const [title, url, homeLink, expected] of [
   ['Acme Inc | Careers', 'https://careers.acme.com/', '', 'Acme Inc'],
   ['Northwind | Community', 'https://community.nwt.com/', '', 'Northwind'],
   ['Add-ons for builders', 'https://acme.com/add-ons', '', null],
+  ['Acme Design System', 'https://nw.example.org/', '', 'Acme Design System'],
+  ['Acme Design System', 'https://nw.example.org/en-GB/', '', 'Acme Design System'],
+  ['We build the tools that builders love', 'https://acme.com/', '', null],
+  ['Buttons - Acme Design System', 'https://kit.github.io/buttons', '', 'Acme Design System'],
+  ['Welcome to the Acme Design System - Acme Design System', 'https://kit.github.io/', '', 'Acme Design System'],
+  ['</> acme - high power tools', 'https://acme.org/', '', 'acme'],
 ] as const) test(`the site name in "${title}" is ${expected}`, () => assert.equal(siteNameFromTitle(title, url, homeLink), expected));
+
+test('a button has the size, weight and colour of the words in it, and so does its hover', async () => {
+  const html = `<style>button{background:#123;color:#fff;font:400 13px serif;padding:9px 20px} button b{font:600 18px serif;color:#fd0} button:hover b{color:#0f0}</style>
+    <button><i style="font:900 20px 'Font Awesome'">arrow_forward</i><b>Save changes</b></button>`;
+  const [button] = await on(html, async (page) => {
+    const buttons = await extractButtonStyles(page);
+    await measureComponentStates(page, { buttons, inputs: {}, links: [], badges: { all: [] } } as never, { budgetMs: 5000 });
+    return buttons;
+  });
+  const { fontFamily, fontSize, fontWeight, color } = button.states.default;
+  assert.deepEqual([fontFamily, fontSize, fontWeight, color], ['serif', '18px', '600', 'rgb(255, 221, 0)']);
+  assert.equal(button.states.hover?.color, 'rgb(0, 255, 0)');
+});
+
+for (const [family, expected] of [
+  ['Geist-b17c5c92c1d3a205', 'Geist'], ['__JetBrains_Mono_1ea6b4', 'JetBrains Mono'], ['Source Sans 3', 'Source Sans 3'], ['Route-159', 'Route-159'],
+]) test(`the font "${family}" is ${expected}`, () => assert.equal(familyName(family), expected));

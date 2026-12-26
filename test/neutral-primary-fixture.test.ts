@@ -75,3 +75,16 @@ test('an accent with no token or CTA backing does not displace a neutral primary
   assert.ok(!primary.includes('168, 85, 247'),
     `a merely chromatic accent is not a brand signal, got ${primary}`);
 });
+
+const copy = (ink: string, n = 30) => `<style>body{color:${ink}}</style>` + Array.from({ length: n }, () => `<p style="color:${ink}">Running text of the page</p>`).join('');
+const links = (color: string) => Array.from({ length: 5 }, () => `<a href="/x" style="color:${color};background:#fff">Read more</a> `).join('');
+
+test('the near-black colour of the copy is not the primary when a declared colour is in use', async () => {
+  const primary = await primaryOf(doc(copy('#101820') + links('#0072ce'), '--black: #101820; --pacific: #0072ce;'));
+  assert.match(primary, /0, 114, 206|#0072ce/);
+});
+
+test('a brand that sets its copy in its own navy keeps it', async () => {
+  const primary = await primaryOf(doc(copy('#133174') + links('#0fa5e9'), '--navy: #133174; --sky: #0fa5e9;'));
+  assert.match(primary, /19, 49, 116|#133174/);
+});

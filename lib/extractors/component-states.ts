@@ -1,3 +1,4 @@
+import { LABEL } from './label.js';
 import { isDeepStrictEqual } from 'node:util';
 import type { CDPSession, ElementHandle, JSHandle, Page } from 'playwright-core';
 import { elementsOf } from './components.js';
@@ -17,18 +18,16 @@ const SLOT = 'dembrandt.state';
  * The look once it has held still for two reads, null when it keeps changing.
  * Animations that are not among `own`, the page's before the state, are taken to their end.
  */
-async function settledLook(el: ElementHandle<Element>, menu: boolean, own?: JSHandle<Animation[]>): Promise<Look | null> {
-  const read = () => el.evaluate(async (node, { known, menu }) => {
+async function settledLook(el: ElementHandle<Element>, byWords: boolean, own?: JSHandle<Animation[]>): Promise<Look | null> {
+  const read = () => el.evaluate(async (node, { known, labelSource }) => {
     await new Promise<void>((done) => { setTimeout(done, 25); requestAnimationFrame(() => done()); });
     for (const a of known ? node.getAnimations() : []) {
       if (known!.includes(a) || a.timeline !== document.timeline) continue;
       try { a.finish(); } catch { /* an endless one has no end */ }
     }
     const s = getComputedStyle(node);
-    // The words of a menu link can sit in a child with a colour of its own.
-    const words = (n: Element) => (n.textContent ?? '').trim().length;
-    let label = node;
-    for (let next: Element | undefined = menu ? node : undefined; next; next = words(label) ? [...label.children].find((c) => c.checkVisibility() && c.getBoundingClientRect().width > 2 && !/icon|symbol|awesome|glyph/i.test(getComputedStyle(c).fontFamily.split(',')[0]) && words(c) > words(label) * 0.8) : undefined) label = next;
+    // The words of a control can sit in a child with a colour of its own.
+    const label = labelSource ? new Function(`${labelSource}; return deepest;`)()(node) : node;
     const drawn = (width: string, style: string, value: string) => (parseFloat(width) > 0 && style !== 'none' ? value : 'none');
     return {
       backgroundColor: s.backgroundColor,
@@ -43,7 +42,7 @@ async function settledLook(el: ElementHandle<Element>, menu: boolean, own?: JSHa
       translate: s.translate,
       opacity: s.opacity,
     };
-  }, { known: own, menu });
+  }, { known: own, labelSource: byWords ? LABEL : null });
   const deadline = Date.now() + 600;
   let last: Look | null = null;
   while (Date.now() < deadline) {
@@ -85,22 +84,22 @@ function changes(look: Look, rest: Look, after: Look = rest): CssState | null | 
 }
 
 /** Adds the states of one element to the entry. False when the element does not hold still by itself. */
-async function measure(page: Page, cdp: CDPSession | null, el: ElementHandle<Element>, entry: Entry, full: boolean, menu: boolean): Promise<boolean> {
+async function measure(page: Page, cdp: CDPSession | null, el: ElementHandle<Element>, entry: Entry, full: boolean, byWords: boolean): Promise<boolean> {
   const states = (entry.states ??= {});
   const add = (name: string, state: CssState | null | undefined) => {
     if (state !== undefined) states[name] = state ?? states[name] ?? null;
   };
   // Scripts often answer the pointer after a short delay.
   const lookUnless = async (old: Look, same: boolean, tries: number) => {
-    let look = await settledLook(el, menu, own);
+    let look = await settledLook(el, byWords, own);
     for (let i = 0; i < tries && look && isDeepStrictEqual(look, old) === same; i++) {
       await page.waitForTimeout(120);
-      look = await settledLook(el, menu, own);
+      look = await settledLook(el, byWords, own);
     }
     return look;
   };
   await pointerAway(page, el);
-  const rest = await settledLook(el, menu);
+  const rest = await settledLook(el, byWords);
   if (!rest) return false;
   const own = await el.evaluateHandle((node) => node.getAnimations());
 
@@ -109,7 +108,7 @@ async function measure(page: Page, cdp: CDPSession | null, el: ElementHandle<Ele
   let press: Look | null = null;
   if (full && cdp && hover) {
     const release = await forceActive(cdp, el);
-    try { press = await settledLook(el, menu, own); } finally { await release(); }
+    try { press = await settledLook(el, byWords, own); } finally { await release(); }
   }
   await pointerAway(page, el);
   const after = await lookUnless(rest, false, 3);
@@ -120,7 +119,7 @@ async function measure(page: Page, cdp: CDPSession | null, el: ElementHandle<Ele
   if (full && !states.focus) {
     await el.evaluate((node) => (node as HTMLElement).focus({ preventScroll: true }));
     try {
-      const focus = await settledLook(el, menu, own);
+      const focus = await settledLook(el, byWords, own);
       if (focus) add('focus', changes(focus, after));
     } finally {
       await el.evaluate((node) => (node as HTMLElement).blur());
@@ -138,13 +137,13 @@ export async function measureComponentStates(page: Page, components: Components,
   const deadline = Date.now() + (options.budgetMs ?? 10_000);
   const badges = (components.badges as { all?: Entry[] }).all ?? [];
   const jobs = [
-    ...components.buttons.slice(0, 8).map((entry) => ({ entry, full: true })),
+    ...components.buttons.slice(0, 8).map((entry) => ({ entry, full: true, byWords: true })),
     ...Object.values(components.inputs).flat().map((entry: Entry) => ({ entry, full: false })),
     ...components.links.map((entry) => ({ entry, full: true })),
-    ...(components.navigation ?? []).map((entry: Entry) => ({ entry, full: false, menu: true })),
+    ...(components.navigation ?? []).map((entry: Entry) => ({ entry, full: false, byWords: true })),
     ...(components.cards ?? []).map((entry: Entry) => ({ entry, full: false })),
     ...badges.slice(0, MAX_BADGES).map((entry) => ({ entry, full: false })),
-    ...components.buttons.slice(8).map((entry) => ({ entry, full: true })),
+    ...components.buttons.slice(8).map((entry) => ({ entry, full: true, byWords: true })),
   ];
   const cdp = await page.context().newCDPSession(page).catch(() => null);
   try {
@@ -154,7 +153,7 @@ export async function measureComponentStates(page: Page, components: Components,
     // A key press makes the browser draw focus rings, as for a keyboard user. Shift moves nothing.
     await page.keyboard.press('Shift');
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    for (const { entry, full, menu = false } of jobs as { entry: Entry; full: boolean; menu?: boolean }[]) {
+    for (const { entry, full, byWords = false } of jobs as { entry: Entry; full: boolean; byWords?: boolean }[]) {
       const controls = entry.disabled || Date.now() >= deadline ? null : await elementsOf(entry);
       if (!controls) continue;
       const restoreScroll = await saveScroll(controls);
@@ -162,7 +161,7 @@ export async function measureComponentStates(page: Page, components: Components,
         if (entry.states?.hover || Date.now() >= deadline) break;
         const cover = await uncover(el);
         // An element the page replaced keeps the states it has.
-        const still = await measure(page, cdp, el, entry, full, menu).catch(() => true);
+        const still = await measure(page, cdp, el, entry, full, byWords).catch(() => true);
         await cover();
         if (!still) break;
       }
