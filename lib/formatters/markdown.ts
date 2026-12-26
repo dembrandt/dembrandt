@@ -61,6 +61,7 @@ export function generateDesignMd(extraction: any, options: { version?: string } 
     typography: hasKeys(typographyTokens) ? typographyTokens : null,
     spacing: hasKeys(spacingTokens) ? spacingTokens : null,
     rounded: hasKeys(roundedTokens) ? roundedTokens : null,
+    motion: buildMotionTokens(result),
     components: hasKeys(componentTokens) ? componentTokens : null,
   });
 
@@ -72,6 +73,8 @@ export function generateDesignMd(extraction: any, options: { version?: string } 
     hasLayoutEvidence(result, spacingTokens) ? buildLayoutSection(result, spacingTokens) : null,
     hasElevationEvidence(result) ? buildElevationSection(result) : null,
     hasKeys(roundedTokens) ? buildShapesSection(roundedTokens) : null,
+    buildMotionSection(result),
+    buildVoiceSection(result, colorRoles),
     buildComponentsSection(result, colorRoles),
     buildRulesSection(result, colorRoles),
   ].filter(Boolean);
@@ -510,6 +513,54 @@ function buildShapesSection(roundedTokens) {
   return lines.join('\n');
 }
 
+function milliseconds(value) {
+  const [, amount, unit] = /^([\d.]+)(ms|s)$/.exec(value ?? '') ?? [];
+  return amount ? `${Math.round(parseFloat(amount) * (unit === 's' ? 1000 : 1))}ms` : null;
+}
+
+/** How the page's own buttons and links change, or the most common transition when they have none. */
+function stateChange(result) {
+  const contexts = result.motion?.contexts ?? {};
+  const own = [contexts.button, contexts.link].find((context) => milliseconds(context?.durations?.[0]));
+  return own
+    ? { duration: milliseconds(own.durations[0]), easing: css(own.easing) }
+    : { duration: milliseconds(mostUsedValue(result.motion?.durations)), easing: mostUsedValue(result.motion?.easings) };
+}
+
+function buildMotionTokens(result) {
+  const { duration, easing } = stateChange(result);
+  return duration ? { 'state-change': compactObject({ duration, timingFunction: easing }) } : null;
+}
+
+function buildMotionSection(result) {
+  const { duration, easing } = stateChange(result);
+  if (!duration) return null;
+  const lines = ['## Motion', `- **State change**: ${duration}${easing ? ` ${easing}` : ''}`];
+  const all = list(result.motion?.durations).map(({ value }) => milliseconds(value)).filter(Boolean);
+  if (all.length > 1) lines.push(`- **Durations on the page**: ${[...new Set(all)].sort((a, b) => parseInt(a) - parseInt(b)).slice(0, 6).join(', ')}`);
+  return lines.join('\n');
+}
+
+/** Only what can be counted. What the voice means is for a reader to judge. */
+function buildVoiceSection(result, colorRoles) {
+  const lines = [];
+  const labels: string[] = [...new Set<string>(visibleButtons(result, colorRoles).map(({ label }) => label).filter(Boolean))];
+  const cased = labels.map((label) => label.split(' ').slice(1).filter((word) => /^\p{L}{4,}/u.test(word))).filter((words) => words.length);
+  const title = cased.filter((words) => words.every((word) => /^\p{Lu}/u.test(word))).length;
+  const sentence = cased.filter((words) => words.every((word) => /^\p{Ll}/u.test(word))).length;
+  if (cased.length > 2 && Math.max(title, sentence) * 4 >= cased.length * 3) {
+    lines.push(`- **Capitalization**: ${title > sentence ? 'title' : 'sentence'} case, in ${Math.max(title, sentence)} of ${cased.length} button labels of several words`);
+  }
+  if (labels.length > 1) lines.push(`- **Button and action labels**: ${labels.slice(0, 6).map((label) => `"${label}"`).join(', ')}`);
+  const { structural, lexical } = result.voice?.metrics ?? {};
+  if (structural && !structural.lowSample && Number.isFinite(structural.meanSentenceLength)) {
+    const { first, second } = lexical?.personPronounRatio ?? {};
+    const reader = second > 0.01 && second > 2 * first ? ', speaking to the reader as "you"' : first > 0.01 && first > 2 * second ? ', speaking as "we"' : '';
+    lines.push(`- **Sentences**: ${Math.round(structural.meanSentenceLength)} words on average over ${structural.wordCount} words${reader}${structural.exclamationRatio === 0 ? ', no exclamation marks' : ''}`);
+  }
+  return lines.length ? ['## Voice & Content Strategy', ...lines].join('\n') : null;
+}
+
 function buildComponentsSection(result, colorRoles) {
   const lines = ['## Components'];
 
@@ -592,9 +643,6 @@ function buildComponentsSection(result, colorRoles) {
     const label = plainLabel(card.text);
     if (parts.length) lines.push(`- **${i ? `Card ${i + 1}` : 'Card'}**: ${card.count} on the page${label ? `, such as "${label}"` : ''}, with ${parts.join(', ')}${card.isLink ? ', the whole card is a link' : ''}${statesText(card.states)}`);
   });
-
-  const [duration, easing] = [result.motion?.durations, result.motion?.easings].map(mostUsedValue);
-  if (duration) lines.push(`- **Motion**: most common duration ${duration}${easing ? `, most common easing ${easing}` : ''}`);
 
   return lines.length > 1 ? lines.join('\n') : null;
 }

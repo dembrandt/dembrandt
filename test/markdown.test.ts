@@ -346,7 +346,7 @@ test('DESIGN.md writes every measured button with its states, the primary one fi
   assert.match(md, /"Buy" with background #0050C8, text #FFFFFF; hover: background #003C96; focus: outline browser default/);
   assert.match(md, /"Copy x Ignore" with .*shadow #404040 0px 0px 0px 1px inset$/m);
   assert.match(md, /\*\*Link\*\*: text #0050C8; hover: text #003C96/);
-  assert.match(md, /most common duration 0.15s, most common easing ease/);
+  assert.match(md, /State change\*\*: 150ms ease/);
   assert.match(md, /1 below WCAG AA: #777777 on #FFFFFF \(4.48:1\)/);
   assert.match(md, /Measured on 2026-01-02 at 1920x1080 px\./);
   assert.doesNotMatch(md, /Hidden|button-observed-3|rgba\(/);
@@ -459,4 +459,18 @@ test('a gradient button in Tailwind syntax is listed and a pill radius is readab
 test('a size shared by links and paragraphs is body text', () => {
   const md = designMd({ typography: { styles: [textStyle('link', '19px', 40), textStyle('body', '19px', 22), textStyle('body', '31px', 1)] } });
   assert.match(md, /\*\*Body Md\*\*: Inter, 19px/);
+});
+
+test('motion and voice are written the way the format names them', () => {
+  const button = (text: string) => ({ text, states: { default: { backgroundColor: 'rgb(0, 80, 200)' } } });
+  const md = designMd({
+    components: { buttons: ['Get started', 'View all modules', 'Start reading docs', 'Send'].map(button) },
+    motion: { durations: [{ value: '0.3s', count: 9 }], easings: [], contexts: { button: { durations: ['0.15s'], easing: 'ease-out' } } },
+    voice: { metrics: { structural: { wordCount: 356, meanSentenceLength: 14.48, exclamationRatio: 0, lowSample: false }, lexical: { personPronounRatio: { first: 0.002, second: 0.03 } } } },
+  });
+  assert.match(md, /motion:\n {2}state-change:\n {4}duration: "150ms"\n {4}timingFunction: "ease-out"/);
+  assert.match(md, /## Motion\n- \*\*State change\*\*: 150ms ease-out/);
+  assert.match(md, /## Voice & Content Strategy\n- \*\*Capitalization\*\*: sentence case, in 3 of 3 button labels/);
+  assert.match(md, /14 words on average over 356 words, speaking to the reader as "you", no exclamation marks/);
+  assert.ok(md.indexOf('## Motion') < md.indexOf('## Voice') && md.indexOf('## Voice') < md.indexOf('## Components'));
 });

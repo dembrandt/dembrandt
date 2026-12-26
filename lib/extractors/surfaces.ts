@@ -126,7 +126,7 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
       const s = getComputedStyle(el);
       const link = common[0] ?? links[0];
       // A header can hold two bars; the colour is the one behind its links.
-      const painted = [el, ...el.querySelectorAll('*')].find((n) => !clear(getComputedStyle(n).backgroundColor) && n.getBoundingClientRect().width >= el.getBoundingClientRect().width * 0.95 && (!link || n.contains(link)));
+      const painted = [el, ...el.querySelectorAll('*')].filter((n) => !clear(getComputedStyle(n).backgroundColor) && n.getBoundingClientRect().width >= el.getBoundingClientRect().width * 0.95 && (!link || n.contains(link))).pop();
       const held = [el, ...(function* () { for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) yield n; })()]
         .find((n) => /sticky|fixed/.test(getComputedStyle(n).position));
       const boxes = links.map((a) => a.getBoundingClientRect());
