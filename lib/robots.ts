@@ -192,10 +192,8 @@ function looksLikeHtml(body: string): boolean {
 
 function matchGroup(groups: RobotsGroup[], agent: string): RobotsRule[] | null {
   const wanted = agent.toLowerCase();
-  for (const g of groups) {
-    if (g.agents.includes(wanted)) return g.rules;
-  }
-  return null;
+  const matching = groups.filter((g) => g.agents.includes(wanted));
+  return matching.length ? matching.flatMap((g) => g.rules) : null;
 }
 
 function evaluate(rules: RobotsRule[], path: string): { allowed: boolean; rule: string | null } {
@@ -207,7 +205,7 @@ function evaluate(rules: RobotsRule[], path: string): { allowed: boolean; rule: 
   for (const r of rules) {
     if (!r.value) continue;
     if (!pathMatches(path, r.value)) continue;
-    if (r.value.length > best.length) best = { ...r, length: r.value.length };
+    if (r.value.length > best.length || (r.value.length === best.length && r.type === "allow")) best = { ...r, length: r.value.length };
   }
   if (best.type === "disallow") return { allowed: false, rule: best.value };
   return { allowed: true, rule: best.value || null };

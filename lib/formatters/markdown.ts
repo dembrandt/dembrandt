@@ -4,6 +4,7 @@
  * Converts dembrandt extraction results into Google's DESIGN.md draft format:
  * YAML design tokens in front matter plus ordered markdown rationale sections.
  */
+import { parseCssColor } from '../color-parse.js';
 import { convertColor, deltaE } from '../colors.js';
 import type { SemanticEvidence } from '../types.js';
 import { renderableHeight } from '../extractors/control-box.js';
@@ -239,13 +240,13 @@ function buildComponentTokens(result, colorRoles, roundedTokens) {
     .find(btn => btn.backgroundColor && !isTransparentColor(btn.backgroundColor));
 
   if (button) {
-    const background = tokenReferenceForColor(button.backgroundColor, colorRoles);
-    const text = tokenReferenceForColor(button.color ?? button.textColor, colorRoles);
+    const background = componentColor(button.backgroundColor, colorRoles);
+    const text = componentColor(button.color ?? button.textColor, colorRoles);
     const rounded = tokenReferenceForRadius(button.borderRadius, roundedTokens);
 
     const token = compactObject({
-      backgroundColor: background ?? toHex(button.backgroundColor),
-      textColor: text ?? toHex(button.color ?? button.textColor),
+      backgroundColor: background,
+      textColor: text,
       rounded: rounded ?? normalizeRadius(button.borderRadius),
       padding: normalizePadding(button.padding),
       height: normalizeDimension(button.height),
@@ -257,8 +258,8 @@ function buildComponentTokens(result, colorRoles, roundedTokens) {
   if (input) {
     const state = input.states?.default ?? input;
     const token = compactObject({
-      backgroundColor: tokenReferenceForColor(state.backgroundColor, colorRoles) ?? toHex(state.backgroundColor),
-      textColor: tokenReferenceForColor(state.color ?? state.textColor, colorRoles) ?? toHex(state.color ?? state.textColor),
+      backgroundColor: componentColor(state.backgroundColor, colorRoles),
+      textColor: componentColor(state.color ?? state.textColor, colorRoles),
       rounded: tokenReferenceForRadius(state.borderRadius, roundedTokens) ?? normalizeRadius(state.borderRadius),
       padding: normalizePadding(state.padding),
       height: normalizeDimension(renderableHeight(input.box)),
@@ -363,10 +364,9 @@ function buildComponentsSection(result) {
       parts.push(`radius ${btn.borderRadius}`);
     }
     if (btn.backgroundColor && !isTransparentColor(btn.backgroundColor)) {
-      const hex = toHex(btn.backgroundColor);
-      parts.push(`background ${hex ?? btn.backgroundColor}`);
+      parts.push(`background ${hexWithAlpha(btn.backgroundColor) ?? btn.backgroundColor}`);
     }
-    if (btn.color ?? btn.textColor) parts.push(`text ${toHex(btn.color ?? btn.textColor) ?? (btn.color ?? btn.textColor)}`);
+    if (btn.color ?? btn.textColor) parts.push(`text ${hexWithAlpha(btn.color ?? btn.textColor) ?? (btn.color ?? btn.textColor)}`);
     if (btn.padding) parts.push(`padding ${btn.padding}`);
     if (renderableHeight(button.box)) parts.push(`height ${renderableHeight(button.box)}px`);
     if (hasVisibleBorder(btn.border)) parts.push(`border ${btn.border}`);
@@ -509,6 +509,18 @@ function tokenReferenceForColor(raw, colorRoles) {
   if (!hex) return null;
   const match = (Object.entries(colorRoles) as any[]).find(([, value]) => value.toLowerCase() === hex.toLowerCase());
   return match ? `{colors.${match[0]}}` : null;
+}
+
+function hexWithAlpha(raw) {
+  const hex = toHex(raw);
+  const alpha = Math.round((parseCssColor(String(raw))?.a ?? 1) * 255);
+  return hex && alpha < 255 ? `${hex}${alpha.toString(16).padStart(2, '0').toUpperCase()}` : hex;
+}
+
+/** A see-through colour is written with its alpha, never as the solid token it is mixed from. */
+function componentColor(raw, colorRoles) {
+  const hex = hexWithAlpha(raw);
+  return hex?.length === 9 ? hex : tokenReferenceForColor(raw, colorRoles) ?? hex;
 }
 
 function tokenReferenceForRadius(raw, roundedTokens) {
