@@ -26,6 +26,9 @@ const PAGES: Record<string, string> = {
   '/closed-shadow': `<x-menu id="m" aria-expanded="false">Menu</x-menu><script>{const r=m.attachShadow({mode:'closed'});r.innerHTML=${JSON.stringify(form('<button>Go</button>') + '<slot></slot>')};m.onclick=()=>r.querySelector('button').click()}</script>`,
   '/saved-submit': '<script>window.send=HTMLFormElement.prototype.submit</script><form id="f" action="/sent" method="post"></form><button aria-haspopup="true" onclick="send.call(f)">Menu</button>',
   '/closed-consent': `<x-m class="cc-accept">Accept</x-m><script>{const m=document.querySelector('x-m'),r=m.attachShadow({mode:'closed'});r.innerHTML=${JSON.stringify(form('<button>Accept</button>') + '<slot></slot>')};m.onclick=()=>r.querySelector('button').click()}</script>`,
+  '/closed-get': `<x-m class="cc-accept">Accept</x-m><script>{const m=document.querySelector('x-m'),r=m.attachShadow({mode:'closed'});r.innerHTML='<form action="/sent"><button>Accept</button></form><slot></slot>';m.onclick=()=>r.querySelector('button').click()}</script>`,
+  '/closed-ajax': `<x-m class="cc-accept">Accept</x-m><script>{const m=document.querySelector('x-m'),r=m.attachShadow({mode:'closed'});r.innerHTML='<form><button>Accept</button></form><slot></slot>';r.querySelector('form').onsubmit=(e)=>{e.preventDefault();fetch('/sent',{method:'POST'})};m.onclick=()=>r.querySelector('button').click()}</script>`,
+  '/closed-markup': `<x-m class="cc-accept"><template shadowrootmode="closed"><form action="/sent"><button>Accept</button></form><slot></slot></template>Accept</x-m><script>customElements.define('x-m',class extends HTMLElement{constructor(){super();const r=this.attachInternals().shadowRoot;this.onclick=()=>r.querySelector('button').click()}})</script>`,
   '/two-buttons': `${form('<button id="accept" class="accept agree" onclick="fetch(\'/accept?\' + Math.random())">Accept</button>')}<p>cookies</p><button onclick="fetch('/other')">Continue with Google</button>`,
   '/native-dialog': `<dialog id="d"><form method="dialog"><button aria-label="Close">x</button></form></dialog><script>d.addEventListener('close',()=>fetch('/opened'));d.showModal()</script>`,
   '/plain-menu': form(`<button class="menu-toggle" onclick="fetch('/opened');event.preventDefault()">Menu</button>`),
@@ -53,7 +56,7 @@ for (const path of Object.keys(PAGES)) {
   test(`no form is sent from ${path}`, { timeout: 120_000 }, async () => {
     seen.length = 0;
     await extractBranding(origin + path, spinner, browser, { navigationTimeout: 60000 });
-    assert.ok(!seen.includes('/sent'), seen.join(' '));
+    assert.ok(!seen.some((url) => url.startsWith('/sent')), seen.join(' '));
     if (OPENS.has(path)) assert.ok(seen.includes('/opened'), 'menus and dialogs inside a form still work');
     if (path === '/next-page') assert.ok(seen.includes('/carousel'), 'the click reached the next page');
   });

@@ -39,7 +39,7 @@ import { guardExtractor } from './guard.js';
 import { throwIfBlocked } from './block-page.js';
 import { dismissConsent, removeConsent } from './consent.js';
 import { extractCards, extractNavigation } from './surfaces.js';
-import { blockFormSubmits } from './submit-guard.js';
+import { blockFormSubmits, watchShadowForms } from './submit-guard.js';
 import { switchToDark } from './color-scheme.js';
 import { stayOnPage } from './stay-on-page.js';
 import type { Browser, Page } from 'playwright';
@@ -466,6 +466,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     console.log(color.warning(`  ! Session: ${unsent}`));
   };
   await watchTechSources(page).catch(() => {});
+  await watchShadowForms(page).catch(() => {});
 
   // Track font requests to identify self-hosted custom fonts
   const fontRequests = new Set<string>();
