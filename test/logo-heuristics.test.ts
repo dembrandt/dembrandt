@@ -293,7 +293,7 @@ test('linksToAnotherSite: a header icon that opens GitHub or a sponsor leaves th
 test('linksToAnotherSite: own pages, subdomains and a parent site that shares the name stay', () => {
   for (const [href, page] of [
     ['/', 'https://x.com/'], ['/docs', 'https://x.com/'], ['https://x.com/a', 'https://x.com/'],
-    ['https://acme.com/', 'https://docs.acme.com/'], ['https://www.atlassian.com/', 'https://atlassian.design/'],
+    ['https://acme.com/', 'https://docs.acme.com/'], ['https://www.gov.uk/', 'https://www.tax.service.gov.uk/'], ['https://x.com/', 'https://docs.x.com/'], ['https://www.atlassian.com/', 'https://atlassian.design/'],
     ['https://www.microsoft.com/', 'https://fluent2.microsoft.design/'], ['https://spotify.com/', 'https://spotifydesign.com/'],
   ]) assert.equal(linksToAnotherSite(href, page), false, `${href} from ${page}`);
 });

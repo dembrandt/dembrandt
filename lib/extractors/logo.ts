@@ -863,7 +863,11 @@ export async function extractLogo(page, url) {
     const opensAnotherSite = (el: any) => {
       const link = el?.closest('a[href]');
       if (!link || !H.linksToAnotherSite(link.getAttribute('href'), location.href)) return false;
-      const names = [el.getAttribute('alt'), el.getAttribute('aria-label'), el.querySelector('title')?.textContent, link.getAttribute('aria-label')];
+      const service = new URL(link.href).hostname.match(/(?:^|\.)(github|gitlab|twitter|x|linkedin|facebook|instagram|youtube|discord|slack|npmjs|bsky|figma)\.\w+$/)?.[1];
+      const named = `${el.getAttribute('class') ?? ''} ${el.id ?? ''}`.toLowerCase().includes('logo');
+      if (named && !service && link.closest('header, [role="banner"]')) return false;
+      const names = [el.getAttribute('alt'), el.getAttribute('aria-label'), el.querySelector('title')?.textContent, link.getAttribute('aria-label'), link.getAttribute('title')]
+        .filter((name) => !service || !new RegExp(`\\b${service}\\b`, 'i').test(name ?? ''));
       return !names.some((name) => H.isOwnBrandMark(name, el.getAttribute('src'), siteDomain));
     };
 

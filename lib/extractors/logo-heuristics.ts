@@ -193,6 +193,8 @@ export function linksToAnotherSite(href: unknown, pageUrl: unknown): boolean {
     const page = new URL(String(pageUrl));
     const link = new URL(String(href ?? ''), page);
     if (!/^https?:$/.test(link.protocol) || link.hostname === page.hostname) return false;
+    const [a, b] = [page.hostname, link.hostname].map((host) => host.toLowerCase().replace(/^www\./, ''));
+    if (a.endsWith('.' + b) || b.endsWith('.' + a)) return false;
     const names = (host: string) => host.toLowerCase().replace(/\.(github|gitlab)\.io$/, '.io').split('.').slice(0, -1)
       .filter((l) => l.length > 1 && !/^(www|com?|org|net|gov|edu|ac)$/.test(l));
     const ours = names(page.hostname);
