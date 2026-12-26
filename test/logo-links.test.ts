@@ -31,6 +31,7 @@ for (const [name, url, header, expected] of [
   ['a logo class on the link counts', 'https://www.volkswagen.de/', `<a class="logo" href="https://www.vw.com/">${mark('VW')}</a>`, 'VW'],
   ['a local copy keeps its logo', 'http://localhost:3000/', `<a class="logo" href="https://acme.com/" aria-label="Acme home">${mark('ACME')}</a>`, 'ACME'],
   ['a preview address keeps its logo', 'https://web-git-main-team.vercel.app/', `<a href="https://acme.com/" aria-label="Acme home">${mark('ACME')}</a>`, 'ACME'],
+  ['a local copy keeps a logo that opens a github.io home', 'http://localhost:4000/', `<a class="logo" href="https://acme.github.io/" aria-label="Acme home">${mark('ACME')}</a>`, 'ACME'],
   ['a GitHub link on a hosted project site is not the logo', 'https://kit.vercel.app/', `<b>Kit</b>${github}`, null],
   ['a sponsor link with a logo class is not the logo', 'https://acme.dev/', `<b>Acme</b><a class="sponsor-logo" href="https://sponsor.com/">${mark('SPONSOR')}</a>`, null],
   ['a company keeps the logo of its own service', 'https://engineering.fb.com/', `<a class="logo" href="https://www.facebook.com/" aria-label="Facebook">${mark('FB')}</a>`, 'FB'],
