@@ -1,3 +1,4 @@
+import { PAINTED } from './painted.js';
 import { contrastRatio, convertColor, relativeLuminance } from '../colors.js';
 import type { CssVariable } from '../types.js';
 
@@ -257,6 +258,7 @@ export async function extractColors(page) {
       if (typeof n === 'string' && /^#[0-9a-f]{6}$/.test(n)) tokenNames.set(n, [...(tokenNames.get(n) || []), name]);
     }
     const tokenHexes = new Set(tokenNames.keys());
+    const forData = (hex) => tokenHexes.has(hex) && tokenNames.get(hex).every((name) => /(^|-)(charts?|syntax|diff|graph|series)(-|$)/i.test(name));
 
     const elements = document.querySelectorAll("*");
     const totalElements = elements.length;
@@ -411,7 +413,7 @@ export async function extractColors(page) {
       const ctaFill = isOpaque(bgColor) || !buttonBox ? bgColor : pseudoFill(el) ?? bgColor;
       const ctaShaped = (context.includes('button') || context.includes('btn') || context.includes('cta') || buttonBox) &&
         isOpaque(ctaFill);
-      const isCta = ctaShaped &&
+      const isCta = ctaShaped && !el.matches('a[aria-current]:not([aria-current="false"])') &&
         ctaFill !== 'rgb(255, 255, 255)' && ctaFill !== 'rgb(0, 0, 0)' && ctaFill !== 'rgb(239, 239, 239)';
       if (ctaShaped && (ctaFill === 'rgb(0, 0, 0)' || ctaFill === 'rgb(255, 255, 255)')) {
         const n = normalizeColor(ctaFill);
@@ -643,7 +645,7 @@ export async function extractColors(page) {
     // Fallback: pick most chromatic non-gray palette color as primary
     if (!semanticColors.primary && perceptuallyDeduped.length > 0) {
       const best = perceptuallyDeduped
-        .filter(c => c.confidence !== 'low')
+        .filter(c => c.confidence !== 'low' && !(c.count < 10 && forData(c.normalized)))
         .map(c => ({ c, chroma: chroma(c.normalized), isToken: tokenHexes.has(c.normalized) }))
         .filter(({ chroma }) => chroma > 0.15)
         // Brand-token provenance is a bonus on top of prominence, not an
@@ -673,13 +675,21 @@ export async function extractColors(page) {
         // high-confidence chromatic accent is not enough; that would demote a
         // deliberately neutral brand identity for an incidental accent.
         const chromatic = perceptuallyDeduped
-          .map((c) => ({ c, ch: chroma(c.normalized), isToken: tokenHexes.has(c.normalized), isCta: ctaPrimaryMap.has(c.normalized) }))
+          .map((c) => ({ c, ch: chroma(c.normalized), isToken: tokenHexes.has(c.normalized) && !forData(c.normalized), isCta: ctaPrimaryMap.has(c.normalized) }))
           .filter((x) => x.ch > 0.25 && (x.isToken || x.isCta))
           .sort((a, b) =>
             ((b.c.count + (b.isToken ? 20 : 0) + (b.isCta ? 20 : 0)) - (a.c.count + (a.isToken ? 20 : 0) + (a.isCta ? 20 : 0)))
             || (b.ch - a.ch))[0];
         if (chromatic) { semanticColors.primary = chromatic.c.color; primaryRule = chromatic.isToken ? 'neutral-rescue-token' : 'neutral-rescue-cta'; }
       }
+    }
+
+    // A pale grey fill on a light page is the quiet button, not the main one.
+    const black = ctaNeutralMap.get('#000000');
+    const lightPage = /^#[d-f].[d-f].[d-f].$/.test(normalizeColor(semanticColors.background) ?? '');
+    if (lightPage && primaryRule === 'cta' && black?.count >= 2 && /^#[ef].[ef].[ef].$/.test(normalizeColor(semanticColors.primary) ?? '') && chroma(normalizeColor(semanticColors.primary)) < 0.05) {
+      semanticColors.primary = black.original;
+      primaryRule = 'monochrome-cta';
     }
 
     const PRIMARY_REASONS: Record<string, string> = {
@@ -909,10 +919,11 @@ function isSameHueFamily(rgb, primaryRgb, threshold = 30) {
   return Math.min(diff, 360 - diff) < threshold;
 }
 
-export async function extractWcagPairs(page) {
+export async function extractWcagPairs(page, onSkipped: (texts: number) => void = () => {}) {
   let rawPairs = [];
   try {
-    rawPairs = await page.evaluate(() => {
+    const read = await page.evaluate((painted) => {
+      const paintedImage = new Function(`${painted}; return paintedImage;`)();
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = 1;
       const ctx = canvas.getContext('2d');
@@ -945,39 +956,29 @@ export async function extractWcagPairs(page) {
         return `#${c(r)}${c(g)}${c(b)}`;
       }
 
-      // Alpha-composite background layers front-to-back over an assumed-white
-      // canvas. Pure array math, no DOM, so it's unit-testable on its own.
-      function compositeBackgroundLayers(layers) {
-        let rAcc = 0, gAcc = 0, bAcc = 0, alphaRem = 1;
-        for (const rgba of layers) {
-          if (alphaRem <= 0.001) break;
-          if (!rgba || rgba.a <= 0.001) continue;
-          rAcc += rgba.r * rgba.a * alphaRem;
-          gAcc += rgba.g * rgba.a * alphaRem;
-          bAcc += rgba.b * rgba.a * alphaRem;
-          alphaRem *= (1 - rgba.a);
-        }
-        if (alphaRem > 0.001) {
-          rAcc += 255 * alphaRem;
-          gAcc += 255 * alphaRem;
-          bAcc += 255 * alphaRem;
-        }
-        return { r: rAcc, g: gAcc, b: bAcc };
-      }
+      const blend = (over, under) => ({ r: over.r * over.a + under.r * (1 - over.a), g: over.g * over.a + under.g * (1 - over.a), b: over.b * over.a + under.b * (1 - over.a), a: 1 });
+      const light = ({ r, g, b }) => [r, g, b].reduce((sum, v, i) => sum + [0.2126, 0.7152, 0.0722][i] * (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4), 0);
+      const against = (x, y) => (Math.max(light(x), light(y)) + 0.05) / (Math.min(light(x), light(y)) + 0.05);
 
-      // Walk the ancestor chain, defaulting to white if nothing opaque is found.
-      function effectiveBackground(el) {
-        const layers = [];
-        let node = el;
-        let alphaRem = 1;
-        while (node && node.tagName !== 'HTML' && alphaRem > 0.001) {
-          try {
-            const rgba = parseRgba(getComputedStyle(node).backgroundColor);
-            if (rgba && rgba.a > 0.001) { layers.push(rgba); alphaRem *= (1 - rgba.a); }
-          } catch { /* skip stale node */ }
-          node = node.parentElement;
-        }
-        return compositeBackgroundLayers(layers);
+      // The darkest and the lightest color behind the element: one color on a flat surface, white when nothing is painted,
+      // null on a picture or a gradient too wide to grade.
+      const known = new Map();
+      function backgroundsOf(node) {
+        if (!node || node.tagName === 'HTML') return [{ r: 255, g: 255, b: 255, a: 1 }];
+        if (!known.has(node)) known.set(node, readBackgrounds(node));
+        return known.get(node);
+      }
+      function readBackgrounds(node) {
+        const fill = parseRgba(getComputedStyle(node).backgroundColor);
+        const over = paintedImage(node);
+        if (over && !over.stops) return over.tiled && fill?.a >= 0.999 ? [fill] : null;
+        const below = fill?.a >= 0.999 ? [fill] : backgroundsOf(node.parentElement)?.map((under) => fill?.a > 0.001 ? blend(fill, under) : under);
+        if (!over || !below) return below ?? null;
+        const mixed = below.flatMap((under) => over.stops.map(parseRgba).filter(Boolean).map((stop) => blend(stop, under)));
+        if (!mixed.length) return below;
+        if (['r', 'g', 'b'].some((k) => Math.max(...mixed.map((c) => c[k])) - Math.min(...mixed.map((c) => c[k])) > 96)) return null;
+        mixed.sort((x, y) => light(x) - light(y));
+        return [mixed[0], mixed[mixed.length - 1]];
       }
 
       // "logo" as a whole word: [class*=logo] alone also matches "logout".
@@ -1001,6 +1002,7 @@ export async function extractWcagPairs(page) {
 
       const seen = new Map();
       let checked = 0;
+      let skipped = 0;
       for (const el of document.querySelectorAll('body *:not(script, style, noscript, template, option, canvas, video, audio, iframe, object, svg *)')) {
         if (!hasOwnText(el)) continue;
         if (checked++ > 1500) break;
@@ -1008,16 +1010,16 @@ export async function extractWcagPairs(page) {
           const s = getComputedStyle(el);
           if (s.display === 'none' || s.visibility === 'hidden' || s.opacity === '0') continue;
           const rect = el.getBoundingClientRect();
-          if (rect.width === 0 || rect.height === 0) continue;
+          if (rect.width === 0 || rect.height === 0 || rect.right <= 0 || rect.bottom + scrollY <= 0) continue;
+          if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
           if (isExempt(el)) continue;
           const fgRgba = parseRgba(s.color);
           if (!fgRgba || fgRgba.a < 0.1) continue;
-          const bgRgb = effectiveBackground(el);
-          // Text with alpha composites over the background too.
-          const effR = fgRgba.a >= 0.999 ? fgRgba.r : fgRgba.r * fgRgba.a + bgRgb.r * (1 - fgRgba.a);
-          const effG = fgRgba.a >= 0.999 ? fgRgba.g : fgRgba.g * fgRgba.a + bgRgb.g * (1 - fgRgba.a);
-          const effB = fgRgba.a >= 0.999 ? fgRgba.b : fgRgba.b * fgRgba.a + bgRgb.b * (1 - fgRgba.a);
-          const fg = toHexFromRgb(effR, effG, effB);
+          const behind = backgroundsOf(el);
+          if (!behind) { skipped++; continue; }
+          const [worst] = behind.map((under) => ({ under, text: blend(fgRgba, under) })).sort((x, y) => against(x.text, x.under) - against(y.text, y.under));
+          const bgRgb = worst.under;
+          const fg = toHexFromRgb(worst.text.r, worst.text.g, worst.text.b);
           const bg = toHexFromRgb(bgRgb.r, bgRgb.g, bgRgb.b);
           if (fg === bg) continue;
           const parsedSize = parseFloat(s.fontSize);
@@ -1033,8 +1035,10 @@ export async function extractWcagPairs(page) {
         } catch { /* skip any element that throws */ }
       }
 
-      return Array.from(seen.values()).sort((a, b) => b.count - a.count).slice(0, 200);
-    });
+      return { found: Array.from(seen.values()).sort((a, b) => b.count - a.count).slice(0, 200), skipped };
+    }, PAINTED);
+    rawPairs = read.found;
+    onSkipped(Number(read.skipped) || 0);
   } catch {
     return [];
   }

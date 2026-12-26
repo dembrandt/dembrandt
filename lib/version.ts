@@ -36,6 +36,15 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.40.0 — components: `cards` (drawn boxes the page repeats, with title and body
+ *          type, padding, columns and gap) and `navigation` (header, sidebar and
+ *          footer, with their most common link and the marked current one). Both
+ *          are read before menus are opened and carry `states.hover`.
+ *          Buttons list up to 16 looks instead of 8, a link drawn as a button ranks with
+ *          buttons, and the open page in a menu is not one. Text on a gradient is graded
+ *          against its worst color, text on a picture or a wide gradient is left out and
+ *          counted in `wcagUngraded`, and so is text that cannot be seen. A state pair mixes in the alpha of its
+ *          text, and focus is read with the pointer away. A chart or syntax token is not elected primary.
  *  1.39.0 — no field changes. BEHAVIOR: a border takes its color and style from a
  *          side that is drawn, `breakpoints` reads em, rem, decimals, range syntax and nested
  *          rules, an animation keeps its whole easing, and `siteName` on a subpage is the site,
@@ -460,7 +469,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.39.0';
+export const SCHEMA_VERSION = '1.40.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';

@@ -314,11 +314,56 @@ export interface BadgeStyle {
   styleType?: string;
 }
 
+export interface TextLook {
+  fontFamily: string;
+  fontSize: string;
+  fontWeight: string;
+  color: string;
+}
+
+export interface CardStyle {
+  /** Cards on the page with this look. */
+  count: number;
+  /** The title of the first one. */
+  text: string;
+  states: { default: CssState & { borderRadius?: string; padding?: string } } & MeasuredStates;
+  box: { width: number; height: number };
+  /** Cards side by side in the first row, at the measured viewport. */
+  columns: number;
+  gap: string | null;
+  title: TextLook | null;
+  body: TextLook | null;
+  hasImage: boolean;
+  isLink: boolean;
+}
+
+export interface NavigationStyle {
+  region: 'header' | 'sidebar' | 'footer';
+  box: { width: number; height: number };
+  backgroundColor: string | null;
+  /** What is painted over the color: the gradient, or "image". */
+  backgroundImage?: string;
+  border: string | null;
+  boxShadow: string | null;
+  position: string;
+  blur: boolean;
+  links: number;
+  gap: string | null;
+  /** The most common link in it. */
+  states: { default: Partial<TextLook> & { padding?: string } } & MeasuredStates;
+  /** The link of the open page, when the site marks it. */
+  current: (TextLook & { backgroundColor: string | null; border: string | null }) | null;
+}
+
 export interface Components {
   buttons: ButtonStyle[];
   inputs: { text?: InputStyle[] } | InputStyle[];
   links: LinkStyle[];
   badges: { all?: BadgeStyle[]; byVariant?: Record<string, BadgeStyle[]> } | BadgeStyle[];
+  /** 1.40+ */
+  cards?: CardStyle[];
+  /** 1.40+ */
+  navigation?: NavigationStyle[];
 }
 
 export interface Breakpoint {
@@ -582,6 +627,8 @@ export interface BrandingResult {
   iconSystem: IconSystem[];
   frameworks: Framework[];
   wcag?: WcagPair[];
+  /** Texts on a picture or a wide gradient, which have no single background to grade against. 1.40+ */
+  wcagUngraded?: number;
   /** Null rather than partial when the page yields too little text to measure. */
   voice?: Voice | null;
   voiceSkipped?: VoiceSkipReason;

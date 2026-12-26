@@ -80,6 +80,7 @@ export function displayResults(data: BrandingResult, options: { colorFormat?: Co
   displayGradients(data.gradients);
   displayButtons(data.components?.buttons, colorFormat);
   displayBadges(data.components?.badges, colorFormat);
+  displayRegions(data.components, colorFormat);
   displayInputs(data.components?.inputs, colorFormat);
   displayLinks(data.components?.links, colorFormat);
   displayBreakpoints(data.breakpoints);
@@ -699,6 +700,20 @@ function displayStates(indent: string, states, colorFormat: ColorFormat) {
     ].filter(([, value]) => value);
     console.log(chalk.dim(`${indent}${i === measured.length - 1 ? '└─' : '├─'}`) + ' ' + color.info(name[0].toUpperCase() + name.slice(1)) + ' ' +
       props.map(([key, value]) => chalk.dim(`${key}: `) + value).join('  '));
+  });
+}
+
+function displayRegions(components, colorFormat: ColorFormat = 'hex') {
+  const rows = [
+    ...(components?.navigation ?? []).map((nav) => [nav.region, `${nav.box?.width}×${nav.box?.height}`, nav.backgroundColor, nav.states]),
+    ...(components?.cards ?? []).map((card) => [`card ×${card.count}`, `${card.box?.width}×${card.box?.height}`, card.states?.default?.backgroundColor, card.states]),
+  ];
+  if (!rows.length) return;
+  console.log(chalk.dim('├─') + ' ' + chalk.bold('Navigation & Cards'));
+  rows.forEach(([name, size, fill, states], i) => {
+    const last = i === rows.length - 1;
+    console.log(chalk.dim(`│  ${last ? '└─' : '├─'}`) + ' ' + color.info(name) + ' ' + chalk.dim(size) + (fill ? ' ' + colorCell(fill, colorFormat) : ''));
+    displayStates(`│  ${last ? '   ' : '│  '}`, states, colorFormat);
   });
 }
 

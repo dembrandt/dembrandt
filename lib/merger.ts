@@ -222,10 +222,10 @@ function fingerprintComponent(c) {
   ].join('|');
 }
 
-function mergeComponentArray(arrays) {
+function mergeComponentArray(arrays, keyOf = fingerprintComponent) {
   const map = new Map();
   arrays.flat().forEach(item => {
-    const key = fingerprintComponent(item);
+    const key = keyOf(item);
     if (!map.has(key)) {
       map.set(key, { ...item, count: item.count || 1 });
     } else {
@@ -279,12 +279,21 @@ function mergeComponentGroups(groupObjects) {
   return merged;
 }
 
+/** One entry per region, from the first page that has it: a site repeats its header and footer. */
+function mergeNavigation(results) {
+  const regions = new Map();
+  for (const entry of results.flatMap(r => r.components?.navigation || [])) if (!regions.has(entry.region)) regions.set(entry.region, entry);
+  return [...regions.values()];
+}
+
 function mergeComponents(results) {
   return {
     buttons: mergeComponentArray(results.map(r => r.components?.buttons || [])),
     inputs:  mergeComponentGroups(results.map(r => r.components?.inputs).filter(Boolean)),
     links:   mergeComponentArray(results.map(r => r.components?.links || [])),
     badges:  mergeComponentGroups(results.map(r => r.components?.badges).filter(Boolean)),
+    cards:   mergeComponentArray(results.map(r => r.components?.cards || []), (c) => `${fingerprintComponent(c)}|${c.states?.default?.boxShadow}`).slice(0, 12),
+    navigation: mergeNavigation(results),
   };
 }
 
@@ -585,6 +594,7 @@ export function mergeResults(results) {
     iconSystem: mergeByName(results, r => r.iconSystem),
     frameworks: mergeByName(results, r => r.frameworks),
     ...(results.some(r => r.wcag) ? { wcag: mergeWcag(results) } : {}),
+    ...(results.some(r => r.wcagUngraded) ? { wcagUngraded: results.reduce((sum, r) => sum + (r.wcagUngraded || 0), 0) } : {}),
     // Metrics are not merged: the variation between pages is the signal. Root
     // keeps the homepage's own, each page keeps its own, as with rawColors.
     ...(home.voice !== undefined ? { voice: home.voice } : {}),

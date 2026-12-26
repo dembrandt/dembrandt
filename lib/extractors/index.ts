@@ -38,6 +38,7 @@ import {
 import { guardExtractor } from './guard.js';
 import { throwIfBlocked } from './block-page.js';
 import { dismissConsent, removeConsent } from './consent.js';
+import { extractCards, extractNavigation } from './surfaces.js';
 import { blockFormSubmits } from './submit-guard.js';
 import { switchToDark } from './color-scheme.js';
 import { stayOnPage } from './stay-on-page.js';
@@ -892,6 +893,8 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       buttons,
       links,
       badges,
+      cards,
+      navigation,
       breakpoints,
       iconSystem,
       frameworks,
@@ -909,6 +912,8 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       guardExtractor('buttons', extractButtonStyles(page), [], extractorErrors),
       guardExtractor('links', extractLinkStyles(page), [], extractorErrors),
       guardExtractor('badges', extractBadgeStyles(page), { all: [], byVariant: {} }, extractorErrors),
+      guardExtractor('cards', extractCards(page), [], extractorErrors),
+      guardExtractor('navigation', extractNavigation(page), [], extractorErrors),
       guardExtractor('breakpoints', extractBreakpoints(page), [], extractorErrors),
       guardExtractor('iconSystem', detectIconSystem(page), [], extractorErrors),
       guardExtractor('frameworks', detectFrameworks(page), [], extractorErrors),
@@ -1166,6 +1171,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
 
         if (['input', 'textarea', 'select', 'button', 'a'].includes(beforeState.tag)) {
           try {
+            await page.mouse.move(0, 0);
             // ElementHandle.focus() takes no options; the focus is synchronous.
             await element.focus();
             await page.waitForTimeout(100 * timeoutMultiplier);
@@ -1268,7 +1274,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
 
     try {
       spinner.start("Measuring component states...");
-      await measureComponentStates(page, { buttons, inputs, links, badges }, { budgetMs: 10_000 * timeoutMultiplier });
+      await measureComponentStates(page, { buttons, inputs, links, badges, cards, navigation }, { budgetMs: 10_000 * timeoutMultiplier });
       spinner.stop();
       const entries = [...buttons, ...links, ...Object.values(inputs).flat() as object[], ...badges.all];
       const changing = entries.filter((e: { states?: Record<string, unknown> }) => ['hover', 'focus', 'active'].some((s) => e.states?.[s])).length;
@@ -1295,6 +1301,8 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       for (const [role, ev] of Object.entries(darkModeColors.semanticEvidence ?? {})) {
         if (darkModeColors.semantic[role]) (colors.semanticEvidence ??= {})[role] = ev;
       }
+      cards.splice(0, cards.length, ...await extractCards(page));
+      navigation.splice(0, navigation.length, ...await extractNavigation(page));
       buttons.push(...darkModeButtons.map((btn) => ({ ...btn, source: "dark-mode" })));
       links.push(...darkModeLinks.map((link) => ({ ...link, source: "dark-mode" })));
 
@@ -1357,21 +1365,27 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     }
 
     let wcag: WcagPair[] = [];
+    let ungraded = 0;
     if (options.wcag) {
       spinner.start("Analyzing WCAG contrast pairs...");
       try {
-        const { gradeContrast, isLargeScale, passesAA, toHexColor } = await import('../colors.js');
+        const { gradeContrast, isLargeScale, passesAA } = await import('../colors.js');
+        const { parseCssColor, serializeHex } = await import('../color-parse.js');
 
         function calcPair(fgRaw: string, bgRaw: string, extra: Partial<WcagPair> = {}): WcagPair | null {
-          const fg = toHexColor(fgRaw) || fgRaw;
-          const bg = toHexColor(bgRaw) || bgRaw;
+          const back = parseCssColor(bgRaw);
+          const text = parseCssColor(fgRaw);
+          if (!back || !text || back.a < 0.999) return null;
+          const mix = (over: number, under: number) => over * text.a + under * (1 - text.a);
+          const bg = serializeHex(back);
+          const fg = serializeHex({ r: mix(text.r, back.r), g: mix(text.g, back.g), b: mix(text.b, back.b), a: 1 });
           if (!fg || !bg || fg === bg) return null;
           const large = extra.fontSize === undefined ? undefined : isLargeScale(extra.fontSize, extra.fontWeight ?? 400);
           const graded = gradeContrast(fg, bg, large);
           return graded && { fg, bg, ...graded, ...extra };
         }
 
-        wcag = await extractWcagPairs(page);
+        wcag = await extractWcagPairs(page, (texts) => { ungraded = texts; });
 
         // Deduplicate and score interactive state pairs
         const seenState = new Set();
@@ -1388,7 +1402,8 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         const staticTotal = wcag.filter(p => !p.source).length;
         const statesFailing = wcag.filter(p => p.source === 'state' && !passesAA(p)).length;
         log(color.success(`  ✓ WCAG: ${staticPassing}/${staticTotal} pairs pass AA`) +
-          (statesFailing ? color.warning(` · ${statesFailing} state pair(s) fail`) : ''));
+          (statesFailing ? color.warning(` · ${statesFailing} state pair(s) fail`) : '') +
+          (ungraded ? color.warning(` · ${count(ungraded, 'text')} on a picture or wide gradient not graded`) : ''));
       } catch (err) {
         spinner.stop();
         extractorErrors.push({ stage: 'wcag', reason: err instanceof Error ? err.message : String(err) });
@@ -1571,11 +1586,12 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       shadows,
       gradients,
       motion,
-      components: { buttons, inputs, links, badges },
+      components: { buttons, inputs, links, badges, cards, navigation },
       breakpoints,
       iconSystem,
       frameworks,
       ...(options.wcag ? { wcag } : {}),
+      ...(ungraded ? { wcagUngraded: ungraded } : {}),
       ...(options.voice ? { voice: voiceResult.voice, ...(voiceResult.voiceSkipped ? { voiceSkipped: voiceResult.voiceSkipped } : {}) } : {}),
     };
 

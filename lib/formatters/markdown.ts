@@ -1,3 +1,4 @@
+import { count } from '../plural.js';
 /**
  * DESIGN.md generator
  *
@@ -5,8 +6,8 @@
  * YAML design tokens in front matter plus ordered markdown rationale sections.
  */
 import { parseCssColor } from '../color-parse.js';
-import { convertColor, deltaE } from '../colors.js';
-import type { SemanticEvidence } from '../types.js';
+import { convertColor, deltaE, passesAA } from '../colors.js';
+import type { SemanticEvidence, WcagPair } from '../types.js';
 import { renderableHeight } from '../extractors/control-box.js';
 import { mostUsed, uniformRadius } from './tailwind.js';
 
@@ -28,7 +29,22 @@ import { mostUsed, uniformRadius } from './tailwind.js';
  */
 export const DESIGN_MD_TARGET_SPEC = '0.5';
 
-export function generateDesignMd(result: any, options: { version?: string } = {}) {
+/** Page text stays on one line, so a site cannot write headings of its own into the file. */
+function singleLine(value: any): any {
+  if (typeof value === 'string') return value.replace(/[\p{Cc}\p{Cf}\u2028\u2029<>`]+/gu, ' ').slice(0, 2000);
+  if (Array.isArray(value)) return value.filter((entry) => entry != null).map(singleLine);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, singleLine(child)]));
+  return value;
+}
+
+/** A name the page chose: letters and simple punctuation, and too short to hold instructions. */
+function plainName(value, limit = 60) {
+  const words = String(value ?? '').replace(/[^\p{L}\p{M}\p{N} .,&'’|:·+!?_-]+/gu, ' ').replace(/ +/g, ' ').trim();
+  return words.length <= limit && words.split(' ').length <= 8 ? words : '';
+}
+
+export function generateDesignMd(extraction: any, options: { version?: string } = {}) {
+  const result = singleLine(extraction);
   const domain = getDomain(result);
   const name = getName(result, domain);
   const colorRoles = buildColorRoles(result);
@@ -44,18 +60,22 @@ export function generateDesignMd(result: any, options: { version?: string } = {}
     typography: hasKeys(typographyTokens) ? typographyTokens : null,
     spacing: hasKeys(spacingTokens) ? spacingTokens : null,
     rounded: hasKeys(roundedTokens) ? roundedTokens : null,
+    motion: buildMotionTokens(result),
     components: hasKeys(componentTokens) ? componentTokens : null,
   });
 
   const sections = [
     '# Design System',
-    buildOverviewSection(domain),
-    hasKeys(colorRoles) || result.colors?.semanticEvidence?.primary ? buildColorsSection(colorRoles, result.colors?.semanticEvidence) : null,
+    buildOverviewSection(domain, result),
+    hasKeys(colorRoles) || result.colors?.semanticEvidence?.primary ? buildColorsSection(colorRoles, result.colors?.semanticEvidence, gradedPairs(result), Number(result.wcagUngraded) || 0) : null,
     hasKeys(typographyTokens) ? buildTypographySection(result, typographyTokens) : null,
     hasLayoutEvidence(result, spacingTokens) ? buildLayoutSection(result, spacingTokens) : null,
     hasElevationEvidence(result) ? buildElevationSection(result) : null,
     hasKeys(roundedTokens) ? buildShapesSection(roundedTokens) : null,
-    hasComponentEvidence(result) ? buildComponentsSection(result) : null,
+    buildMotionSection(result),
+    buildVoiceSection(result, colorRoles),
+    buildComponentsSection(result, colorRoles),
+    buildRulesSection(result, colorRoles),
   ].filter(Boolean);
 
   const version = result.meta?.dembrandtVersion ?? options.version;
@@ -73,11 +93,14 @@ function getDomain(result) {
 }
 
 function getName(result, domain) {
-  return result.siteName?.trim() || domain;
+  return plainName(result.siteName) || domain;
 }
 
-function buildOverviewSection(domain) {
-  return `## Overview\nDesign tokens extracted from ${domain}. The YAML front matter contains machine-readable values observed by Dembrandt when available; the sections below summarize the extracted evidence without redesigning or correcting the source site.`;
+function buildOverviewSection(domain, result) {
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(result.extractedAt ?? '')?.[0];
+  const { width, height } = result.meta?.viewport ?? {};
+  const measured = day ? ` Measured on ${day}${Number.isFinite(width) && Number.isFinite(height) ? ` at ${width}x${height} px` : ''}.` : '';
+  return `## Overview\nDesign tokens extracted from ${domain}. The YAML front matter contains machine-readable values observed by Dembrandt when available; the sections below summarize the extracted evidence without redesigning or correcting the source site.${measured} ${width <= 500 ? 'The desktop layout' : 'The phone layout'} is not measured: do not present values for it as the site's own.`;
 }
 
 function buildColorRoles(result) {
@@ -106,7 +129,7 @@ function buildColorRoles(result) {
     const bg = state.backgroundColor;
     if (bg && bg !== 'transparent' && !isTransparentColor(bg)) addCandidate(bg, 'button');
   }
-  for (const link of result.components?.links ?? []) addCandidate(link.color, 'link');
+  for (const link of Array.isArray(result.components?.links) ? result.components.links : []) addCandidate(link.color, 'link');
 
   const roles: Record<string, any> = {};
   if (semantic && (Object.values(semantic) as any[]).some(Boolean)) {
@@ -150,11 +173,10 @@ function buildColorRoles(result) {
       return null;
     };
 
-    if (!roles.primary) roles.primary = pick(byRank);
+    if (!roles.primary && result.colors?.semanticEvidence?.primary?.decision !== 'refused') roles.primary = pick(byRank);
     roles.surface ??= roles.background ?? pick([...byLum].reverse());
     const readableText = roles.text && !(roles.surface && Math.abs(lumOf(roles.text) - lumOf(roles.surface)) < 0.3) ? roles.text : null;
     roles['on-surface'] ??= readableText ?? pick(roles.surface && lumOf(roles.surface) < 0.5 ? [...byLum].reverse() : byLum);
-    if (!roles.secondary) roles.secondary = pick(byRank);
   }
   if (roles.secondary === roles.primary) delete roles.secondary;
 
@@ -168,33 +190,75 @@ function buildColorRoles(result) {
   }) ?? {};
 }
 
-function buildTypographyTokens(result) {
-  const styles = result.typography?.styles ?? [];
-  const named: { index: number; name: string; token: any }[] = [];
-  const usedNames = new Set();
-  const seen = new Set();
+const ROLE_SIZES = {
+  headline: ['display', 'lg', 'md', 'sm', 'xs', 'xxs'],
+  label: ['lg', 'md', 'sm', 'xs', 'xxs'],
+  body: ['xxxl', 'xxl', 'xl', 'lg', 'md', 'sm', 'xs', 'xxs'],
+  code: ['xl', 'lg', 'md', 'sm', 'xs'],
+};
+const ROLE_LIMITS = { headline: 4, label: 3, body: 4, code: 2 };
+const MONOSPACE = /mono(?!t)|courier|consolas|menlo/i;
 
-  // The most used style of a role takes its plain name, so body-md is the body text and not the largest text.
-  const byUse = [...styles.entries()].sort(([, a], [, b]) => (b.count ?? 0) - (a.count ?? 0));
-  for (const [index, style] of byUse) {
+/** One entry per look: the same font, size and weight in a link and a paragraph is one text style. */
+function textStyles(result) {
+  const looks = new Map<string, { token: any; role: string; count: number; roleCount: number; caps: number }>();
+  const styles = [...(result.typography?.styles ?? [])].sort((a, b) => (b.count ?? 0) - (a.count ?? 0));
+  const allMono = styles.every((style) => MONOSPACE.test(style.fontFamily ?? style.family ?? ''));
+  for (const style of styles) {
     const token = compactObject({
       fontFamily: normalizeFontFamily(style.fontFamily ?? style.family),
-      fontSize: normalizeDimension(style.fontSize ?? style.size),
+      fontSize: oneDecimal(normalizeDimension(style.fontSize ?? style.size)),
       fontWeight: normalizeFontWeight(style.fontWeight ?? style.weight),
       lineHeight: normalizeLineHeight(style.lineHeight),
       letterSpacing: normalizeDimension(style.letterSpacing ?? style.spacing),
       fontFeature: normalizeFontFeature(style.fontFeatures ?? style.fontFeature),
     });
-
     if (!token || !token.fontFamily && !token.fontSize || parseFloat(token.fontSize) === 0) continue;
-    const key = JSON.stringify(token);
-    if (seen.has(key)) continue;
-    seen.add(key);
-
-    named.push({ index, name: uniqueTokenName(typographyTokenName(style, index), usedNames), token });
+    const key = `${token.fontFamily}|${token.fontSize}|${token.fontWeight}`;
+    const named = typographyTokenName(style);
+    const role = !allMono && MONOSPACE.test(token.fontFamily) && !named.startsWith('headline') ? 'code-md' : named;
+    const title = role === 'headline-display' && parseFloat(token.fontSize) >= 24;
+    const count = style.count || 1;
+    const caps = style.transform === 'uppercase' ? count : -count;
+    const look = looks.get(key);
+    if (!look) looks.set(key, { token, role, count, roleCount: count, caps });
+    else {
+      look.count += count;
+      look.caps += caps;
+      const prose = role.startsWith('body') && look.role.startsWith('label') && count * 4 >= look.roleCount;
+      if (prose) look.token = token;
+      if (title || prose || role.startsWith('headline') && !look.role.startsWith('headline') && count * 2 >= look.roleCount) look.role = role;
+    }
   }
+  return [...looks.values()];
+}
 
-  return Object.fromEntries(named.sort((a, b) => a.index - b.index).map(({ name, token }) => [name, token]));
+/** The page title and the most used looks of each role, named from large to small. */
+function buildTypographyTokens(result) {
+  const all = textStyles(result);
+  const px = (look) => parseFloat(look.token.fontSize) || 0;
+  const isTitle = (look) => look.role === 'headline-display' ? 1 : 0;
+  const named = Object.entries(ROLE_LIMITS).flatMap(([group, limit]) => {
+    const sizes = new Map<string, any>();
+    const looks = all.filter(({ role }) => role.startsWith(group)).sort((a, b) => isTitle(b) - isTitle(a) || b.count - a.count || px(b) - px(a));
+    for (const look of looks) {
+      const key = `${look.token.fontFamily}|${look.token.fontSize}`;
+      if (!sizes.has(key) && !(isTitle(look) && [...sizes.values()].filter(isTitle).length > 1)) sizes.set(key, look);
+    }
+    const kept = [...sizes.values()].slice(0, limit);
+    if (!kept.length) return [];
+    const step = (look) => ROLE_SIZES[group].indexOf(look.role.slice(group.length + 1));
+    const bySize = [...kept].sort((a, b) => px(b) - px(a) || step(a) - step(b));
+    const anchored = group === 'body' || group === 'code';
+    const first = anchored ? step(kept[0]) - bySize.indexOf(kept[0]) : Math.min(...kept.map(step));
+    return bySize.map((look, i) => ({ look, name: `${group}-${ROLE_SIZES[group][first + i]}` }));
+  });
+  return Object.fromEntries(named.sort((a, b) => px(b.look) - px(a.look)).map(({ name, look }) => [name, look.token]));
+}
+
+/** clamp() and em sizes compute to long fractions; a tenth of a pixel is finer than anyone can see. */
+function oneDecimal(size) {
+  return size?.endsWith('px') ? `${trimNumber((Math.round(parseFloat(size) * 10) / 10).toString())}px` : size;
 }
 
 function buildSpacingTokens(result) {
@@ -233,88 +297,194 @@ function buildRoundedTokens(result) {
 
 function buildComponentTokens(result, colorRoles, roundedTokens) {
   const components: Record<string, any> = {};
-  const button = (result.components?.buttons ?? [])
-    .map(btn => ({ ...(btn.states?.default ?? btn), ...(renderableHeight(btn.box) ? { height: renderableHeight(btn.box) } : {}) }))
-    .find(btn => btn.backgroundColor && !isTransparentColor(btn.backgroundColor));
+  const add = (name: string, control) => {
+    const base = controlToken(control.look, control.height, colorRoles, roundedTokens);
+    if (!base) return;
+    components[name] = base;
+    for (const state of ['hover', 'active']) {
+      const token = control.states?.[state] && controlToken(control.states[state], null, colorRoles, roundedTokens,
+        css(control.states[state].backgroundColor) === 'transparent' ? '#00000000' : undefined);
+      if (token) components[`${name}-${state}`] = token;
+    }
+  };
+  visibleButtons(result, colorRoles).slice(0, 12).forEach((button, i) => add(i ? `button-observed-${i + 1}` : 'button-observed', button));
 
-  if (button) {
-    const background = componentColor(button.backgroundColor, colorRoles);
-    const text = componentColor(button.color ?? button.textColor, colorRoles);
-    const rounded = tokenReferenceForRadius(button.borderRadius, roundedTokens);
-
-    const token = compactObject({
-      backgroundColor: background,
-      textColor: text,
-      rounded: rounded ?? normalizeRadius(button.borderRadius),
-      padding: normalizePadding(button.padding),
-      height: normalizeDimension(button.height),
-    });
-    if (token) components['button-observed'] = token;
+  list(result.components?.cards).forEach((card, i) => add(i ? `card-${i + 1}` : 'card', { look: { ...card.states?.default, color: card.title?.color }, states: card.states }));
+  for (const nav of list(result.components?.navigation)) {
+    if (/^(header|sidebar|footer)$/.test(nav.region)) add(nav.region, { look: { backgroundColor: nav.backgroundImage ? null : nav.backgroundColor, color: nav.states?.default?.color }, height: nav.region === 'header' ? nav.box?.height : null });
   }
 
   const input = firstInput(result.components?.inputs);
   if (input) {
-    const state = input.states?.default ?? input;
-    const token = compactObject({
-      backgroundColor: componentColor(state.backgroundColor, colorRoles),
-      textColor: componentColor(state.color ?? state.textColor, colorRoles),
-      rounded: tokenReferenceForRadius(state.borderRadius, roundedTokens) ?? normalizeRadius(state.borderRadius),
-      padding: normalizePadding(state.padding),
-      height: normalizeDimension(renderableHeight(input.box)),
-    });
-    if (token) components['input-observed'] = token;
+    add('input-observed', { look: input.states?.default ?? input, height: input.box?.height, states: input.states });
   }
 
   return components;
 }
 
-function buildColorsSection(colorRoles, evidence?: Record<string, SemanticEvidence>) {
+function controlToken(look, height, colorRoles, roundedTokens, cleared = undefined) {
+  return compactObject({
+    backgroundColor: componentColor(look.backgroundColor, colorRoles) ?? cleared,
+    textColor: componentColor(look.color ?? look.textColor, colorRoles),
+    rounded: tokenReferenceForRadius(look.borderRadius, roundedTokens) ?? normalizeRadius(look.borderRadius),
+    padding: normalizePadding(look.padding),
+    height: normalizeDimension(renderableHeight({ height })),
+  });
+}
+
+/** Buttons a reader can see and use, the ones filled with the primary colour first. */
+function visibleButtons(result, colorRoles) {
+  const rank = ({ look }) => {
+    const fill = solidFill(look);
+    return fill && fill === colorRoles.primary ? 0 : fill || look.backgroundImage ? 1 : 2;
+  };
+  return (Array.isArray(result.components?.buttons) ? result.components.buttons : [])
+    .filter((button) => !button.disabled)
+    .map((button) => ({ look: button.states?.default ?? button, height: button.box?.height ?? button.height, states: button.states, label: plainLabel(button.text) }))
+    .filter(({ look }) => solidFill(look) || look.backgroundImage && css(look.backgroundImage) || drawnBorder(look.border))
+    .sort((a, b) => rank(a) - rank(b));
+}
+
+function background(look) {
+  return look.backgroundImage === 'image' ? 'a picture' : css(look.backgroundImage) || solidFill(look);
+}
+
+function solidFill(look) {
+  const fill = hexWithAlpha(look.backgroundColor);
+  return fill && !/^#.{6}00$/.test(fill) ? fill : null;
+}
+
+function drawnBorder(border) {
+  return typeof border === 'string' && /(^| )(?!0(\.0+)?px)[\d.]+px/.test(border) && hasVisibleBorder(border);
+}
+
+function plainLabel(text) {
+  const words = String(text ?? '').replace(/(?!(?<=\d)[.,](?=\d))[^\p{L}\p{M}\p{N} $€£%'’-]/gu, ' ').replace(/ +/g, ' ').trim();
+  return [...words].slice(0, 30).join('').trim();
+}
+
+const CSS_WORD = /^(#[0-9a-f]{3,8}|[+-]?[\d.]+(e[+-]?\d+)?(px|r?em|%|deg|turn|m?s)?|none|inset|solid|dashed|dotted|double|groove|ridge|outset|transparent|in|oklab|oklch|srgb(-linear)?|lab|lch|hsl|hwb|display-p3|longer|shorter|hue|underline|overline|line-through|wavy|(repeating-)?(linear|radial|conic)-gradient|to|at|from|top|right|bottom|left|center|circle|ellipse|matrix|translate|scale|rotate|cubic-bezier|steps|(jump-)?(start|end)|linear|ease(-in)?(-out)?)?$/i;
+
+/** The page controls these strings and an agent reads the file, so anything that is not plain CSS is left out. */
+function css(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const text = String(value).replace(/\b[a-z]+\([^()]*\)/g, (call) => {
+    const hex = hexWithAlpha(call);
+    return hex ? hex.replace(/^#.{6}00$/, 'transparent') : isTransparentColor(call) ? 'transparent' : call;
+  });
+  return text.length <= 300 && text.split(/[\s,()/]+/).every((word) => CSS_WORD.test(word)) ? text : '';
+}
+
+/** Without the empty layers CSS frameworks put in every shadow. */
+function shadow(value) {
+  const text = css(value);
+  return text && (text.split(/,\s*/).filter((layer) => !/^transparent\b|^none$|^0 0 #0000$/.test(layer)).join(', ') || 'none');
+}
+
+function describeState(name, changes) {
+  if (!changes) return null;
+  const parts = [
+    ['background', css(changes.backgroundColor)],
+    ['background image', css(changes.backgroundImage)],
+    ['text', css(changes.color)],
+    ['border', css(changes.border)],
+    ['shadow', shadow(changes.boxShadow)],
+    ['outline', /\bauto\b/.test(changes.outline ?? '') ? 'browser default' : css(changes.outline)],
+    ['opacity', css(changes.opacity)],
+    ['decoration', css(changes.textDecoration)],
+    ['transform', css(changes.transform)],
+    ['scale', css(changes.scale)],
+    ['translate', css(changes.translate)],
+  ].filter(([, value]) => value).map(([key, value]) => `${key} ${value}`);
+  return parts.length ? `${name}: ${parts.join(', ')}` : null;
+}
+
+function radiusText(value) {
+  return css(value).replace(/\S*e\+\d+px/gi, '9999px');
+}
+
+function list(value) {
+  return (Array.isArray(value) ? value : []).filter((entry) => entry && typeof entry === 'object');
+}
+
+function textLook(look) {
+  if (!look) return '';
+  return [normalizeFontFamily(look.fontFamily), css(look.fontSize), css(look.fontWeight), css(look.color)].filter(Boolean).join(' ');
+}
+
+function mostUsedValue(list) {
+  return css((Array.isArray(list) ? [...list] : []).sort((a, b) => (b.count ?? 0) - (a.count ?? 0))[0]?.value);
+}
+
+function statesText(states) {
+  const text = ['hover', 'active', 'focus'].map((name) => describeState(name, states?.[name])).filter(Boolean).join('; ');
+  return text ? `; ${text}` : '';
+}
+
+/** A disabled control is exempt from WCAG contrast. */
+function gradedPairs(result): WcagPair[] {
+  const isHex = (value) => /^#[0-9a-f]{6,8}$/i.test(value);
+  return (Array.isArray(result.wcag) ? result.wcag : [])
+    .filter((pair) => isHex(pair.fg) && isHex(pair.bg) && Number.isFinite(pair.ratio) && pair.state !== 'disabled');
+}
+
+function buildColorsSection(colorRoles, evidence?: Record<string, SemanticEvidence>, pairs?: WcagPair[], ungraded = 0) {
   const lines = ['## Colors'];
   for (const [role, hex] of (Object.entries(colorRoles) as any[])) {
     const ev = evidence?.[role];
     const why = ev?.decision === 'elected'
-      ? `Elected: ${ev.reason}${ev.tokens.length ? ` (${ev.tokens.slice(0, 2).join(', ')})` : ''}.`
+      ? `Elected: ${ev.reason}${ev.tokens.length ? ` (${ev.tokens.filter((token) => /^--[\w-]{1,60}$/.test(token)).slice(0, 2).join(', ')})` : ''}.`
       : "Observed color token extracted from the site's palette, semantic CSS, or component styles.";
     lines.push(`- **${titleize(role)}** (${hex}): ${why}`);
   }
   const refused = evidence?.primary?.decision === 'refused' ? evidence.primary : null;
   if (refused && !colorRoles.primary) {
-    const candidates = refused.alternates.length ? ` Candidates: ${refused.alternates.map((a) => a.color).join(', ')}.` : '';
+    const candidates = refused.alternates.length ? ` Candidates: ${refused.alternates.map((a) => css(a.color)).filter(Boolean).join(', ')}.` : '';
     lines.push(`- **Primary**: not elected, ${refused.reason}.${candidates}`);
+  }
+  if (pairs?.length) {
+    const low = pairs.filter((pair) => !passesAA(pair));
+    const shown = low.slice(0, 5).map(({ fg, bg, ratio, state }) => `${fg.toUpperCase()} on ${bg.toUpperCase()} (${ratio}:1${/^(hover|focus|active)$/.test(state ?? '') ? ` on ${state}` : ''})`);
+    lines.push(`- **Contrast**: ${pairs.length} text and background pairs measured, ${low.length ? `${low.length} below WCAG AA: ${shown.join(', ')}${low.length > 5 ? ' and more' : ''}` : 'all meet WCAG AA'}.${ungraded > 0 ? ` ${count(ungraded, 'more text')} on a picture or a wide gradient could not be graded.` : ''}`);
   }
   return lines.join('\n');
 }
 
 function buildTypographySection(result, typographyTokens) {
   const lines = ['## Typography'];
-  const tokenEntries = (Object.entries(typographyTokens) as any[]).filter(([name]) => !/-\d+$/.test(name));
-  const uppercase = new Map<string, number>();
-  for (const s of result.typography?.styles ?? []) {
-    const key = `${s.family}|${normalizeDimension(s.size)}|${s.weight}`;
-    uppercase.set(key, (uppercase.get(key) ?? 0) + (s.transform === 'uppercase' ? 1 : -1) * (s.count || 1));
+  const all = textStyles(result);
+  for (const [name, token] of Object.entries(typographyTokens) as any[]) {
+    const same = all.filter((look) => look.token.fontFamily === token.fontFamily && look.token.fontSize === token.fontSize);
+    const weights = same.map((look) => look.token.fontWeight).filter((weight) => weight && weight !== token.fontWeight).map(humanWeight);
+    const caps = (same.find((look) => look.token.fontWeight === token.fontWeight)?.caps ?? 0) > 0 ? 'uppercase' : null;
+    const parts = [token.fontFamily, token.fontSize, humanWeight(token.fontWeight), caps].filter(Boolean);
+    lines.push(`- **${titleize(name)}**: ${parts.join(', ')}${weights.length ? `; also ${[...new Set(weights)].join(', ')}` : ''}`);
   }
-
-  for (const [name, token] of tokenEntries) {
-    const caps = (uppercase.get(`${token.fontFamily}|${token.fontSize}|${token.fontWeight}`) ?? 0) > 0 ? 'uppercase' : null;
-    const parts = [token.fontFamily, token.fontSize, humanWeight(token.fontWeight), caps]
-      .filter(Boolean);
-    lines.push(`- **${titleize(name)}**: ${parts.join(', ')}`);
-  }
+  const shown = new Set((Object.values(typographyTokens) as any[]).map((token) => `${token.fontFamily}|${token.fontSize}`));
+  const left = new Set(all.map(({ token }) => `${token.fontFamily}|${token.fontSize}`).filter((key) => !shown.has(key))).size;
+  if (left) lines.push(`- **Not listed**: ${left} more measured font and size combinations`);
 
   if (result.typography?.sources?.googleFonts?.length) {
-    lines.push(`- **Font source**: Google Fonts (${result.typography.sources.googleFonts.join(', ')})`);
+    lines.push(`- **Font source**: Google Fonts (${result.typography.sources.googleFonts.map((font) => plainName(font, 40)).filter(Boolean).join(', ')})`);
   }
 
-  if (result.typography?.sources?.urls?.length) {
-    lines.push(`- **Font URLs**: ${result.typography.sources.urls.join(', ')}`);
-  }
+  const files = [...new Set((result.typography?.sources?.urls ?? []).map(fontFile).filter(Boolean))];
+  if (files.length) lines.push(`- **Font URLs**: ${files.slice(0, 4).join(', ')}${files.length > 4 ? ` and ${files.length - 4} more` : ''}`);
 
   return lines.join('\n');
 }
 
+function fontFile(value) {
+  if (!URL.canParse(value)) return null;
+  const { protocol, origin, pathname, search, hostname } = new URL(value);
+  if (!/^https?:$/.test(protocol)) return null;
+  const file = `${origin}${pathname}${hostname === 'fonts.googleapis.com' ? search : ''}`;
+  return file.length <= 300 ? file : null;
+}
+
 function buildLayoutSection(result, spacingTokens) {
-  const scale = result.spacing?.scaleType ? `${result.spacing.scaleType} spacing scale` : null;
-  const breakpoints = (result.breakpoints ?? []).map(bp => bp.px).filter(Boolean).slice(0, 6);
+  const scale = plainName(result.spacing?.scaleType, 30) ? `${plainName(result.spacing.scaleType, 30)} spacing scale` : null;
+  const breakpoints = (result.breakpoints ?? []).map(bp => css(bp.px)).filter(Boolean).slice(0, 6);
   const lines = ['## Layout'];
 
   if (scale) {
@@ -335,7 +505,7 @@ function buildLayoutSection(result, spacingTokens) {
 function buildElevationSection(result) {
   const shadows = result.shadows ?? [];
   const lines = ['## Elevation & Depth'];
-  lines.push(`Observed box-shadow styles: ${shadows.slice(0, 3).map(s => s.shadow).join('; ')}`);
+  lines.push(`Observed box-shadow styles: ${[...new Set(shadows.map(s => shadow(s.shadow)).filter((s) => s && s !== 'none'))].slice(0, 3).join('; ')}`);
   return lines.join('\n');
 }
 
@@ -346,47 +516,157 @@ function buildShapesSection(roundedTokens) {
   return lines.join('\n');
 }
 
-function buildComponentsSection(result) {
+function milliseconds(value) {
+  const [, amount, unit] = /^([\d.]+)(ms|s)$/.exec(value ?? '') ?? [];
+  return amount ? `${Math.round(parseFloat(amount) * (unit === 's' ? 1000 : 1))}ms` : null;
+}
+
+/** How the page's own buttons and links change, or the most common transition when they have none. */
+function stateChange(result) {
+  const contexts = result.motion?.contexts ?? {};
+  const own = [contexts.button, contexts.link].find((context) => milliseconds(context?.durations?.[0]));
+  return own
+    ? { duration: milliseconds(own.durations[0]), easing: css(own.easing) }
+    : { duration: milliseconds(mostUsedValue(result.motion?.durations)), easing: mostUsedValue(result.motion?.easings) };
+}
+
+function buildMotionTokens(result) {
+  const { duration, easing } = stateChange(result);
+  return duration ? { 'state-change': compactObject({ duration, timingFunction: easing }) } : null;
+}
+
+function buildMotionSection(result) {
+  const { duration, easing } = stateChange(result);
+  if (!duration) return null;
+  const lines = ['## Motion', `- **State change**: ${duration}${easing ? ` ${easing}` : ''}`];
+  const all = list(result.motion?.durations).map(({ value }) => milliseconds(value)).filter(Boolean);
+  if (all.length > 1) lines.push(`- **Durations on the page**: ${[...new Set(all)].sort((a, b) => parseInt(a) - parseInt(b)).slice(0, 6).join(', ')}`);
+  return lines.join('\n');
+}
+
+/** Only what can be counted. What the voice means is for a reader to judge. */
+function buildVoiceSection(result, colorRoles) {
+  const lines = [];
+  const labels: string[] = [...new Set<string>(visibleButtons(result, colorRoles).map(({ label }) => label).filter(Boolean))];
+  const cased = labels.map((label) => label.split(' ').slice(1).filter((word) => /^\p{L}{4,}/u.test(word))).filter((words) => words.length);
+  const title = cased.filter((words) => words.every((word) => /^\p{Lu}/u.test(word))).length;
+  const sentence = cased.filter((words) => words.every((word) => /^\p{Ll}/u.test(word))).length;
+  if (cased.length > 2 && Math.max(title, sentence) * 4 >= cased.length * 3) {
+    lines.push(`- **Capitalization**: ${title > sentence ? 'title' : 'sentence'} case, in ${Math.max(title, sentence)} of ${cased.length} button labels of several words`);
+  }
+  if (labels.length > 1) lines.push(`- **Button and action labels**: ${labels.slice(0, 6).map((label) => `"${label}"`).join(', ')}`);
+  const { structural, lexical } = result.voice?.metrics ?? {};
+  if (structural && !structural.lowSample && Number.isFinite(structural.meanSentenceLength)) {
+    const { first, second } = lexical?.personPronounRatio ?? {};
+    const reader = second > 0.01 && second > 2 * first ? ', speaking to the reader as "you"' : first > 0.01 && first > 2 * second ? ', speaking as "we"' : '';
+    lines.push(`- **Sentences**: ${Math.round(structural.meanSentenceLength)} words on average over ${structural.wordCount} words${reader}${structural.exclamationRatio === 0 ? ', no exclamation marks' : ''}`);
+  }
+  return lines.length ? ['## Voice & Content Strategy', ...lines].join('\n') : null;
+}
+
+function buildComponentsSection(result, colorRoles) {
   const lines = ['## Components'];
 
-  const lead = result.components?.buttons?.[0]?.states?.default;
-  if (lead?.backgroundImage) {
-    lines.push(`- **Lead button**: gradient fill ${lead.backgroundImage}, radius ${lead.borderRadius}`);
-  }
+  const visible = visibleButtons(result, colorRoles);
+  const buttons = visible.slice(0, 12);
+  const plain = firstButton(result.components?.buttons);
+  if (!buttons.length && plain) buttons.push({ look: plain, height: plain.box?.height, states: plain.states, label: '' });
+  buttons.forEach(({ look, height, states, label }, i) => {
+    const parts = [
+      ['radius', radiusText(look.borderRadius)],
+      ['background', css(look.backgroundImage) || solidFill(look)],
+      ['text', css(look.color ?? look.textColor)],
+      ['padding', css(look.padding)],
+      ['font size', oneDecimal(normalizeDimension(look.fontSize))],
+      ['weight', normalizeFontWeight(look.fontWeight)],
+      ['height', renderableHeight({ height }) && `${renderableHeight({ height })}px`],
+      ['border', drawnBorder(look.border) && css(look.border)],
+      ['shadow', shadow(look.boxShadow).replace(/^none$/, '')],
+    ].filter(([, value]) => value).map(([key, value]) => `${key} ${value}`);
+    if (!parts.length) return;
+    const name = i ? `Button ${i + 1}` : 'Buttons';
+    lines.push(`- **${name}**: Observed sample${label ? ` "${label}"` : ''} with ${parts.join(', ')}${statesText(states)}`);
+  });
 
-  const button = firstButton(result.components?.buttons);
-  if (button) {
-    const btn = button.states?.default ?? button;
-    const parts = [];
-    if (btn.borderRadius) {
-      parts.push(`radius ${btn.borderRadius}`);
-    }
-    if (btn.backgroundColor && !isTransparentColor(btn.backgroundColor)) {
-      parts.push(`background ${hexWithAlpha(btn.backgroundColor) ?? btn.backgroundColor}`);
-    }
-    if (btn.color ?? btn.textColor) parts.push(`text ${hexWithAlpha(btn.color ?? btn.textColor) ?? (btn.color ?? btn.textColor)}`);
-    if (btn.padding) parts.push(`padding ${btn.padding}`);
-    if (renderableHeight(button.box)) parts.push(`height ${renderableHeight(button.box)}px`);
-    if (hasVisibleBorder(btn.border)) parts.push(`border ${btn.border}`);
-    if (parts.length) {
-      lines.push(`- **Buttons**: Observed sample with ${parts.join(', ')}`);
-    }
-  }
+  if (visible.length > 8) lines.push(`- **More buttons**: ${visible.length - 8} more measured button styles are not listed`);
 
   const input = firstInput(result.components?.inputs);
   if (input) {
     const inp = input.states?.default ?? input;
     const parts = [];
-    if (hasVisibleBorder(inp.border)) parts.push(`${inp.border.split(' ').slice(0, 2).join(' ')} border`);
-    if (inp.borderRadius) parts.push(`${inp.borderRadius} radius`);
+    if (drawnBorder(inp.border) && css(inp.border)) parts.push(`${inp.border.split(' ').slice(0, 2).join(' ')} border`);
+    if (css(inp.borderRadius)) parts.push(`${css(inp.borderRadius)} radius`);
+    if (!/^(none)?$/.test(shadow(inp.boxShadow))) parts.push(`shadow ${shadow(inp.boxShadow)}`);
     if (renderableHeight(input.box)) parts.push(`${renderableHeight(input.box)}px height`);
-    if (parts.length && input.types?.length > 1) parts.push(`types ${input.types.join(', ')}`);
+    if (parts.length && input.types?.length > 1) parts.push(`types ${input.types.filter((type) => /^[a-z-]{1,20}$/.test(type)).join(', ')}`);
     if (parts.length) {
-      lines.push(`- **Inputs**: Observed sample with ${parts.join(', ')}`);
+      lines.push(`- **Inputs**: Observed sample with ${parts.join(', ')}${statesText(input.states)}`);
     }
   }
 
+  for (const link of (Array.isArray(result.components?.links) ? result.components.links : []).slice(0, 4)) {
+    const color = css(link.color);
+    if (color && color !== 'transparent') {
+      const fills = ['hover', 'active', 'focus'].some((state) => solidFill(link.states?.[state] ?? {}));
+      lines.push(`- **Link**: text ${color}${fills ? ', fill at rest not measured' : ''}${statesText(link.states)}`);
+    }
+  }
+
+  for (const nav of list(result.components?.navigation)) {
+    const parts = [
+      ['height', nav.region !== 'footer' && Number.isFinite(nav.box?.height) && nav.box.height < 300 && `${nav.box.height}px`],
+      ['width', nav.region === 'sidebar' && Number.isFinite(nav.box?.width) && `${nav.box.width}px`],
+      ['background', background(nav)],
+      ['border', css(nav.border)],
+      ['shadow', shadow(nav.boxShadow).replace(/^none$/, '')],
+      ['position', /^(sticky|fixed)$/.test(nav.position) && nav.position],
+      ['backdrop', nav.blur === true && 'blurred'],
+      ['links', textLook(nav.states?.default)],
+      ['link padding', css(nav.states?.default?.padding).replace(/^0px$/, '')],
+      ['smallest gap', css(nav.gap)],
+      ['current page', nav.current && [textLook(nav.current), solidFill(nav.current) && `on ${solidFill(nav.current)}`, css(nav.current.border) && `line ${css(nav.current.border)}`].filter(Boolean).join(' ')],
+    ].filter(([, value]) => value).map(([key, value]) => `${key} ${value}`);
+    const name = { header: 'Header', sidebar: 'Side navigation', footer: 'Footer' }[nav.region as string];
+    if (name && parts.length) lines.push(`- **${name}**: ${parts.join(', ')}${statesText(nav.states)}`);
+  }
+
+  list(result.components?.cards).forEach((card, i) => {
+    const look = card.states?.default ?? {};
+    const parts = [
+      ['radius', radiusText(look.borderRadius)],
+      ['background', background(look)],
+      ['border', drawnBorder(look.border) && css(look.border)],
+      ['shadow', shadow(look.boxShadow).replace(/^none$/, '')],
+      ['padding', css(look.padding)],
+      ['title', textLook(card.title)],
+      ['text', textLook(card.body)],
+      ['columns', card.columns > 1 && String(card.columns)],
+      ['gap', css(card.gap)],
+    ].filter(([, value]) => value).map(([key, value]) => `${key} ${value}`);
+    const label = plainLabel(card.text);
+    if (parts.length) lines.push(`- **${i ? `Card ${i + 1}` : 'Card'}**: ${card.count} on the page${label ? `, such as "${label}"` : ''}, with ${parts.join(', ')}${card.isLink ? ', the whole card is a link' : ''}${statesText(card.states)}`);
+  });
+
   return lines.length > 1 ? lines.join('\n') : null;
+}
+
+/** Each rule states the measurement it rests on, and is left out when the page does not support it. */
+function buildRulesSection(result, colorRoles) {
+  const rules = [];
+  const buttons = visibleButtons(result, colorRoles);
+  const main = buttons.filter(({ look }) => colorRoles.primary && !look.backgroundImage && solidFill(look) === colorRoles.primary);
+  const names = [...new Set(main.map(({ label }) => label).filter(Boolean))].slice(0, 3).map((label) => `"${label}"`).join(', ');
+  if (main.length && main.length < buttons.length) {
+    rules.push(`- Do: keep ${colorRoles.primary} for the main buttons. ${main.length} of ${buttons.length} measured button styles are filled with it${names ? `: ${names}` : ''}.`);
+  }
+  const radii = new Set(buttons.map(({ look }) => radiusText(look.borderRadius)));
+  if (buttons.length > 2 && radii.size === 1 && [...radii][0]) {
+    rules.push(`- Do: use one button radius, ${[...radii][0]}. All ${buttons.length} measured button styles have it.`);
+  }
+  for (const { fg, bg, ratio } of gradedPairs(result).filter((pair) => !pair.state && pair.count !== 1 && pair.large === false && !passesAA(pair)).slice(0, 2)) {
+    rules.push(`- Don't: copy ${fg.toUpperCase()} on ${bg.toUpperCase()} for small text. The site uses it, but ${ratio}:1 is below the 4.5:1 of WCAG AA.`);
+  }
+  return rules.length ? ["## Do's and Don'ts", ...rules].join('\n') : null;
 }
 
 function toYaml(value, indent = 0) {
@@ -416,7 +696,7 @@ function yamlScalar(value) {
   return JSON.stringify(String(value));
 }
 
-function typographyTokenName(style, index) {
+function typographyTokenName(style) {
   const contexts = style.contexts ?? (style.context ? [style.context] : []);
   const normalized = contexts.map(c => String(c).toLowerCase());
 
@@ -427,20 +707,7 @@ function typographyTokenName(style, index) {
   if (normalized.some(c => c === 'button' || c === 'ui')) return 'label-lg';
   if (normalized.some(c => c === 'a' || c === 'link')) return 'label-md';
   if (normalized.some(c => c === 'caption')) return 'body-sm';
-  if (normalized.some(c => c === 'p' || c === 'div' || c === 'body' || c === 'text')) return 'body-md';
-
-  return `text-${index + 1}`;
-}
-
-function uniqueTokenName(baseName, usedNames) {
-  let name = sanitizeTokenName(baseName);
-  let suffix = 2;
-  while (usedNames.has(name)) {
-    name = `${sanitizeTokenName(baseName)}-${suffix}`;
-    suffix++;
-  }
-  usedNames.add(name);
-  return name;
+  return 'body-md';
 }
 
 function sanitizeTokenName(name) {
@@ -454,7 +721,7 @@ function sanitizeTokenName(name) {
 
 function normalizeFontFamily(value) {
   if (!value) return null;
-  return String(value).trim().replace(/\s+/g, ' ');
+  return plainName(value, 40) || null;
 }
 
 function normalizeFontFeature(value) {
@@ -491,7 +758,7 @@ function normalizeDimension(value) {
 function normalizeRadius(value) {
   if (value == null) return null;
   const raw = String(value).trim();
-  if (raw === '50%' || raw === '100%') return '9999px';
+  if (raw === '50%' || raw === '100%' || /^[\d.e+]+px$/i.test(raw) && parseFloat(raw) >= 1000) return '9999px';
   return normalizeDimension(raw);
 }
 
@@ -540,13 +807,9 @@ function hasElevationEvidence(result) {
   return result.shadows?.length > 0;
 }
 
-function hasComponentEvidence(result) {
-  return Boolean(firstButton(result.components?.buttons) || firstInput(result.components?.inputs));
-}
-
 function firstButton(buttons) {
   if (!Array.isArray(buttons)) return null;
-  const normalized = buttons.map(button => ({ ...(button.states?.default ?? button), box: button.box }));
+  const normalized = buttons.filter((button) => !button.disabled).map(button => ({ ...(button.states?.default ?? button), box: button.box }));
   return normalized.find(button => button.backgroundColor && !isTransparentColor(button.backgroundColor))
   ?? normalized.find(button =>
     positiveDimension(button.borderRadius) ||
@@ -564,8 +827,8 @@ function firstButton(buttons) {
 
 function firstInput(inputs) {
   if (!inputs) return null;
-  if (Array.isArray(inputs)) return inputs[0] ?? null;
-  return inputs.text?.[0] ?? inputs.search?.[0] ?? (Object.values(inputs) as any[]).flat()[0] ?? null;
+  const all = Array.isArray(inputs) ? inputs : [inputs.text, inputs.search, ...Object.values(inputs)].flat();
+  return all.find((input) => input && !input.disabled) ?? null;
 }
 
 function compactObject(object) {

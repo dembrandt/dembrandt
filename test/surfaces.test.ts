@@ -1,0 +1,166 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium, type Browser } from 'playwright';
+import { extractCards, extractNavigation } from '../lib/extractors/surfaces.js';
+import { extractWcagPairs } from '../lib/extractors/colors.js';
+import { measureComponentStates } from '../lib/extractors/component-states.js';
+
+let browser: Browser;
+before(async () => { browser = await chromium.launch(); });
+after(async () => { await browser?.close(); });
+
+const card = (title: string) => `<a class="card" href="#${title}"><div class="in"><h3>${title}</h3><p>A longer line of text about this one.</p><span class="chip">New</span></div></a>`;
+const PAGE = `<!doctype html><style>
+  body{margin:0;background:#fff;font:16px Arial;color:#222}
+  header{position:sticky;top:0;height:64px;background:#101820;border-bottom:1px solid #445566;display:flex;gap:24px;align-items:center}
+  header a{color:#ddeeff;font-size:14px;font-weight:500;text-decoration:none} header a:hover{color:#ffcc00}
+  header a[aria-current]{color:#fff;font-weight:700;border-bottom:3px solid #ffcc00}
+  .grid{display:grid;grid-template-columns:repeat(3,300px);gap:20px;margin:40px}
+  .card{display:block;color:inherit;text-decoration:none;background:#f4f6f8;border:1px solid #d0d7de;border-radius:12px} .card:hover{background:#e2e8ee}
+  .in{padding:24px} h3{font-size:20px;font-weight:600;color:#111;margin:0} .chip{display:block;width:170px;height:80px;background:#ddd}
+  aside{position:absolute;left:0;top:500px;width:240px;height:400px} aside a{display:block;height:20px;margin-bottom:12px;color:#334455}
+  .panel{background:#eee;width:400px;height:200px} footer{background:#223344;color:#fff;padding:40px;margin-top:600px} footer a{color:#aabbcc}
+</style>
+<header><a href="/">Home</a><a href="/docs" aria-current="page">Docs</a><a href="/pricing">Pricing</a><a href="/blog">Blog</a></header>
+<main><div class="grid">${['One', 'Two', 'Three', 'Four'].map(card).join('')}</div><div class="panel"><p>A single panel is not a card.</p></div></main>
+<aside><a href="#1">Install</a><a href="#2">Configure</a><a href="#3">Deploy</a><a href="#4">Upgrade</a></aside>
+<footer><a href="/a">About</a> <a href="/b">Careers</a></footer>`;
+
+async function measured(html: string) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await page.setContent(html);
+  const [cards, navigation] = [await extractCards(page), await extractNavigation(page)];
+  await measureComponentStates(page, { buttons: [], inputs: {}, links: [], badges: {}, cards, navigation });
+  await page.close();
+  return { cards, navigation };
+}
+
+test('repeated boxes are read as one card with its type, grid and hover', { timeout: 60_000 }, async () => {
+  const { cards } = await measured(PAGE);
+  assert.equal(cards.length, 1, JSON.stringify(cards));
+  const [found] = cards;
+  assert.deepEqual([found.count, found.columns, found.gap, found.text, found.isLink], [4, 3, '20px', 'One', true]);
+  assert.deepEqual(found.states.default, { backgroundColor: 'rgb(244, 246, 248)', border: '1px solid rgb(208, 215, 222)', boxShadow: 'none', borderRadius: '12px', padding: '24px', color: 'rgb(17, 17, 17)' });
+  assert.deepEqual([found.title?.fontSize, found.title?.fontWeight, found.body?.fontSize], ['20px', '600', '16px']);
+  assert.equal(found.states.hover?.backgroundColor, 'rgb(226, 232, 238)');
+});
+
+test('the header, the side menu and the footer are read with their links', { timeout: 60_000 }, async () => {
+  const { navigation } = await measured(PAGE);
+  assert.deepEqual(navigation.map((n) => n.region), ['header', 'sidebar', 'footer']);
+  const [header, sidebar, footer] = navigation;
+  assert.deepEqual([header.box.height, header.backgroundColor, header.border, header.position, header.gap, header.links],
+    [65, 'rgb(16, 24, 32)', '1px solid rgb(68, 85, 102)', 'sticky', '24px', 4]);
+  assert.equal(header.states.default.color, 'rgb(221, 238, 255)');
+  assert.equal(header.states.hover?.color, 'rgb(255, 204, 0)');
+  assert.deepEqual([header.current?.fontWeight, header.current?.border], ['700', '3px solid rgb(255, 204, 0)']);
+  assert.deepEqual([sidebar.gap, sidebar.states.default.color], ['12px', 'rgb(51, 68, 85)']);
+  assert.deepEqual([footer.backgroundColor, footer.states.default.color], ['rgb(34, 51, 68)', 'rgb(170, 187, 204)']);
+});
+
+test('a header of two bars has the colour behind its links', { timeout: 60_000 }, async () => {
+  const { navigation } = await measured(`<body style="margin:0"><header><div style="background:#1d70b8;height:60px">Brand</div>
+    <nav style="background:#f4f8fb;height:60px"><a href="/a">Styles</a> <a href="/b">Components</a></nav></header>`);
+  assert.equal(navigation[0].backgroundColor, 'rgb(244, 248, 251)');
+});
+
+test('a page without cards or navigation has none', { timeout: 60_000 }, async () => {
+  assert.deepEqual(await measured('<main><h1>Hello</h1><p>Only text on this page.</p></main>'), { cards: [], navigation: [] });
+});
+
+const row = (item: (n: number) => string) => `<div style="display:grid;grid-template-columns:repeat(3,300px);gap:20px">${[1, 2, 3].map(item).join('')}</div>`;
+
+test('a very long menu is still read', { timeout: 60_000 }, async () => {
+  const { navigation } = await measured(`<body style="margin:0"><nav style="width:240px">${Array.from({ length: 700 }, (_, i) => `<a href="/${i}" style="display:block;height:20px;margin-bottom:4px">Item ${i}</a>`).join('')}</nav>`);
+  assert.deepEqual([navigation[0]?.region, navigation[0]?.links, navigation[0]?.gap], ['sidebar', 700, '4px']);
+});
+
+test('a painted gradient is reported instead of the color behind it', { timeout: 60_000 }, async () => {
+  const { cards, navigation } = await measured(`<body style="margin:0"><header style="height:60px;background:linear-gradient(#712cf9,#7735f9)"><a href="/a" style="color:#fff">Docs</a> <a href="/b" style="color:#fff">Blog</a></header>
+    ${row((n) => `<div style="padding:20px;background:linear-gradient(#eee,#ddd)"><p>Card number ${n} with text</p></div>`)}`);
+  assert.equal(navigation[0].backgroundColor, null);
+  assert.match(navigation[0].backgroundImage ?? '', /^linear-gradient/);
+  assert.match(cards[0]?.states.default.backgroundImage ?? '', /^linear-gradient/);
+});
+
+test('the title of a card is read from the link inside the heading', { timeout: 60_000 }, async () => {
+  const { cards } = await measured(row((n) => `<div style="border:1px solid #ccc;padding:20px"><h3 style="color:#212b32"><a href="/${n}" style="color:#005eb8;font-size:19px">Title ${n}</a></h3><p>Some longer text here.</p></div>`));
+  assert.deepEqual([cards[0].title?.color, cards[0].title?.fontSize], ['rgb(0, 94, 184)', '19px']);
+});
+
+test('stacked cards far apart have no gap, and an underline is not a whole-card link', { timeout: 60_000 }, async () => {
+  const { cards } = await measured(`<style>.c{width:400px;height:80px;padding:20px;border:1px solid #ccc} a{position:relative} a::after{content:"";position:absolute;left:0;bottom:0;height:1px;width:100%;background:red}</style>
+    ${[1, 2].map((n) => `<div class="c"><a href="/${n}">Read about number ${n}</a></div><p style="height:300px">Between</p>`).join('')}`);
+  assert.deepEqual([cards[0].count, cards[0].gap, cards[0].isLink], [2, null, false]);
+});
+
+test('the open page is found by its class and never in a hidden link or the logo', { timeout: 60_000 }, async () => {
+  const bar = (inside: string) => measured(`<body style="margin:0"><header style="height:60px">${inside}<a href="/b">Blog</a> <a href="/c">Shop</a></header>`).then(({ navigation }) => navigation[0].current);
+  assert.equal(await bar('<a href="/x" aria-current="page" style="display:none">Hidden</a>'), null);
+  assert.equal(await bar('<a href="/" aria-current="page"><svg width="9" height="9"></svg>Brand</a>'), null);
+  assert.equal((await bar('<li class="menu-item menu-item-selected" style="background:#e6f4ff"><a href="/d" style="color:#1677ff">Docs</a></li>'))?.backgroundColor, 'rgb(230, 244, 255)');
+});
+
+test('a page cannot put text or control codes where a measurement belongs', { timeout: 60_000 }, async () => {
+  const page = await browser.newPage();
+  await page.setContent(`<header style="height:60px"><a href="/a">One</a> <a href="/b">Two</a></header><script>Math.round = () => '\x1b[31mrun this'</script>`);
+  const [header] = await extractNavigation(page);
+  await page.close();
+  assert.deepEqual(header.box, { width: 0, height: 0 });
+  assert.doesNotMatch(JSON.stringify(header), /\\u001b/);
+});
+
+test('contrast is left out where the background or the text cannot be seen', { timeout: 60_000 }, async () => {
+  const page = await browser.newPage();
+  await page.setContent(`<body style="background:#fff;color:#000"><p>Plain text</p><div style="background:linear-gradient(#303,#f0f)"><p style="color:#fcfcfc">On a gradient</p></div>
+    <div style="opacity:0"><p style="color:#e5a000">Faded out</p></div><a style="position:absolute;left:-999px;color:#e6e6e6">Skip</a>`);
+  const pairs = await extractWcagPairs(page);
+  await page.close();
+  assert.deepEqual(pairs.map(({ fg, bg }) => [fg, bg]), [['#000000', '#ffffff']]);
+});
+
+test('a faint gradient, a corner picture and an underline do not hide the contrast', { timeout: 60_000 }, async () => {
+  const contrast = async (html: string) => {
+    const page = await browser.newPage();
+    await page.setContent(html);
+    const pairs = await extractWcagPairs(page);
+    await page.close();
+    return pairs.map(({ fg, bg }) => `${fg} ${bg}`);
+  };
+  assert.deepEqual(await contrast('<body style="color:#fff;background:#0a141e"><p>Text</p>'), ['#ffffff #0a141e']);
+  assert.deepEqual(await contrast('<body style="color:#000"><p style="background:rgba(0,0,0,.5)">Text</p>'), ['#000000 #808080']);
+  assert.deepEqual(await contrast('<body style="color:#000"><div style="background:rgba(0,0,255,.5)"><p style="background:rgba(255,0,0,.5)">Text</p></div>'), ['#000000 #bf4080']);
+  assert.deepEqual(await contrast('<body style="color:#fff"><div style="background:#c8c8c8"><p style="background:#0a141e">Text</p></div>'), ['#ffffff #0a141e']);
+  assert.deepEqual(await contrast('<body style="color:#000"><p style="background:rgba(1,2,3,0)">Text</p>'), ['#000000 #ffffff']);
+  assert.deepEqual(await contrast('<body style="color:#000;background-image:linear-gradient(#fff,#f8f8ff)"><p>Text</p>'), ['#000000 #f8f8ff']);
+  assert.deepEqual(await contrast('<body style="color:#aaa;background:linear-gradient(#dfeaff,#fff)"><p>Text</p>'), ['#aaaaaa #dfeaff']);
+  assert.deepEqual(await contrast('<body style="color:#fff"><a style="background:#0055ff linear-gradient(#ffffff20,transparent)">Text</a>'), ['#ffffff #206aff']);
+  assert.deepEqual(await contrast('<body style="color:#000;background:#eee url(data:,x)"><p>Text</p>'), ['#000000 #eeeeee']);
+  assert.deepEqual(await contrast('<body style="color:#000"><div style="background:#fff url(data:,x) no-repeat right top"><p>Text</p></div>'), ['#000000 #ffffff']);
+  assert.deepEqual(await contrast('<body><a style="color:#aaa;background:linear-gradient(#f00,#00f) 0 100%/100% 1px no-repeat">Text</a>'), ['#aaaaaa #ffffff']);
+});
+
+test('a logo or a bullet drawn as a background is not the surface', { timeout: 60_000 }, async () => {
+  const { navigation } = await measured('<body style="margin:0"><header style="height:60px;background:#003366 url(data:,x) no-repeat"><a href="/a">One</a> <a href="/b">Two</a></header>');
+  assert.deepEqual([navigation[0].backgroundColor, navigation[0].backgroundImage], ['rgb(0, 51, 102)', undefined]);
+});
+
+test('a gradient drawn in a pseudo-element is the surface of the header', { timeout: 60_000 }, async () => {
+  const { navigation } = await measured('<style>header{position:relative;height:60px} header::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#712cf9,#200050)}</style><body style="margin:0"><header><a href="/a">One</a> <a href="/b">Two</a></header>');
+  assert.match(navigation[0].backgroundImage ?? '', /^linear-gradient/);
+});
+
+test('a pseudo-element that is not drawn does not count as the background', { timeout: 60_000 }, async () => {
+  const pairs = async (css: string) => {
+    const page = await browser.newPage();
+    let ungraded = 0;
+    await page.setContent(`<style>p{position:relative;color:#222;background:#fff} p::before{content:"";position:absolute;inset:0;background:linear-gradient(#53f,#64f);${css}}</style><p>Some text</p>`);
+    const found = await extractWcagPairs(page, (texts) => { ungraded = texts; });
+    await page.close();
+    return [...found.map(({ fg, bg }) => `${fg} ${bg}`), ungraded];
+  };
+  for (const css of ['transform:scaleX(0)', 'transform:translateX(-100%)', 'visibility:hidden', 'padding:1px;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)', 'clip-path:inset(0 100% 0 0)']) {
+    assert.deepEqual(await pairs(css), ['#222222 #ffffff', 0], css);
+  }
+  assert.deepEqual(await pairs('background:linear-gradient(#000,#fff)'), [1]);
+});

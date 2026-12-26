@@ -660,6 +660,20 @@ function badgesSection(result: BrandingResult): string {
   return section("Badges", `<div class="row">${chips}</div>`, undefined, all);
 }
 
+function regionsSection(result: BrandingResult): string {
+  const { navigation = [], cards = [] } = result.components ?? {};
+  const rows = [
+    ...navigation.map((n) => ({ name: n.region, size: n.box, fill: n.backgroundColor, text: n.states.default.color, radius: '', states: n.states })),
+    ...cards.map((c) => ({ name: `card ×${c.count}`, size: c.box, fill: c.states.default.backgroundColor, text: c.title?.color, radius: c.states.default.borderRadius, states: c.states })),
+  ];
+  if (!rows.length) return "";
+  const chips = rows.map(({ name, size, fill, text, radius, states }) => {
+    const style = [fill ? `background:${safeCss(fill)}` : "", text ? `color:${safeCss(text)}` : "", radius ? `border-radius:${safeCss(radius)}` : ""].filter(Boolean).join(";");
+    return `<span class="badgepv" style="${esc(style)}">${esc(name)} ${esc(size.width)}×${esc(size.height)}</span>${stateNote(states)}`;
+  }).join(" ");
+  return section("Navigation and cards", `<div class="row">${chips}</div>`);
+}
+
 function wcagSection(result: BrandingResult): string {
   const pairs = result.wcag ?? [];
   if (!pairs.length) return "";
@@ -822,6 +836,7 @@ export function generateHtmlReport(result: BrandingResult, options: HtmlReportOp
     inputsSection(result),
     linksSection(result),
     badgesSection(result),
+    regionsSection(result),
     wcagSection(result),
     metaSection(result),
   ].join("\n");
