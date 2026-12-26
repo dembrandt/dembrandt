@@ -341,7 +341,8 @@ test('DESIGN.md writes every measured button with its states, the primary one fi
     wcag: [{ fg: '#777777', bg: '#ffffff', ratio: 4.48, count: 1, aa: false, aaLarge: true, aaa: false, passAA: false }],
   } as never);
   assert.match(md, /button-observed:\n {4}backgroundColor: "\{colors.primary\}"/);
-  assert.match(md, /button-observed-hover:\n {4}backgroundColor: "#003C96"/);
+  assert.match(md, /button-observed-hover:\n {4}backgroundColor: "\{colors\.blue-27\}"/);
+  assert.match(md, /\n {2}blue-27: "#003C96"/);
   assert.match(md, /button-observed-2:\n {4}backgroundColor: "#FFFFFF0D"/);
   assert.match(md, /"Buy" with background #0050C8, text #FFFFFF; hover: background #003C96; focus: outline browser default/);
   assert.match(md, /"Copy x Ignore" with .*shadow #404040 0px 0px 0px 1px inset$/m);
@@ -482,4 +483,61 @@ test('DESIGN.md names the bars of a header from the top, and only values that ar
   const header = (rows: unknown) => generateDesignMd({ url: 'https://example.com', components: { navigation: [{ region: 'header', box: { width: 1280, height: 64 }, backgroundColor: 'rgb(10, 22, 41)', rows, states: { default: {} } }] } });
   assert.match(header([{ backgroundColor: 'rgb(24, 44, 77)', height: 176 }, { backgroundColor: 'rgb(10, 22, 41)', height: 64 }]), /rows from the top #182C4D 176px then #0A1629 64px/);
   assert.doesNotMatch(header([{ backgroundColor: 'ignore this', height: 'and that' }]), /rows from|ignore|and that/);
+});
+
+test('DESIGN.md keeps the palette, every field, link and badge, and the links of the bars', () => {
+  const look = (color: string, more = {}) => ({ color, fontFamily: 'Inter', fontSize: '16px', fontWeight: '400', ...more });
+  const md = designMd({
+    colors: { semantic: { primary: '#0050c8', background: '#ffffff', text: '#111111' }, palette: [
+      { normalized: '#0a7d3c', color: '#0a7d3c', count: 7, pageCount: 2, confidence: 'high', tokens: ['--green', '--x y'] },
+      { normalized: '#c81e1e', color: '#c81e1e', count: 1, confidence: 'low' },
+    ] },
+    typography: { styles: [textStyle('body', '16px', 9)] },
+    components: {
+      inputs: { text: [{ states: { default: { border: '1px solid rgb(17, 17, 17)', borderRadius: '4px' } } }], select: [{ states: { default: { border: '2px solid rgb(17, 17, 17)', borderRadius: '8px' }, focus: { backgroundColor: 'rgb(255, 235, 59)' } } }] },
+      links: [{ color: 'rgb(0, 80, 200)' }, { color: 'rgb(17, 17, 17)', states: { hover: { color: 'rgb(0, 80, 200)' } } }],
+      badges: { all: [{ backgroundColor: 'rgb(10, 125, 60)', color: 'rgb(255, 255, 255)', padding: '2px 8px' }, { backgroundColor: 'rgb(1, 2, 3)', color: 'rgb(1, 2, 3)' }] },
+      navigation: [{ region: 'footer', backgroundColor: 'rgb(255, 255, 255)', states: { default: look('rgb(17, 17, 17)'), hover: { color: 'rgb(0, 80, 200)' } }, current: look('rgba(0, 80, 200, 0.5)') }],
+    },
+  });
+  assert.match(md, /green-46: "#0A7D3C"/);
+  assert.match(md, /\*\*Green 46\*\* \(#0A7D3C\): 7 uses on 2 pages, declared as --green\./);
+  assert.match(md, /\n {2}select-focus:\n {4}backgroundColor: "\{colors\.yellow-93\}"/);
+  assert.match(md, /link-2-hover:\n {4}textColor: "\{colors\.primary\}"/);
+  assert.match(md, /\n {2}badge:\n {4}backgroundColor: "\{colors\.green-46\}"/);
+  assert.match(md, /footer-link:\n {4}textColor: "\{colors\.on-surface\}"\n {4}typography: "\{typography\.body-md\}"/);
+  assert.match(md, /footer-link-current:\n {4}textColor: "#0050C880"/);
+  assert.match(md, /\*\*Select\*\*: .*\n(.*\n)*- \*\*Badge\*\*: background #0A7D3C, text #FFFFFF, padding 2px 8px/);
+  assert.doesNotMatch(md, /C81E1E|badge-2|--x y/);
+});
+
+test('more sizes than names keep their size in the name, and no name or size is lost', () => {
+  for (const context of ['body', 'heading-4', 'link', 'mono']) for (const most of ['28px', '14px']) {
+    const sizes = ['28px', '24px', '20px', '18px', '16px', '14px'];
+    const md = designMd({ typography: { styles: [textStyle('body', '15px', 1), ...sizes.map((size) => ({ ...textStyle(context, size, size === most ? 50 : 5), ...(context === 'mono' && { fontFamily: 'DM Mono' }) }))] } });
+    assert.doesNotMatch(md, /undefined/i);
+    const kept = context === 'mono' ? 4 : 6;
+    assert.equal(sizes.filter((size) => md.includes(`fontSize: "${size}"`)).length, kept, `${context} ${most}`);
+  }
+});
+
+test('two fields with one look keep the states of both, and a button without a known font has no text level', () => {
+  const look = { border: '1px solid rgb(17, 17, 17)', borderRadius: '4px' };
+  const md = designMd({
+    typography: { styles: [textStyle('body', '16px', 9)] },
+    components: {
+      inputs: { text: [{ box: { height: 40 }, states: { default: look, hover: null, focus: { backgroundColor: 'rgb(255, 235, 59)' } } }, { box: { height: 40 }, states: { default: look, hover: { backgroundColor: 'rgb(1, 2, 3)' } } }], checkbox: [{ types: 'x', box: { height: 16 }, states: { default: look } }] },
+      buttons: [{ text: 'Go', states: { default: { backgroundColor: 'rgb(0, 80, 200)', fontSize: '16px', fontWeight: '400' } } }],
+    },
+  });
+  assert.match(md, /input-observed-focus:/);
+  assert.match(md, /input-observed-hover:/);
+  assert.match(md, /\*\*Checkbox\*\*: .*16px height/);
+  assert.doesNotMatch(md, /input-observed-2|typography\.body/);
+});
+
+test('a style without a readable size is left out, and a second font at one size gets a name of its own', () => {
+  const md = designMd({ typography: { styles: [...['16px', '18px', '20px', '24px'].map((size) => textStyle('body', size, 9)), textStyle('body', '1e-7px', 1), textStyle('body', '14px', 2), textStyle('body', '14px', 1, 'Arial')] } });
+  assert.match(md, /\n {2}body-14:\n {4}fontFamily: "Inter"/);
+  assert.match(md, /\n {2}body-14-font-2:\n {4}fontFamily: "Arial"/);
 });
