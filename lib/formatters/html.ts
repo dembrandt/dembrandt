@@ -25,7 +25,7 @@ import type {
 } from "../types.js";
 import type { DriftReport, DriftChange } from "../drift.js";
 import { computeFindings } from "../findings.js";
-import { gradeWcagPair, passesAA, toHexColor } from "../colors.js";
+import { gradeWcagPair, passesAA, relativeLuminance, toHexColor } from "../colors.js";
 import type { FindingsReport, Finding } from "../findings.js";
 import { renderableHeight } from "../extractors/control-box.js";
 
@@ -663,7 +663,10 @@ function badgesSection(result: BrandingResult): string {
 function regionsSection(result: BrandingResult): string {
   const { navigation = [], cards = [] } = result.components ?? {};
   const rows = [
-    ...navigation.map((n) => ({ name: n.region, size: n.box, fill: n.backgroundColor, text: n.states.default.color, radius: '', states: n.states })),
+    ...navigation.flatMap((n) => [
+      { name: n.region as string, size: n.box, fill: n.backgroundColor, text: n.states.default.color, radius: '', states: n.states as MeasuredStates | undefined },
+      ...(n.rows ?? []).map((row, i) => ({ name: `${n.region} row ${i + 1}`, size: { width: n.box.width, height: row.height }, fill: row.backgroundColor, text: relativeLuminance(toHexColor(row.backgroundColor) ?? '#ffffff') > 0.18 ? '#000' : '#fff', radius: '', states: undefined })),
+    ]),
     ...cards.map((c) => ({ name: `card ×${c.count}`, size: c.box, fill: c.states.default.backgroundColor, text: c.title?.color, radius: c.states.default.borderRadius, states: c.states })),
   ];
   if (!rows.length) return "";

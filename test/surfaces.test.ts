@@ -189,6 +189,8 @@ test('the menu link to the page itself is the current one', { timeout: 60_000 },
   assert.equal(await current('/en/about', header(['/en', 'Acme'], ['/en/about', 'English'], ['/en/company', 'Company', 'class="active"'])), 'Company');
   assert.equal(await current('/en/about', header(['/en', 'Acme'], ['/en/about', 'EN'], ['/fi/about', 'FI'])), null);
   assert.equal(await current('/en/about', header(['/en', 'Acme'], ['/en/about', 'English'], ['/fi/about', 'Suomi'])), null);
+  assert.equal(await current('/about', header(['/', 'Acme'], ['/about', 'English'], ['/fi/about', 'Suomi'])), null);
+  assert.equal(await current('/zh-hant', header(['/sale', 'Winter sale'], ['/zh-hant', 'Acme'], ['/zh-hant/docs', 'Docs'])), null);
   assert.equal(await current('/en', header(['/en', 'Acme'], ['/en/docs', 'Docs'])), null);
   assert.equal(await current('/en', header(['#main', 'Skip'], ['/sale', 'Winter sale'], ['/en', 'Acme'], ['/en/docs', 'Docs'])), null);
   assert.equal(await current('/app/#/users', header(['/', 'Acme'], ['/app/', 'Start'], ['#/users', 'Users'])), null);
@@ -217,4 +219,13 @@ test('a contrast pair keeps the direction most of its text has', { timeout: 60_0
 test('a footer keeps the fill of a floated box that overflows it', { timeout: 60_000 }, async () => {
   const { navigation } = await measured('<body style="margin:0"><main style="height:900px">Text</main><footer style="height:0"><div style="float:left;width:100%;background:#0a2540"><a href="/a" style="color:#fff">About</a> <a href="/b" style="color:#fff">Careers</a></div></footer>');
   assert.equal(navigation.find(({ region }) => region === 'footer')?.backgroundColor, 'rgb(10, 37, 64)');
+});
+
+test('a header of several bars is read row by row', { timeout: 60_000 }, async () => {
+  const bars = '<header style="background:#182c4d;height:176px"><a href="/">Agency</a></header><nav style="background:#0a1629;height:64px;border-bottom:8px solid #f36c52"><a href="/a">Parts</a> <a href="/b">Guides</a></nav>';
+  const header = async (html: string) => (await measured(`<body style="margin:0;background:#fff">${html}<main style="height:900px;background:#eee"><a href="/c">Start</a></main>`)).navigation[0];
+  assert.deepEqual((await header(bars)).rows, [{ backgroundColor: 'rgb(24, 44, 77)', height: 176 }, { backgroundColor: 'rgb(10, 22, 41)', height: 72 }]);
+  assert.deepEqual((await header(`<div style="position:fixed;top:0;left:0;width:300px;height:100px;background:red">Chat</div>${bars}`)).rows?.length, 2);
+  assert.equal((await header('<header style="background:#182c4d;height:80px"><a href="/a">Parts</a> <a href="/b">Guides</a></header>')).rows, undefined);
+  assert.equal((await header('<div role="banner" style="background:#220051;height:78px"><a href="/">Design System</a></div>')).backgroundColor, 'rgb(34, 0, 81)');
 });

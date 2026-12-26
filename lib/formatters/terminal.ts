@@ -705,7 +705,10 @@ function displayStates(indent: string, states, colorFormat: ColorFormat) {
 
 function displayRegions(components, colorFormat: ColorFormat = 'hex') {
   const rows = [
-    ...(components?.navigation ?? []).map((nav) => [nav.region, `${nav.box?.width}×${nav.box?.height}`, nav.backgroundColor, nav.states]),
+    ...(components?.navigation ?? []).flatMap((nav) => [
+      [nav.region, `${nav.box?.width}×${nav.box?.height}`, nav.backgroundColor, nav.states],
+      ...(nav.rows ?? []).map((row, i) => [`${nav.region} row ${i + 1}`, `${nav.box?.width}×${row.height}`, row.backgroundColor]),
+    ]),
     ...(components?.cards ?? []).map((card) => [`card ×${card.count}`, `${card.box?.width}×${card.box?.height}`, card.states?.default?.backgroundColor, card.states]),
   ];
   if (!rows.length) return;
