@@ -110,7 +110,7 @@ export async function extractBorders(page) {
         .map((side) => ['width', 'style', 'color'].map((part) => computed.getPropertyValue(`border-${side}-${part}`)));
       const drawn = sides.find(([width, style, color]) => parseFloat(width) > 0 && style !== 'none' && style !== 'hidden' && !clear(color));
       // A box without content and with see-through sides is a CSS arrow, not a border.
-      const arrow = computed.width === '0px' && computed.height === '0px' && sides.some(([width, , color]) => parseFloat(width) > 0 && clear(color));
+      const arrow = computed.display !== 'inline' && el.clientWidth === 0 && el.clientHeight === 0 && sides.some(([width, , color]) => parseFloat(width) > 0 && clear(color));
 
       if (drawn && !arrow) {
         const [, borderStyle, normalizedColor] = drawn;
