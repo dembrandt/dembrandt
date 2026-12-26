@@ -103,7 +103,7 @@ for (const csp of ['', "script-src 'self'", "script-src 'self'; require-trusted-
 
 for (const [what, html, color, hover] of [
   ['a slow transition on the words', '<style>button{background:#123;color:#fff;padding:9px 20px} span{transition:all .8s} button:hover{background:#f00;color:#ff0}</style><button><span>Go now</span></button>', 'rgb(255, 255, 255)', { backgroundColor: 'rgb(255, 0, 0)', color: 'rgb(255, 255, 0)' }],
-  ['words with an endless animation', '<style>@keyframes a{to{color:#00f}} button{background:#123;color:#fff;padding:9px 20px} span{animation:a .3s infinite alternate} button:hover{background:#f00}</style><button><span>Go now</span></button>', null, { backgroundColor: 'rgb(255, 0, 0)' }],
+  ['words with an endless animation', '<style>@keyframes a{50%{color:#00f}} button{background:#123;color:#fff;padding:9px 20px} span{animation:a .2s steps(1) infinite} button:hover{background:#f00}</style><button><span>Go now</span></button>', null, { backgroundColor: 'rgb(255, 0, 0)' }],
   ['words that only show on hover', '<style>button{background:#123;color:#fff;padding:9px 20px} span{display:none;color:#ff0} button:hover span{display:inline}</style><button>Go<span> to the pricing page</span></button>', 'rgb(255, 255, 255)', null],
   ['a long badge beside short words', '<button style="background:#123;color:#fff;padding:9px 20px">Hi <span style="color:#f0f">999 new messages</span></button>', 'rgb(255, 255, 255)', null],
   ['words drawn with a gradient', '<button style="background:#123;color:#fff;padding:9px 20px"><span style="color:transparent">Go now</span></button>', 'rgb(255, 255, 255)', null],

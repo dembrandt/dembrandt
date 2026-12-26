@@ -52,9 +52,12 @@ async function settledLook(el: ElementHandle<Element>, label: ElementHandle<Elem
   return null;
 }
 
-/** The words of a control can sit in a child with a colour of its own. */
+/** The words of a control can sit in a child with a colour of its own. A child that never stops moving has no look to read. */
 async function labelOf(el: ElementHandle<Element>): Promise<ElementHandle<Element>> {
-  const label = await el.evaluateHandle((node, source) => new Function(`${source}; return deepest;`)()(node) as Element, LABEL).catch(() => null);
+  const label = await el.evaluateHandle((node, source) => {
+    const words = new Function(`${source}; return deepest;`)()(node) as Element;
+    return words.getAnimations().some((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime === Infinity) ? node : words;
+  }, LABEL).catch(() => null);
   return label?.asElement() ?? el;
 }
 
