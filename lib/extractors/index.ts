@@ -38,6 +38,7 @@ import {
 import { guardExtractor } from './guard.js';
 import { throwIfBlocked } from './block-page.js';
 import { dismissConsent, removeConsent } from './consent.js';
+import { blockFormSubmits } from './submit-guard.js';
 import { switchToDark } from './color-scheme.js';
 import { stayOnPage } from './stay-on-page.js';
 import type { Browser, Page } from 'playwright';
@@ -612,6 +613,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         log(color.success(`  ✓ Full page scrolled (lazy content triggered)`));
 
         spinner.start("Dismissing cookie consent banners...");
+        await blockFormSubmits(page);
         const dismissed = await dismissConsent(page);
         spinner.stop();
         if (dismissed) {

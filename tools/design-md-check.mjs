@@ -70,7 +70,7 @@ console.error(
     'Then run the lint test against the new release, and only after it passes',
     `update DESIGN_MD_TARGET_SPEC in lib/formatters/markdown.ts to ${series(latest)}.`,
     '',
-    'Mind the 30-day dependency cooldown before pinning it as a devDependency.',
+    'Mind the 14-day dependency cooldown before pinning it as a devDependency.',
   ].join('\n')
 );
 process.exit(1);

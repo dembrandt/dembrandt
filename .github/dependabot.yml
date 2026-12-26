@@ -5,7 +5,7 @@ updates:
     schedule:
       interval: monthly
     cooldown:
-      default-days: 30
+      default-days: 14
     open-pull-requests-limit: 1
     groups:
       npm:
@@ -25,7 +25,7 @@ updates:
     schedule:
       interval: monthly
     cooldown:
-      default-days: 30
+      default-days: 14
     open-pull-requests-limit: 1
     groups:
       actions:

@@ -125,3 +125,12 @@ test('saved extraction fixtures emit valid DESIGN.md', () => {
     assert.deepEqual(errorsIn(generateDesignMd(data)), [], name);
   }
 });
+
+test('a see-through button keeps its alpha instead of turning solid', () => {
+  const md = generateDesignMd(sample({
+    components: { buttons: [{ text: 'Copy', backgroundColor: 'oklab(0.999994 0.0000455678 0.0000200868 / 0.05)', color: 'rgb(255, 255, 255)', borderRadius: '4px', padding: '6px 12px' }], inputs: [], links: [], badges: [] },
+  }));
+  assert.match(md, /backgroundColor: "#FFFFFF0D"/);
+  assert.match(md, /background #FFFFFF0D, text #FFFFFF,/);
+  assert.deepEqual(errorsIn(md), []);
+});
