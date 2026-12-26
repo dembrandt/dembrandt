@@ -1276,8 +1276,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     if (options.darkMode) {
       try {
       spinner.start("Extracting dark mode colors...");
-      await switchToDark(page, 3000 * timeoutMultiplier, 500 * timeoutMultiplier);
-      await takeScreenshot();
+      await switchToDark(page, 3000 * timeoutMultiplier, 500 * timeoutMultiplier).finally(takeScreenshot);
 
       const darkModeColors = await extractColors(page);
       const darkModeButtons = await extractButtonStyles(page);

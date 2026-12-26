@@ -22,7 +22,8 @@ let browser: Browser;
 before(async () => {
   server = createServer((req, res) => {
     if (req.url === '/opened') opened++;
-    res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE);
+    const broken = req.url === '/broken' ? '<script>DOMTokenList.prototype.add = () => { throw new Error("no"); }</script>' : '';
+    res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE + broken);
   });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   browser = await chromium.launch();
@@ -56,3 +57,11 @@ for (const [name, darkMode, expected] of [['light', false, [255, 255, 255]], ['d
     assert.deepEqual(await cornerPixel(path), expected);
   });
 }
+
+test('a page that cannot switch to dark still gets its screenshot', { timeout: 180_000 }, async () => {
+  const path = join(dir, 'broken.png');
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/broken`;
+  const result = await extractBranding(url, spinner, browser, { navigationTimeout: 90000, darkMode: true, screenshotPath: path });
+  assert.ok(result.meta.degraded?.includes('dark-mode'), 'the switch failed');
+  assert.deepEqual(await cornerPixel(path), [255, 255, 255]);
+});
