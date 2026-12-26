@@ -88,13 +88,13 @@ function isSafeImgSrc(u?: string | null): boolean {
  * no embedded JSON: stays small at scale. Typography is generic/system on
  * purpose (no Red Hat Display / web fonts — keeps the file light); the fluid
  * type scale, brand surfaces, #38BDF8 accent and tight Linear radii still mirror
- * the App's design system (dembrandt-next/app/globals.css). color-scheme is
+ * the brand tokens. color-scheme is
  * pinned per theme so a browser's own dark mode can't repaint it. Type steps
  * stay >=14px (the App's 2xs/xs at 11-13px are dropped for the no-sub-14px rule).
  */
 const STYLE = `
-:root{color-scheme:dark;--bg:#000;--surface:#0D0D0D;--elevated:#1A1A1A;--line:#242424;--ink:#fff;--muted:#8A8F98;--tertiary:#5E6772;--accent:#38BDF8;--accent-hover:#7dd3fc;--good:#4ade80;--avg:#fbbf24;--bad:#ef4444;--swring:rgba(255,255,255,.12);--sans:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--t-sm:clamp(0.875rem,0.85rem + 0.15vw,0.938rem);--t-base:clamp(1rem,0.975rem + 0.125vw,1.063rem);--t-md:clamp(1.125rem,1.075rem + 0.25vw,1.25rem);--t-lg:clamp(1.25rem,1.175rem + 0.375vw,1.5rem);--t-xl:clamp(1.5rem,1.375rem + 0.625vw,1.875rem);--t-2xl:clamp(1.875rem,1.675rem + 1vw,2.5rem)}
-:root:has(#theme:checked){color-scheme:light;--bg:#F5F5F7;--surface:#ffffff;--elevated:#ECECEF;--line:#D8D8DE;--ink:#111827;--muted:#5E6772;--tertiary:#8A8F98;--accent:#0C6AE0;--accent-hover:#0a55b5;--good:#0a8c4a;--avg:#b36b00;--bad:#c0392b;--swring:rgba(0,0,0,.12)}
+:root{color-scheme:dark;--bg:#06090F;--surface:#0C1016;--line:#202733;--ink:#fff;--muted:#8294A1;--accent:#38BDF8;--accent-hover:#7dd3fc;--good:#4ade80;--avg:#fbbf24;--bad:#ef4444;--swring:rgba(255,255,255,.12);--sans:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--t-sm:clamp(0.875rem,0.85rem + 0.15vw,0.938rem);--t-base:clamp(1rem,0.975rem + 0.125vw,1.063rem);--t-md:clamp(1.125rem,1.075rem + 0.25vw,1.25rem);--t-lg:clamp(1.25rem,1.175rem + 0.375vw,1.5rem);--t-xl:clamp(1.5rem,1.375rem + 0.625vw,1.875rem);--t-2xl:clamp(1.875rem,1.675rem + 1vw,2.5rem)}
+:root:has(#theme:checked){color-scheme:light;--bg:#F5F5F7;--surface:#ffffff;--line:#D8D8DE;--ink:#111827;--muted:#5E6772;--accent:#0C6AE0;--accent-hover:#0a55b5;--good:#077039;--avg:#8a5200;--bad:#a93226;--swring:rgba(0,0,0,.12)}
 *{box-sizing:border-box}
 html{background:var(--bg)}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:var(--t-base);line-height:1.55;-webkit-font-smoothing:antialiased}

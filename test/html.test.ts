@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateHtmlReport } from '../lib/formatters/html.js';
 import { computeDrift } from '../lib/drift.js';
+import { contrastRatio } from '../lib/colors.js';
 
 /**
  * generateHtmlReport is a pure result -> string formatter. These assertions pin
@@ -295,4 +296,26 @@ test('the report names what each component changes on hover, focus and press', (
   assert.match(html, /hover border 1px solid &quot;#333&quot;/);
   assert.match(html, /filled<\/span> <span class="sub">hover background #dddddd<\/span>/);
   assert.doesNotMatch(html, /<span class="sub">active/);
+});
+
+test('report text passes 4.5:1 on the page and on its badges in both themes', () => {
+  const css = generateHtmlReport(fixture());
+  const tints = Object.fromEntries([...css.matchAll(/\.b-(\w+)\{background:rgba\((\d+),(\d+),(\d+),([.\d]+)\);color:var\(--(\w+)\)/g)]
+    .map((m) => [m[6], m.slice(2, 6).map(Number)]));
+  assert.deepEqual(Object.keys(tints).sort(), ['avg', 'bad', 'good']);
+  const themes = [...css.matchAll(/\{color-scheme:\w+;([^}]*)\}/g)].map((m) => Object.fromEntries(m[1].split(';').map((d) => d.slice(2).split(/:(.*)/))));
+  assert.equal(themes.length, 2);
+  const hex = (c: string) => (c.length === 4 ? `#${[...c.slice(1)].map((x) => x + x).join('')}` : c);
+  for (const t of themes) {
+    const passes = (name: string, bg: string) => {
+      const ratio = contrastRatio(hex(t[name]), bg);
+      assert.ok(ratio !== null && ratio >= 4.5, `--${name} on ${bg}: ${ratio}`);
+    };
+    for (const name of ['ink', 'muted', 'accent', 'good', 'avg', 'bad']) passes(name, hex(t.bg));
+    for (const name of ['ink', 'muted']) passes(name, hex(t.surface));
+    for (const [name, [r, g, b, a]] of Object.entries(tints)) {
+      const under = [1, 3, 5].map((i) => parseInt(hex(t.bg).slice(i, i + 2), 16));
+      passes(name, `#${[r, g, b].map((v, i) => Math.round(v * a + under[i] * (1 - a)).toString(16).padStart(2, '0')).join('')}`);
+    }
+  }
 });
