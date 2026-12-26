@@ -285,3 +285,10 @@ test('a robots.txt that redirects to a private address is never fetched there', 
   assert.equal(rules.status, 'unavailable');
   assert.deepEqual(fetched, ['https://public.test/robots.txt']);
 });
+
+test('rules for one agent are combined across its groups, and allow wins a tie', async () => {
+  const body = 'User-agent: *\nDisallow: /a/\n\nUser-agent: other\nDisallow: /b/\n\nUser-agent: *\nDisallow: /c/\nDisallow: /d\nAllow: /d\n';
+  const result = await withMockFetch(body, 200, () => fetchRobotsRules('https://example.com/'));
+  assert.ok(result.status === 'ok');
+  assert.deepEqual(['/a/x', '/b/x', '/c/x', '/d'].map((path) => evaluatePath(result.rules, path).allowed), [false, true, false, true]);
+});
