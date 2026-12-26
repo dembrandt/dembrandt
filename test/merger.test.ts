@@ -696,3 +696,8 @@ test('a component keeps the states one page measured when another page could not
   assert.equal('disabled' in button, false);
   assert.equal(button.count, 3);
 });
+
+test('mergeResults keeps the direction of a contrast pair that most pages show', () => {
+  const merged = mergeResults([page('https://a.test', { wcag: [{ fg: '#1b1b1b', bg: '#adadad', ratio: 7.6, count: 2 }] }), page('https://a.test/b', { wcag: [{ fg: '#adadad', bg: '#1b1b1b', ratio: 7.6, count: 3 }] })]);
+  assert.deepEqual(merged.wcag.map(({ fg, bg, count }) => [fg, bg, count]), [['#adadad', '#1b1b1b', 5]]);
+});

@@ -454,6 +454,7 @@ function mergeMotion(results) {
  */
 function mergeWcag(results) {
   const map = new Map();
+  const ways = new Map();
   for (const r of results) {
     for (const p of r.wcag || []) {
       // Size class is part of the identity: the same colour pair carries a
@@ -465,7 +466,11 @@ function mergeWcag(results) {
       const entry = map.get(key);
       if (!entry) {
         map.set(key, { ...p });
+        ways.set(key, { [p.fg]: p.count ?? 0 });
       } else {
+        const way = ways.get(key);
+        way[p.fg] = (way[p.fg] ?? 0) + (p.count ?? 0);
+        if (way[p.fg] > way[entry.fg]) Object.assign(entry, { fg: p.fg, bg: p.bg });
         if (p.count != null) entry.count = (entry.count ?? 0) + p.count;
         // Report the smallest occurrence across pages: it is closest to failing.
         if (p.fontSize != null && (entry.fontSize == null || p.fontSize < entry.fontSize)) {

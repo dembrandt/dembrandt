@@ -164,3 +164,27 @@ test('a pseudo-element that is not drawn does not count as the background', { ti
   }
   assert.deepEqual(await pairs('background:linear-gradient(#000,#fff)'), [1]);
 });
+
+test('a header of icon buttons on a phone is read', { timeout: 60_000 }, async () => {
+  const { navigation } = await measured('<body style="margin:0"><header style="height:64px;background:#123456"><a href="/" aria-label="Home"><svg width="24" height="24"></svg></a><button aria-label="Open menu"><svg width="24" height="24"></svg></button></header><main>Text</main>');
+  assert.deepEqual(navigation.map(({ region, box, backgroundColor, links }) => [region, box.height, backgroundColor, links]), [['header', 64, 'rgb(18, 52, 86)', 0]]);
+  assert.deepEqual(navigation[0].states, { default: {} });
+});
+
+test('the menu link to the page itself is the current one', { timeout: 60_000 }, async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const link = (path: string, color = '#555') => `<a style="display:block;height:60px;color:${color}" class="${path === '/docs/b?x=1' ? '' : 'active'}" href="${path}">Page ${path}</a>`;
+  await page.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body: `<aside style="width:240px;height:400px">${link('/docs/a')}${link('/docs/b/', '#0a0')}${link('/docs/b#part')}${link('/docs/b?x=1')}${link('/docs/c')}</aside>` }));
+  await page.goto('http://docs.test/docs/b');
+  const [sidebar] = await extractNavigation(page);
+  await page.close();
+  assert.equal(sidebar.current?.color, 'rgb(0, 170, 0)');
+});
+
+test('a contrast pair keeps the direction most of its text has', { timeout: 60_000 }, async () => {
+  const page = await browser.newPage();
+  await page.setContent(`<div style="background:#123456;color:#fff"><p style="font-size:13px">One</p><p style="font-size:13px">Two</p><p style="font-size:14px">Three</p><p style="font-size:14px">Four</p></div>${'<p style="color:#123456;font-size:16px">Dark</p>'.repeat(3)}`);
+  const pairs = await extractWcagPairs(page);
+  await page.close();
+  assert.deepEqual(pairs.map(({ fg, bg, count }) => [fg, bg, count]), [['#ffffff', '#123456', 7]]);
+});

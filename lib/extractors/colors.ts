@@ -351,7 +351,10 @@ export async function extractColors(page) {
       if (rect.width === 0 || rect.height === 0) return;
       if (isColorSample(el, rect)) return;
 
-      const bgColor = toLegacy(computed.backgroundColor);
+      // A skip link waits in a box of one pixel or outside the page.
+      const outOfSight = [el, el.parentElement, el.parentElement?.parentElement].some((n) => n && n.clientWidth === 1 && n.clientHeight === 1 && getComputedStyle(n).overflow !== 'visible') ||
+        el.matches('a[href^="#"]') && (rect.right + scrollX <= 0 || rect.bottom + scrollY <= 0);
+      const bgColor = outOfSight ? 'rgba(0, 0, 0, 0)' : toLegacy(computed.backgroundColor);
       // `color` inherits, so a wrapper that paints no text still reports one —
       // and for an unstyled <a> that is the browser's default link blue, which
       // then outranks the brand. Read the text colour only off elements that
@@ -409,7 +412,7 @@ export async function extractColors(page) {
 
       const isStatus = statusContext.test(context);
 
-      const buttonBox = isButtonBox(el, rect);
+      const buttonBox = !outOfSight && isButtonBox(el, rect);
       const ctaFill = isOpaque(bgColor) || !buttonBox ? bgColor : pseudoFill(el) ?? bgColor;
       const ctaShaped = (context.includes('button') || context.includes('btn') || context.includes('cta') || buttonBox) &&
         isOpaque(ctaFill);
@@ -1025,7 +1028,7 @@ export async function extractWcagPairs(page, onSkipped: (texts: number) => void 
           const parsedSize = parseFloat(s.fontSize);
           const fontSize = Number.isFinite(parsedSize) && parsedSize > 0 ? parsedSize : 16;
           const weight = parseInt(s.fontWeight, 10) || 400;
-          const key = [fg, bg].sort().join('/') + '|' + fontSize + '|' + weight;
+          const key = fg + '/' + bg + '|' + fontSize + '|' + weight;
           const entry = seen.get(key);
           if (!entry) {
             seen.set(key, { fg, bg, count: 1, fontSize, fontWeight: weight });
@@ -1051,9 +1054,11 @@ export async function extractWcagPairs(page, onSkipped: (texts: number) => void 
     const key = [fg, bg].sort().join('/') + (large === undefined ? '' : large ? '/lg' : '/sm');
     const entry = byPair.get(key);
     if (!entry) {
-      byPair.set(key, { fg, bg, count, fontSize, fontWeight, large });
+      byPair.set(key, { fg, bg, count, fontSize, fontWeight, large, ways: { [fg]: count } });
     } else {
       entry.count += count;
+      entry.ways[fg] = (entry.ways[fg] ?? 0) + count;
+      if (entry.ways[fg] > entry.ways[entry.fg]) Object.assign(entry, { fg, bg });
       // Report the smallest occurrence: it is the one closest to failing.
       if (fontSize != null && (entry.fontSize == null || fontSize < entry.fontSize)) {
         entry.fontSize = fontSize;

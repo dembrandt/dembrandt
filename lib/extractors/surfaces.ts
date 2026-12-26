@@ -121,7 +121,7 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
       return bar;
     }).filter((el) => {
       const b = el.getBoundingClientRect();
-      return top(el) < 200 && b.width >= innerWidth * 0.6 && b.height >= 32 && b.height <= 200 && linksIn(el).length > 1;
+      return top(el) < 200 && b.width >= innerWidth * 0.6 && b.height >= 32 && b.height <= 200 && [...el.querySelectorAll('a[href], button')].filter(shown).length > 1;
     });
     const header = bars.sort((a, b) => linksIn(b).length - linksIn(a).length || a.getBoundingClientRect().height - b.getBoundingClientRect().height)[0];
     const sidebar = all('aside, nav, [role="navigation"], [role="menu"]').filter((el) => {
@@ -136,7 +136,8 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
       const common = most(plain.length ? plain : links, (a) => Object.values(textLook(a)).join('|'));
       const marked = links.filter((a) => a.matches('[aria-current="page"], [aria-current="true"]') && !(a.querySelector('svg, img') && ((a as HTMLAnchorElement).pathname === '/' || a.getAttribute('href') === '/')));
       const named = links.filter((a) => [a, a.closest('li')].some((n) => n && el.contains(n) && /(^|[\s_-])(active|current|selected)(\s|$)/.test(n.getAttribute('class') ?? '')));
-      const current = marked[0] ?? (named.length === 1 ? named[0] : undefined);
+      const here = links.filter((a) => a.matches('a[href]') && !(a as HTMLAnchorElement).hash && location.pathname !== '/' && (a as HTMLAnchorElement).origin === location.origin && (a as HTMLAnchorElement).pathname.replace(/\/$/, '') === location.pathname.replace(/\/$/, '') && (a as HTMLAnchorElement).search === location.search);
+      const current = marked[0] ?? (here.length === 1 ? here[0] : undefined) ?? (named.length === 1 ? named[0] : undefined);
       const s = getComputedStyle(el);
       const link = common[0] ?? links[0];
       // A header can hold two bars; the colour is the one behind its links.
@@ -170,7 +171,7 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
       };
     };
     const found = ([['header', header], ['sidebar', sidebar], ['footer', footer]] as [string, HTMLElement | undefined][])
-      .filter(([, el]) => el).map(([region, el]) => describe(region, el!)).filter(({ els }) => els.length);
+      .filter(([, el]) => el).map(([region, el]) => describe(region, el!)).filter(({ els, data }) => els.length || data.region === 'header');
     return { data: found.map((n) => n.data), els: found.map((n) => n.els) };
   }, { shared: SHARED }), (data) => data, checked) as Promise<NavigationStyle[]>;
 }
