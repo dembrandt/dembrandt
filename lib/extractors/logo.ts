@@ -3,18 +3,20 @@ import { DOM_COLOR_SNAPSHOT_SCRIPT, extractPlatformColors, resolvePlatformColors
 import { LOGO_HEURISTICS_SOURCE } from './logo-heuristics.js';
 
 const squashName = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+const GENERIC_LABEL = /^(www|com?|org|net|gov|ac|edu|service|shop|store|docs?|app|blog|help|support|developers?|my|get)$/;
 
-/** The part of a page title that names the site, not the page: "Button | Acme" is Acme. */
+/** The part of a page title that names the site: "Button | Acme" is Acme on acme.com. The first part, unless the address says otherwise. */
 export function siteNameFromTitle(title: string, pageUrl: string, homeLink = ''): string | null {
-  const parts = title.split(/\s*[|·•]\s*|\s+[-–—]\s+|:\s+/).map((part) => part.trim()).filter((part) => part.length > 1);
+  const parts = title.split(/\s*[|·•—]\s*|\s+[-–]\s+|:\s*/).map((part) => part.trim()).filter((part) => part.length > 1);
   if (parts.length < 2) return null;
-  const names = parts.filter((part) => part.length < 40 && !/^(home|homepage|home page|welcome)$/i.test(part));
-  const { hostname, pathname } = new URL(pageUrl);
-  const nearest = pathname === '/' ? names : names.reverse();
-  const labels = hostname.replace(/^www\./, '').split('.').slice(0, -1).map(squashName).filter((label) => label.length > 2);
-  return nearest.find((part) => squashName(part) === squashName(homeLink))
-    ?? nearest.find((part) => { const name = squashName(part); return name.length > 2 && labels.some((label) => name.includes(label) || label.includes(name)); })
-    ?? nearest[0] ?? null;
+  const names = parts.filter((part) => part.length < 40 && squashName(part) && !/^(home|homepage|home page|welcome)$/i.test(part));
+  const labels = new URL(pageUrl).hostname.split('.').slice(0, -1).filter((label) => !GENERIC_LABEL.test(label)).map(squashName).slice(-1);
+  const nameOf = (part: string) => labels.some((label) => label.length < 4
+    ? part.toLowerCase().split(/[^\p{L}\p{N}]+/u).includes(label)
+    : squashName(part).includes(label) || (squashName(part).length > 3 && label.includes(squashName(part))));
+  return names.find((part) => squashName(part) === squashName(homeLink))
+    ?? names.find((part) => labels.includes(squashName(part)))
+    ?? names.find(nameOf) ?? names[0] ?? null;
 }
 
 export async function extractSiteName(page) {

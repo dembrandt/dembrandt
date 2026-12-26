@@ -18,7 +18,7 @@ async function on<T>(html: string, read: (page: Page) => Promise<T>): Promise<T>
 test('a border is read from a side that is drawn', async () => {
   const { combinations } = await on('<p style="color:#0b0c0c;border-bottom:1px solid #cecece">A line under this text</p>', extractBorders);
   assert.deepEqual(combinations.map((c) => [c.width, c.style, c.color]), [['0px 0px 1px', 'solid', 'rgb(206, 206, 206)']]);
-  assert.deepEqual((await on('<i style="display:block;width:0;height:0;border:5px solid transparent;border-bottom-color:#333"></i>', extractBorders)).combinations, []);
+  assert.deepEqual((await on('<style>*{box-sizing:border-box}</style><i style="display:block;width:0;height:0;border:5px solid transparent;border-bottom-color:#333"></i>', extractBorders)).combinations, []);
   assert.deepEqual((await on('<p style="border:1px solid rgba(255,255,255,0)">Hidden line</p>', extractBorders)).combinations, []);
   assert.deepEqual((await on('<p style="border:1px solid transparent">Hidden line</p>', extractBorders)).combinations, []);
 });
@@ -52,5 +52,15 @@ for (const [title, url, homeLink, expected] of [
   ['Acme - Add-ons for builders', 'https://acme.com/', '', 'Acme'],
   ["Kit Design - The world's second most popular framework for builders", 'https://kit.design/', '', 'Kit Design'],
   ['Use a service – GOV.UK Design System', 'https://design-system.service.gov.uk/patterns/use/', '', 'GOV.UK Design System'],
+  ['Northwind | Build faster', 'https://nwtraders.io/en/', '', 'Northwind'],
+  ['LG USA | Home Appliances', 'https://www.lg.com/us/', '', 'LG USA'],
+  ['Laptops | HP', 'https://www.hp.com/laptops', '', 'HP'],
+  ['Acme | Compare cards', 'https://acme.com.au/cards', '', 'Acme'],
+  ['Acme | Shopping cart', 'https://shop.acme.com/cart', '', 'Acme'],
+  ['Compare Acme plans | Acme', 'https://acme.com/plans', '', 'Acme'],
+  ['Rocket | ⭐⭐', 'https://rocket.com/', '', 'Rocket'],
+  ['Acme—Tools for builders', 'https://acme.com/', '', 'Acme'],
+  ['Acme Inc | Careers', 'https://careers.acme.com/', '', 'Acme Inc'],
+  ['Northwind | Community', 'https://community.nwt.com/', '', 'Northwind'],
   ['Add-ons for builders', 'https://acme.com/add-ons', '', null],
 ] as const) test(`the site name in "${title}" is ${expected}`, () => assert.equal(siteNameFromTitle(title, url, homeLink), expected));
