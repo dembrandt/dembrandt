@@ -27,6 +27,8 @@ Or use npx without installing: `npx dembrandt dembrandt.com`.
 
 Requires Node.js 20+
 
+Using an AI agent? [dembrandt-skills](https://github.com/dembrandt/dembrandt-skills) adds 46 UX and UI skills to it.
+
 Or install the MCP server straight into your editor and let the agent run it:
 
 [![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](cursor://anysphere.cursor-deeplink/mcp/install?name=dembrandt&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImRlbWJyYW5kdCIsIm1jcCJdfQ==)
