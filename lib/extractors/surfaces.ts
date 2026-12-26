@@ -111,7 +111,20 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
   return remember(await page.evaluateHandle(({ shared }) => {
     const { clear, shown, textLook, words, line, drawnShadow, behind, image, most } =
       new Function(`${shared}; return { clear, shown, textLook, words, line, drawnShadow, behind, image, most };`)();
-    const linksIn = (el: Element) => [...el.querySelectorAll('a[href], button')].filter((a) => shown(a) && words(a) && words(a).length <= 40) as HTMLElement[];
+    const inSight = (el: Element) => {
+      const b = el.getBoundingClientRect();
+      return shown(el) && b.right + scrollX > 0 && b.bottom + scrollY > 0 && ![el, el.parentElement, el.parentElement?.parentElement].some((n) => n && n.clientWidth === 1 && n.clientHeight === 1);
+    };
+    // The menu link to the page itself. A logo, a language switch and a link that only opens a menu are not one.
+    const path = (address: { pathname: string }) => address.pathname.replace(/\/$/, '');
+    const pageLink = (el: Element, links: HTMLElement[], region: string) => {
+      if (region === 'footer' || !path(location) || /^#!?\//.test(location.hash)) return undefined;
+      const same = links.filter((a): a is HTMLAnchorElement => a instanceof HTMLAnchorElement && /^[^#]+$/.test(a.getAttribute('href') ?? '') &&
+        a.origin === location.origin && path(a) === path(location) && a.search === location.search && !a.hreflang && words(a).length > 2 &&
+        !(region === 'header' && a === el.querySelector('a[href]')));
+      return same.length === 1 ? same[0] : undefined;
+    };
+    const linksIn = (el: Element) => [...el.querySelectorAll('a[href], button')].filter((a) => inSight(a) && words(a) && words(a).length <= 40) as HTMLElement[];
     const top = (el: Element) => el.getBoundingClientRect().top + scrollY;
     const all = (selector: string) => [...document.querySelectorAll(selector)].filter((el) => shown(el) && !el.closest('dialog, [role="dialog"]')) as HTMLElement[];
 
@@ -121,7 +134,7 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
       return bar;
     }).filter((el) => {
       const b = el.getBoundingClientRect();
-      return top(el) < 200 && b.width >= innerWidth * 0.6 && b.height >= 32 && b.height <= 200 && [...el.querySelectorAll('a[href], button')].filter(shown).length > 1;
+      return top(el) < 200 && b.width >= innerWidth * 0.6 && b.height >= 32 && b.height <= 200 && [...el.querySelectorAll('a[href], button')].filter(inSight).length > 1;
     });
     const header = bars.sort((a, b) => linksIn(b).length - linksIn(a).length || a.getBoundingClientRect().height - b.getBoundingClientRect().height)[0];
     const sidebar = all('aside, nav, [role="navigation"], [role="menu"]').filter((el) => {
@@ -136,12 +149,12 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
       const common = most(plain.length ? plain : links, (a) => Object.values(textLook(a)).join('|'));
       const marked = links.filter((a) => a.matches('[aria-current="page"], [aria-current="true"]') && !(a.querySelector('svg, img') && ((a as HTMLAnchorElement).pathname === '/' || a.getAttribute('href') === '/')));
       const named = links.filter((a) => [a, a.closest('li')].some((n) => n && el.contains(n) && /(^|[\s_-])(active|current|selected)(\s|$)/.test(n.getAttribute('class') ?? '')));
-      const here = links.filter((a) => a.matches('a[href]') && !(a as HTMLAnchorElement).hash && location.pathname !== '/' && (a as HTMLAnchorElement).origin === location.origin && (a as HTMLAnchorElement).pathname.replace(/\/$/, '') === location.pathname.replace(/\/$/, '') && (a as HTMLAnchorElement).search === location.search);
-      const current = marked[0] ?? (here.length === 1 ? here[0] : undefined) ?? (named.length === 1 ? named[0] : undefined);
+      const current = marked[0] ?? (named.length === 1 ? named[0] : pageLink(el, links, region));
       const s = getComputedStyle(el);
       const link = common[0] ?? links[0];
       // A header can hold two bars; the colour is the one behind its links.
-      const painted = [el, ...el.querySelectorAll('*')].filter((n) => (!clear(getComputedStyle(n).backgroundColor) || image(n)) && n.getBoundingClientRect().width >= el.getBoundingClientRect().width * 0.95 && (!link || n.contains(link))).pop();
+      const bar = el.getBoundingClientRect();
+      const painted = [el, ...el.querySelectorAll('*')].filter((n) => shown(n) && n.getBoundingClientRect().top < bar.bottom && n.getBoundingClientRect().bottom > bar.top && (!clear(getComputedStyle(n).backgroundColor) || image(n)) && n.getBoundingClientRect().width >= el.getBoundingClientRect().width * 0.95 && (!link || n.contains(link))).pop();
       const held = [el, ...(function* () { for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) yield n; })()]
         .find((n) => /sticky|fixed/.test(getComputedStyle(n).position));
       const boxes = links.map((a) => a.getBoundingClientRect());

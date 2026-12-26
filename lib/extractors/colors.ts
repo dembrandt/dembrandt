@@ -352,8 +352,9 @@ export async function extractColors(page) {
       if (isColorSample(el, rect)) return;
 
       // A skip link waits in a box of one pixel or outside the page.
-      const outOfSight = [el, el.parentElement, el.parentElement?.parentElement].some((n) => n && n.clientWidth === 1 && n.clientHeight === 1 && getComputedStyle(n).overflow !== 'visible') ||
-        el.matches('a[href^="#"]') && (rect.right + scrollX <= 0 || rect.bottom + scrollY <= 0);
+      const around = [el, el.parentElement, el.parentElement?.parentElement].filter((n) => n && /absolute|fixed/.test(getComputedStyle(n).position));
+      const outOfSight = around.some((n) => n.clientWidth === 1 && n.clientHeight === 1 && getComputedStyle(n).overflow !== 'visible') ||
+        around.length > 0 && el.matches('a[href^="#"]') && (rect.right + scrollX <= 0 || rect.bottom + scrollY <= 0);
       const bgColor = outOfSight ? 'rgba(0, 0, 0, 0)' : toLegacy(computed.backgroundColor);
       // `color` inherits, so a wrapper that paints no text still reports one —
       // and for an unstyled <a> that is the browser's default link blue, which

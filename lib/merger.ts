@@ -282,7 +282,7 @@ function mergeComponentGroups(groupObjects) {
 /** One entry per region, from the first page that has it: a site repeats its header and footer. */
 function mergeNavigation(results) {
   const regions = new Map();
-  for (const entry of results.flatMap(r => r.components?.navigation || [])) if (!regions.has(entry.region)) regions.set(entry.region, entry);
+  for (const entry of results.flatMap(r => r.components?.navigation || [])) if (!regions.has(entry.region) || !regions.get(entry.region).links && entry.links) regions.set(entry.region, entry);
   return [...regions.values()];
 }
 

@@ -68,4 +68,7 @@ test('a skip link that waits out of sight is not the primary color', { timeout: 
   for (const hide of ['position:absolute;width:1px;height:1px;overflow:hidden;background:#4c0bce', 'position:absolute;top:-200px', 'position:absolute;left:-9999px']) {
     assert.equal((await on(skip(hide).repeat(2) + start, extractColors)).semantic.primary, 'rgb(119, 64, 255)', hide);
   }
+  const inScroller = `<div style="height:200px;overflow:auto" id="s">${start.replace('/start', '#start').repeat(2)}<div style="height:900px"></div></div>`;
+  const scrolled = await on(inScroller, async (page) => { await page.evaluate(() => { document.getElementById('s').scrollTop = 500; }); return extractColors(page); });
+  assert.equal(scrolled.semantic.primary, 'rgb(119, 64, 255)');
 });

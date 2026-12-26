@@ -172,13 +172,36 @@ test('a header of icon buttons on a phone is read', { timeout: 60_000 }, async (
 });
 
 test('the menu link to the page itself is the current one', { timeout: 60_000 }, async () => {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-  const link = (path: string, color = '#555') => `<a style="display:block;height:60px;color:${color}" class="${path === '/docs/b?x=1' ? '' : 'active'}" href="${path}">Page ${path}</a>`;
-  await page.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body: `<aside style="width:240px;height:400px">${link('/docs/a')}${link('/docs/b/', '#0a0')}${link('/docs/b#part')}${link('/docs/b?x=1')}${link('/docs/c')}</aside>` }));
-  await page.goto('http://docs.test/docs/b');
-  const [sidebar] = await extractNavigation(page);
-  await page.close();
-  assert.equal(sidebar.current?.color, 'rgb(0, 170, 0)');
+  const current = async (address: string, html: string) => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body: html }));
+    await page.goto('http://docs.test' + address);
+    const [bar] = await extractNavigation(page);
+    const label = await page.evaluate((color) => [...document.querySelectorAll('a')].find((a) => getComputedStyle(a).color === color)?.textContent ?? null, bar.current?.color ?? '');
+    await page.close();
+    return label;
+  };
+  const menu = (...links: [string, string, string?][]) => links.map(([href, label, more], i) => `<a style="display:inline-block;height:60px;color:rgb(${i + 1},0,0)" href="${href}" ${more ?? ''}>${label}</a>`).join(' ');
+  const header = (...links: [string, string, string?][]) => `<body style="margin:0"><header style="height:64px">${menu(...links)}</header>`;
+  assert.equal(await current('/docs/b', `<aside style="width:240px;height:400px">${menu(['/docs/a', 'Alpha'], ['/docs/b/', 'Beta'], ['/docs/b#part', 'Part'], ['/docs/b?x=1', 'Query'], ['/docs/c', 'Gamma'])}</aside>`), 'Beta');
+  assert.equal(await current('/pricing', header(['/', 'Acme'], ['#', 'Products'], ['', 'More'], ['/docs', 'Docs'])), null);
+  assert.equal(await current('/pricing', header(['/', 'Acme'], ['/pricing', 'Pricing'], ['/docs', 'Docs'])), 'Pricing');
+  assert.equal(await current('/en/about', header(['/en', 'Acme'], ['/en/about', 'English'], ['/en/company', 'Company', 'class="active"'])), 'Company');
+  assert.equal(await current('/en/about', header(['/en', 'Acme'], ['/en/about', 'EN'], ['/fi/about', 'FI'])), null);
+  assert.equal(await current('/en', header(['/en', 'Acme'], ['/en/docs', 'Docs'])), null);
+  assert.equal(await current('/app/#/users', header(['/', 'Acme'], ['/app/', 'Start'], ['#/users', 'Users'])), null);
+});
+
+test('a phone header is not given the look of a closed drawer or a hidden skip link', { timeout: 60_000 }, async () => {
+  const icons = '<a href="/" aria-label="Home"><svg width="24" height="24"></svg></a><button aria-label="Open menu"><svg width="24" height="24"></svg></button>';
+  const header = async (inside: string) => (await measured(`<body style="margin:0"><header style="height:64px;background:#101820">${icons}${inside}</header>`)).navigation[0];
+  for (const closed of ['visibility:hidden', 'opacity:0', 'top:100%']) {
+    assert.equal((await header(`<div style="position:fixed;top:0;left:0;width:100%;height:100%;background:#fff;${closed}"></div>`)).backgroundColor, 'rgb(16, 24, 32)', closed);
+  }
+  for (const box of ['position:absolute;top:-200px', 'position:absolute;width:1px;height:1px;overflow:hidden']) {
+    const { links, states } = await header(`<div style="${box}"><a href="#main">Skip to content</a></div>`);
+    assert.deepEqual([links, states], [0, { default: {} }], box);
+  }
 });
 
 test('a contrast pair keeps the direction most of its text has', { timeout: 60_000 }, async () => {
