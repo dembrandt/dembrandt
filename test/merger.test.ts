@@ -707,3 +707,11 @@ test('mergeResults keeps the header that has links over one with icons only', ()
   const merged = mergeResults([page('https://a.test', header(1)), page('https://a.test/b', header(4)), page('https://a.test/c', header(9))]);
   assert.equal(merged.components.navigation[0].links, 4);
 });
+
+test('a crawl takes the primary most pages elect, unless another page agrees with the homepage', () => {
+  const merged = (...primaries: string[]) => mergeResults(primaries.map((primary, i) => page(`https://a.test/${i}`, { colors: { palette: [], semantic: { primary }, cssVariables: {} } }))).colors.semantic.primary;
+  assert.equal(merged('#0072c6', '#0000bf', '#0000bf'), '#0000bf');
+  assert.equal(merged('#0072c6', '#0000bf', '#0072c7'), '#0072c6');
+  assert.equal(merged('#0072c6', '#0000bf'), '#0072c6');
+  assert.equal(merged('#0072c6', '#0000bf', '#00aa00'), '#0072c6');
+});

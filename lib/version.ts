@@ -36,9 +36,10 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
- *  1.44.0 — components.buttons[].states.default: `fontFamily`. BEHAVIOR: semantic.primary is no longer the near-black colour
- *          of the copy when the page uses a declared colour (rule `ink-rescue-token`), a
- *          button reports the size, weight and colour of the words in it, siteName comes
+ *  1.44.0 — components.buttons[].states.default: `fontFamily`. BEHAVIOR: semantic.primary is no longer the page's text or
+ *          background colour or a pale button when a declared or logo colour is in use
+ *          (rules `not-text`, `not-background`, `not-quiet-button`, `logo-token`). A crawl
+ *          takes the primary most of its pages elect. A button reports the size, weight and colour of the words in it, siteName comes
  *          from more page titles, and a font family has no build hash in its name.
  *  1.43.0 — no field changes. BEHAVIOR: a text style carries the line height most of its
  *          text is set on, not the first one found, and menu links report the size, weight

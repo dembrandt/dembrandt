@@ -49,8 +49,25 @@ function normalizeHex(c: string): string | null {
   return /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : null;
 }
 
-function mergeColors(results) {
+/** The homepage's colours, with the primary that more than half of the pages elect when the homepage stands alone. */
+function withSharedPrimary(results) {
   const base = results[0].colors;
+  const elected = results.map((r) => ({ colors: r.colors, hex: normalizeHex(r.colors?.semantic?.primary ?? '') })).filter(({ hex }) => hex);
+  const agree = (hex: string) => elected.filter((other) => deltaE(hex, other.hex) < 10).length;
+  const home = normalizeHex(base?.semantic?.primary ?? '');
+  if (!home || agree(home) > 1) return base;
+  const shared = elected.find(({ hex }) => agree(hex) * 2 > results.length);
+  if (!shared) return base;
+  const primary = shared.colors.semanticEvidence?.primary;
+  return {
+    ...base,
+    semantic: { ...base.semantic, primary: shared.colors.semantic.primary },
+    ...(base.semanticEvidence && primary && { semanticEvidence: { ...base.semanticEvidence, primary } }),
+  };
+}
+
+function mergeColors(results) {
+  const base = withSharedPrimary(results);
 
   // Pool all palette entries with their source page index
   const allColors = [];

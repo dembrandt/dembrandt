@@ -19,6 +19,7 @@ import { attachDom } from '../dom/sidecar.js';
 import { extractWcagPairs, bindContrastToPalette } from './colors.js';
 import { SCHEMA_VERSION } from '../version.js';
 import { hslChroma } from '../colors.js';
+import { settlePrimary } from './primary.js';
 import { buildContextOptions, describeContext, parseCookies, parseHeader, parseScreenSize, DEFAULT_LOCALE } from './context-config.js';
 import {
   loadAuthSession,
@@ -1007,6 +1008,8 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         log(color.success(`  ✓ SVG logo colors: ${logoResult.logoColors.length} injected`));
       }
     } catch (e) { degraded.push('svg-logo-colors'); console.log(color.warning('  ! SVG logo color injection: failed (continuing)')); }
+
+    try { settlePrimary(colors, buttons); } catch { degraded.push('primary'); }
 
     // Inject chromatic gradient stop colours as low-confidence palette entries.
     // Brand gradients (CTA / hero fills) hide real brand colours that never

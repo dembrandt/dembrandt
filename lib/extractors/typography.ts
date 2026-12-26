@@ -544,15 +544,17 @@ export async function extractTypography(page) {
     data.sources.customFonts, data.loadedFamilies, styles.map((s) => s.family), hosted,
   );
 
+  const named = (style: { family: string; fallbacks?: string | null }) =>
+    ({ ...style, family: familyName(style.family), ...(style.fallbacks && { fallbacks: style.fallbacks.split(', ').map(familyName).join(', ') }) });
   return {
-    styles: styles.map((style) => ({ ...style, family: familyName(style.family) })),
+    styles: styles.map(named),
     sources: {
       ...data.sources,
       customFonts: [...new Set(customFonts.map(familyName))],
       ...(variableAxes.length ? { variableAxes } : {}),
       ...(openTypeFeatures.length ? { openTypeFeatures } : {}),
       urls,
-      ...(filteredFamilies.length ? { filteredFamilies } : {}),
+      ...(filteredFamilies.length ? { filteredFamilies: filteredFamilies.map(familyName) } : {}),
     },
   };
 }

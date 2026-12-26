@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test, before, after } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
 import { extractColors } from '../lib/extractors/colors.js';
+import { settlePrimary } from '../lib/extractors/primary.js';
 
 // The rescue only fires when semantic.primary lands on a near-neutral. Two
 // corpus sites sat just above the old 0.12 gate with their real brand colour
@@ -43,6 +44,7 @@ after(async () => {
 async function primaryOf(html: string): Promise<string> {
   await page!.setContent(html);
   const result = await extractColors(page!);
+  settlePrimary(result as never);
   return String(result.semantic?.primary ?? '').toLowerCase();
 }
 
@@ -76,15 +78,24 @@ test('an accent with no token or CTA backing does not displace a neutral primary
     `a merely chromatic accent is not a brand signal, got ${primary}`);
 });
 
-const copy = (ink: string, n = 30) => `<style>body{color:${ink}}</style>` + Array.from({ length: n }, () => `<p style="color:${ink}">Running text of the page</p>`).join('');
-const links = (color: string) => Array.from({ length: 5 }, () => `<a href="/x" style="color:${color};background:#fff">Read more</a> `).join('');
+const entry = (normalized: string, count: number, more = {}) => ({ color: normalized, normalized, count, confidence: 'high', sources: [], ...more });
+function settled(rule: string, primary: string, rest: { text?: string; background?: string }, palette: object[], tokens: string[] = [], buttons: string[] = []) {
+  const colors = { semantic: { background: '#ffffff', ...rest, primary }, palette: [entry(primary, 40), ...palette], semanticEvidence: { primary: { decision: 'elected', rule, reason: '', tokens, alternates: [] } } };
+  settlePrimary(colors as never, buttons.map((backgroundColor) => ({ states: { default: { backgroundColor } } })));
+  return `${colors.semantic.primary} ${colors.semanticEvidence.primary.rule}`;
+}
+const BLUE = entry('#0072ce', 21, { tokens: ['--pacific'] });
+const MARK = entry('#42b883', 2, { tokens: ['--green'], sources: ['logo'] });
 
-test('the near-black colour of the copy is not the primary when a declared colour is in use', async () => {
-  const primary = await primaryOf(doc(copy('#101820') + links('#0072ce'), '--black: #101820; --pacific: #0072ce;'));
-  assert.match(primary, /0, 114, 206|#0072ce/);
-});
-
-test('a brand that sets its copy in its own navy keeps it', async () => {
-  const primary = await primaryOf(doc(copy('#133174') + links('#0fa5e9'), '--navy: #133174; --sky: #0fa5e9;'));
-  assert.match(primary, /19, 49, 116|#133174/);
-});
+for (const [what, got, expected] of [
+  ['the near-black copy gives way to a declared colour in use', () => settled('token', '#101820', { text: '#101820' }, [BLUE], ['--black']), '#0072ce not-text'],
+  ['navy copy gives way to a declared colour of the logo', () => settled('neutral-rescue-token', '#213547', { text: '#213547' }, [MARK]), '#42b883 not-text'],
+  ['navy copy stays without a logo colour', () => settled('token', '#133174', { text: '#133174' }, [BLUE]), '#133174 token'],
+  ['a brand that is dark by name stays', () => settled('token', '#101820', { text: '#101820' }, [BLUE], ['--brand-primary']), '#101820 token'],
+  ['a dark brand with a dark button stays', () => settled('token', '#101820', { text: '#101820' }, [BLUE], [], ['rgb(16, 24, 32)']), '#101820 token'],
+  ['a colour seen once is no replacement', () => settled('token', '#101820', { text: '#101820' }, [{ ...BLUE, count: 1 }]), '#101820 token'],
+  ['a sale colour is no replacement', () => settled('token', '#101820', { text: '#101820' }, [entry('#d92d20', 9, { tokens: ['--sale'] })]), '#101820 token'],
+  ['the page background gives way to the logo', () => settled('class', '#16171d', { text: '#ffffff', background: '#16171d' }, [entry('#863bff', 10, { sources: ['logo'] })]), '#863bff not-background'],
+  ['a pale button gives way to a declared colour', () => settled('cta', '#e0e5f5', { text: '#00002e' }, [BLUE]), '#0072ce not-quiet-button'],
+  ['a button colour is kept', () => settled('cta', '#a72145', { text: '#101820' }, [MARK]), '#a72145 cta'],
+] as const) test(what, () => assert.equal(got(), expected));

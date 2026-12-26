@@ -688,18 +688,6 @@ export async function extractColors(page) {
       }
     }
 
-    // Near-grey ink is the colour of the copy, not of the brand, unless the page fills its buttons with it.
-    const ink = semanticColors.text ? normalizeColor(semanticColors.text) : null;
-    const nearInk = (hex, distance) => typeof ink === 'string' && deltaE(hex, ink) < distance;
-    const spread = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); return (Math.max(...c) - Math.min(...c)) / 255; };
-    const elected = semanticColors.primary ? normalizeColor(semanticColors.primary) : null;
-    if (typeof elected === 'string' && !['class', 'cta', 'monochrome-cta', 'neutral-rescue-cta'].includes(primaryRule) && spread(elected) < 0.1 && nearInk(elected, 3)) {
-      const brand = perceptuallyDeduped
-        .filter((c) => c.confidence !== 'low' && tokenHexes.has(c.normalized) && !forData(c.normalized) && spread(c.normalized) >= 0.25 && !nearInk(c.normalized, 10))
-        .sort((a, b) => b.count - a.count)[0];
-      if (brand) { semanticColors.primary = brand.color; primaryRule = 'ink-rescue-token'; }
-    }
-
     // A pale grey fill on a light page is the quiet button, not the main one.
     const black = ctaNeutralMap.get('#000000');
     const lightPage = /^#[d-f].[d-f].[d-f].$/.test(normalizeColor(semanticColors.background) ?? '');
@@ -715,7 +703,6 @@ export async function extractColors(page) {
       'chromatic': 'most used chromatic palette colour',
       'monochrome-cta': 'shared button fill on a monochrome page',
       'neutral-rescue-token': 'near-neutral pick replaced by a declared chromatic token',
-      'ink-rescue-token': 'text colour replaced by the most used declared chromatic token',
       'neutral-rescue-cta': 'near-neutral pick replaced by a recurring chromatic CTA',
     };
     const primaryNormalized = semanticColors.primary ? normalizeColor(semanticColors.primary) : null;
@@ -793,34 +780,21 @@ export async function extractColors(page) {
       return colorItem;
     });
 
-    // Cluster alpha/lightness variants of the same hue under one token
-    // e.g. rgba(99,91,255,0.1) is a variant of #635bff, not a separate brand color
-    const primaryHex = result.semantic?.primary
-      ? hexToRgb(toOpaque(result.semantic.primary)) : null;
-
     result.palette = result.palette.map((colorItem) => {
       const hex = colorItem.normalized || colorItem.color;
       const confidence = capConfidenceByUsage(colorItem.confidence, colorItem.count);
       const role = colorRole(hex, { ...colorItem, confidence });
       const onColor = bestOnColor(hex);
       const hover = hoverVariant(hex);
-      // Mark alpha/lightness variants of primary
-      let variantOf = null;
-      if (primaryHex && role !== 'surface') {
-        const rgb = hexToRgb(hex);
-        if (rgb && isSameHueFamily(rgb, primaryHex)) {
-          variantOf = 'primary';
-        }
-      }
       return {
         ...colorItem,
         confidence,
         role,
         onColor,
         hover,
-        ...(variantOf ? { variantOf } : {}),
       };
     });
+    result.palette = markVariants(result.palette, result.semantic?.primary ? toOpaque(result.semantic.primary) : null);
   }
 
   if (result && result.cssVariables) {
@@ -909,6 +883,16 @@ function toOpaque(color) {
   const m = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
   if (!m) return null;
   return `#${(+m[1]).toString(16).padStart(2,'0')}${(+m[2]).toString(16).padStart(2,'0')}${(+m[3]).toString(16).padStart(2,'0')}`;
+}
+
+/** Marks alpha and lightness variants of the primary: rgba(99,91,255,0.1) is a variant of #635bff, not another brand colour. */
+export function markVariants<T extends { normalized?: string; color: string; role?: string }>(palette: T[], primary: string | null): (T & { variantOf?: string })[] {
+  const anchor = primary ? hexToRgb(primary) : null;
+  return palette.map((entry) => {
+    const { variantOf: _old, ...rest } = entry as T & { variantOf?: string };
+    const rgb = anchor && entry.role !== 'surface' ? hexToRgb(entry.normalized || entry.color) : null;
+    return (rgb && isSameHueFamily(rgb, anchor) ? { ...rest, variantOf: 'primary' } : rest) as T & { variantOf?: string };
+  });
 }
 
 function isSameHueFamily(rgb, primaryRgb, threshold = 30) {

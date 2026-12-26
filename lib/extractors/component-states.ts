@@ -18,16 +18,14 @@ const SLOT = 'dembrandt.state';
  * The look once it has held still for two reads, null when it keeps changing.
  * Animations that are not among `own`, the page's before the state, are taken to their end.
  */
-async function settledLook(el: ElementHandle<Element>, byWords: boolean, own?: JSHandle<Animation[]>): Promise<Look | null> {
-  const read = () => el.evaluate(async (node, { known, labelSource }) => {
+async function settledLook(el: ElementHandle<Element>, label: ElementHandle<Element>, own?: JSHandle<Animation[]>): Promise<Look | null> {
+  const read = () => el.evaluate(async (node, { known, label }) => {
     await new Promise<void>((done) => { setTimeout(done, 25); requestAnimationFrame(() => done()); });
-    for (const a of known ? node.getAnimations() : []) {
+    for (const a of known ? [...node.getAnimations(), ...label.getAnimations()] : []) {
       if (known!.includes(a) || a.timeline !== document.timeline) continue;
       try { a.finish(); } catch { /* an endless one has no end */ }
     }
     const s = getComputedStyle(node);
-    // The words of a control can sit in a child with a colour of its own.
-    const label = labelSource ? new Function(`${labelSource}; return deepest;`)()(node) : node;
     const drawn = (width: string, style: string, value: string) => (parseFloat(width) > 0 && style !== 'none' ? value : 'none');
     return {
       backgroundColor: s.backgroundColor,
@@ -42,16 +40,22 @@ async function settledLook(el: ElementHandle<Element>, byWords: boolean, own?: J
       translate: s.translate,
       opacity: s.opacity,
     };
-  }, { known: own, labelSource: byWords ? LABEL : null });
+  }, { known: own, label });
   const deadline = Date.now() + 600;
   let last: Look | null = null;
   while (Date.now() < deadline) {
-    await transitionsSettled(el);
+    await transitionsSettled(label);
     const look = await read();
     if (last && isDeepStrictEqual(look, last)) return look;
     last = look;
   }
   return null;
+}
+
+/** The words of a control can sit in a child with a colour of its own. */
+async function labelOf(el: ElementHandle<Element>): Promise<ElementHandle<Element>> {
+  const label = await el.evaluateHandle((node, source) => new Function(`${source}; return deepest;`)()(node) as Element, LABEL).catch(() => null);
+  return label?.asElement() ?? el;
 }
 
 /** Holds :active on the element without a press, so nothing is clicked. Returns the undo. */
@@ -91,24 +95,27 @@ async function measure(page: Page, cdp: CDPSession | null, el: ElementHandle<Ele
   };
   // Scripts often answer the pointer after a short delay.
   const lookUnless = async (old: Look, same: boolean, tries: number) => {
-    let look = await settledLook(el, byWords, own);
+    let look = await settledLook(el, label, own);
     for (let i = 0; i < tries && look && isDeepStrictEqual(look, old) === same; i++) {
       await page.waitForTimeout(120);
-      look = await settledLook(el, byWords, own);
+      look = await settledLook(el, label, own);
     }
     return look;
   };
   await pointerAway(page, el);
-  const rest = await settledLook(el, byWords);
+  // Chosen once, at rest: words that only show on hover are not the label.
+  let label = byWords ? await labelOf(el) : el;
+  let rest = await settledLook(el, label);
+  if (!rest && byWords) rest = await settledLook(el, label = el);
   if (!rest) return false;
-  const own = await el.evaluateHandle((node) => node.getAnimations());
+  const own = await el.evaluateHandle((node, label) => [...node.getAnimations(), ...label.getAnimations()], label);
 
   await pointTo(page, el);
   const hover = await lookUnless(rest, true, 1);
   let press: Look | null = null;
   if (full && cdp && hover) {
     const release = await forceActive(cdp, el);
-    try { press = await settledLook(el, byWords, own); } finally { await release(); }
+    try { press = await settledLook(el, label, own); } finally { await release(); }
   }
   await pointerAway(page, el);
   const after = await lookUnless(rest, false, 3);
@@ -119,7 +126,7 @@ async function measure(page: Page, cdp: CDPSession | null, el: ElementHandle<Ele
   if (full && !states.focus) {
     await el.evaluate((node) => (node as HTMLElement).focus({ preventScroll: true }));
     try {
-      const focus = await settledLook(el, byWords, own);
+      const focus = await settledLook(el, label, own);
       if (focus) add('focus', changes(focus, after));
     } finally {
       await el.evaluate((node) => (node as HTMLElement).blur());

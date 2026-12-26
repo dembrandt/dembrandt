@@ -148,10 +148,11 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
         results.push({
           el,
           score,
+          own: `${computed.color}|${computed.fontSize}`,
           state: {
             backgroundColor: bg,
             backgroundImage: gradient,
-            color: label.color,
+            color: isTransparent(label.color) ? computed.color : label.color,
             padding: computed.padding,
             borderRadius: computed.borderRadius,
             border: `${computed.borderWidth} ${computed.borderStyle} ${computed.borderColor}`,
@@ -174,7 +175,7 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
     const els = [];
     for (const r of results) {
       const s = r.state;
-      const key = `${s.backgroundColor}|${s.backgroundImage}|${s.color}|${s.borderRadius}|${s.border}|${s.padding}|${s.fontSize}`;
+      const key = `${s.backgroundColor}|${s.backgroundImage}|${r.own}|${s.borderRadius}|${s.border}|${s.padding}`;
       if (seen.has(key)) els[seen.get(key)]?.push(r.el);
       else if (unique.length < 16) {
         seen.set(key, unique.length);

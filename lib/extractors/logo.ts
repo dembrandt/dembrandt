@@ -3,21 +3,21 @@ import { DOM_COLOR_SNAPSHOT_SCRIPT, extractPlatformColors, resolvePlatformColors
 import { LOGO_HEURISTICS_SOURCE } from './logo-heuristics.js';
 
 const squashName = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-const GENERIC_LABEL = /^(www|com?|org|net|gov|ac|edu|service|shop|store|docs?|app|blog|help|support|developers?|my|get)$/;
+const GENERIC_LABEL = /^(www|com?|org|net|gov|ac|edu|service|shop|store|docs?|app|blog|help|support|developers?|my|get|github|gitlab|netlify|vercel|pages)$/;
 
 /** The part of a page title that names the site: "Button | Acme" is Acme on acme.com. The first part, unless the address says otherwise. */
 export function siteNameFromTitle(title: string, pageUrl: string, homeLink = ''): string | null {
-  const parts = title.split(/\s*[|·•—]\s*|\s+[-–]\s+|:\s*/).map((part) => part.replace(/^[^\p{L}\p{N}]+/u, '').replace(/^welcome to (the )?/i, '').trim()).filter((part) => part.length > 1);
-  const home = /^\/([a-z]{2}([-_][a-z]{2})?\/?)?$/i.test(new URL(pageUrl).pathname);
-  if (parts.length < 2 && !(home && parts[0]?.split(' ').length <= 5)) return null;
-  const names = parts.filter((part) => part.length < 40 && squashName(part) && !/^(home|homepage|home page|welcome)$/i.test(part));
+  const parts = title.split(/\s*[|·•—]\s*|\s+[-–]\s+|:\s*/).map((part) => part.replace(/^[<>/\s]+/, '').trim()).filter((part) => part.length > 1);
+  const alone = parts.length === 1;
+  if (!parts.length || alone && (!/^\/([a-z]{2}([-_][a-z]{2})?\/?)?$/i.test(new URL(pageUrl).pathname) || parts[0].split(' ').length > 4)) return null;
+  const names = parts.filter((part) => part.length < 40 && squashName(part) && !/^(home|homepage|home page|welcome( .*)?)$/i.test(part));
   const labels = new URL(pageUrl).hostname.split('.').slice(0, -1).filter((label) => !GENERIC_LABEL.test(label)).map(squashName).slice(-1);
   const nameOf = (part: string) => labels.some((label) => label.length < 4
     ? part.toLowerCase().split(/[^\p{L}\p{N}]+/u).includes(label)
     : squashName(part).includes(label) || (squashName(part).length > 3 && label.includes(squashName(part))));
   return names.find((part) => squashName(part) === squashName(homeLink))
     ?? names.find((part) => labels.includes(squashName(part)))
-    ?? names.find(nameOf) ?? names.at(home ? 0 : -1) ?? null;
+    ?? names.find(nameOf) ?? (alone ? null : names[0]) ?? null;
 }
 
 export async function extractSiteName(page) {
@@ -48,7 +48,7 @@ export async function extractSiteName(page) {
       logoAlt: logoImg?.alt?.trim() && logoImg.alt.length < 40 ? logoImg.alt.trim() : null,
     };
   });
-  return found.name ?? siteNameFromTitle(found.title, page.url(), found.homeLink) ?? (found.logoAlt?.replace(/\s*\b(logo(type)?|home ?page)\b\s*/gi, ' ').trim() || null);
+  return found.name ?? siteNameFromTitle(found.title, page.url(), found.homeLink) ?? (found.logoAlt?.replace(/\s+logo$/i, '') ?? null);
 }
 
 const LOGO_MAX_BYTES = 100_000;
