@@ -605,10 +605,10 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
           let y = 0;
           while (y < maxHeight) {
             y = Math.min(y + scrollStep, maxHeight);
-            window.scrollTo(0, y);
+            window.scrollTo({ top: y, behavior: 'instant' });
             await new Promise(r => setTimeout(r, 100));
           }
-          window.scrollTo(0, 0);
+          window.scrollTo({ top: 0, behavior: 'instant' });
         });
         spinner.stop();
         log(color.success(`  ✓ Full page scrolled (lazy content triggered)`));

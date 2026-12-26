@@ -235,6 +235,11 @@ test('a header of several bars is read row by row', { timeout: 60_000 }, async (
     'space above': `<header style="margin-top:16px;height:64px;background:#101820">${menu}</header>`,
     'breadcrumbs without a fill': `<header style="height:64px;background:#101820">${menu}</header><nav style="height:40px">${menu}</nav>`,
     'a divider': `<header style="height:100px;background:#101820"><div style="height:50px"></div><div style="height:1px;background:#fff"></div>${menu}</header>`,
+    'a closed panel': `<header style="height:64px;background:#101820">${menu}<div style="position:absolute;top:64px;width:100%;height:0;overflow:hidden"><div style="height:200px;background:#fff"></div></div></header>`,
+    'a folded panel': `<header style="background:#101820"><div style="height:64px">${menu}</div><div style="max-height:0;overflow:hidden"><div style="height:200px;background:#fff"></div></div></header>`,
+    'a slide that waits at the side': `<header style="background:#101820;overflow:hidden"><div style="height:40px">${menu}</div><div style="height:40px;background:green;transform:translateX(100%)">Next</div></header>`,
+    'a page title': `<nav style="height:56px;background:#101820">${menu}</nav><header style="background:#0d6efd;padding:48px 0"><h1 style="margin:0">Welcome</h1></header>`,
+    'a fixed menu over a hero': `<nav style="position:fixed;top:0;width:100%;height:56px;background:#101820">${menu}</nav><header style="height:300px;background:#0d6efd"><a href="/go">Start</a><div style="margin-top:60px;height:60px;background:#ff0"></div></header>`,
     'a gradient above': `<header style="height:64px;background:linear-gradient(#000,#333)"><a href="/">Logo</a></header><nav style="height:48px;background:#0a2540">${menu}</nav>`,
   })) assert.equal((await header(html))?.rows, undefined, name);
 });

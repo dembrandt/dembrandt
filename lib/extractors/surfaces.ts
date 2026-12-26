@@ -143,15 +143,19 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
     const header = bars.sort((a, b) => linksIn(b).length - linksIn(a).length || a.getBoundingClientRect().height - b.getBoundingClientRect().height)[0];
     // A header can be several bars on top of each other. A row is what the last full-width box paints there.
     const rowsOf = (main: HTMLElement) => {
-      const box = (el: Element) => { const b = el.getBoundingClientRect(); return { from: b.top + scrollY, to: b.bottom + scrollY, bar: b.width >= innerWidth * 0.95 && b.height > 2 && b.height <= 320 }; };
+      const box = (el: Element) => { const b = el.getBoundingClientRect(); return { from: b.top + scrollY, to: b.bottom + scrollY, bar: b.left <= innerWidth * 0.05 && b.right >= innerWidth * 0.95 && b.height > 2 && b.height <= 320 }; };
+      const lifted = (el: Element) => /absolute|fixed|sticky/.test(getComputedStyle(el).position);
       const bars = [main, main.closest('header, [role="banner"]'), ...all('header, nav, [role="banner"], [role="navigation"]').sort((a, b) => top(a) - top(b))]
-        .filter((el): el is HTMLElement => !!el && box(el).bar && (el === main || !el.closest('main, article')));
+        .filter((el): el is HTMLElement => !!el && box(el).bar && (el === main || el.contains(main) || !el.closest('main, article') && !el.querySelector('h1') &&
+            !(lifted(main) && box(el).from < box(main).to - 2 && box(el).to > box(main).from + 2)));
       let end = box(main).to;
       const near = bars.filter((el) => { const { from, to } = box(el); if (from > end + 2) return false; end = Math.max(end, to); return true; });
       const parts = new Set<Element>();
       for (const el of near) {
         for (let n: Element | null = el; n && n !== document.body && box(n).bar; n = n.parentElement) parts.add(n);
-        for (const n of [...el.querySelectorAll('*')].slice(0, 500)) parts.add(n);
+        // A panel that is lifted out of the page or cut off by its parent is not a row.
+        const inside = (n: Element) => { for (let up: Element | null = n; up && up !== el; up = up.parentElement) if (lifted(up) || up !== n && getComputedStyle(up).overflow !== 'visible' && box(n).to > box(up).to + 1 || getComputedStyle(up).clipPath !== 'none') return false; return true; };
+        for (const n of [...el.querySelectorAll('*')].slice(0, 500)) if (box(n).bar && inside(n)) parts.add(n);
       }
       const painted = [...parts].filter((el) => box(el).bar && shown(el) && (image(el) || !clear(getComputedStyle(el).backgroundColor)))
         .sort((a, b) => a.compareDocumentPosition(b) & 4 ? -1 : 1).slice(0, 40).map((el) => ({ ...box(el), fill: image(el) ? '' : getComputedStyle(el).backgroundColor }));
