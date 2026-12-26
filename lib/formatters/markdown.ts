@@ -51,12 +51,13 @@ export function generateDesignMd(extraction: any, options: { version?: string } 
   const typographyTokens = buildTypographyTokens(result);
   const spacingTokens = buildSpacingTokens(result);
   const roundedTokens = buildRoundedTokens(result);
-  const componentTokens = buildComponentTokens(result, colorRoles, roundedTokens);
+  const componentTokens = buildComponentTokens(result, colorRoles, roundedTokens, typographyTokens);
+  const colors = { ...colorRoles, ...nameOtherColors(result, colorRoles, componentTokens) };
 
   const frontMatter = compactObject({
     name,
     description: `Design tokens extracted from ${result.url ?? domain}`,
-    colors: hasKeys(colorRoles) ? colorRoles : null,
+    colors: hasKeys(colors) ? colors : null,
     typography: hasKeys(typographyTokens) ? typographyTokens : null,
     spacing: hasKeys(spacingTokens) ? spacingTokens : null,
     rounded: hasKeys(roundedTokens) ? roundedTokens : null,
@@ -67,7 +68,7 @@ export function generateDesignMd(extraction: any, options: { version?: string } 
   const sections = [
     '# Design System',
     buildOverviewSection(domain, result),
-    hasKeys(colorRoles) || result.colors?.semanticEvidence?.primary ? buildColorsSection(colorRoles, result.colors?.semanticEvidence, gradedPairs(result), Number(result.wcagUngraded) || 0) : null,
+    hasKeys(colors) || result.colors?.semanticEvidence?.primary ? buildColorsSection(result, colorRoles, colors, result.colors?.semanticEvidence, gradedPairs(result), Number(result.wcagUngraded) || 0) : null,
     hasKeys(typographyTokens) ? buildTypographySection(result, typographyTokens) : null,
     hasLayoutEvidence(result, spacingTokens) ? buildLayoutSection(result, spacingTokens) : null,
     hasElevationEvidence(result) ? buildElevationSection(result) : null,
@@ -190,13 +191,51 @@ function buildColorRoles(result) {
   }) ?? {};
 }
 
+const HUES: [number, string][] = [[15, 'red'], [45, 'orange'], [70, 'yellow'], [165, 'green'], [200, 'cyan'], [255, 'blue'], [290, 'purple'], [345, 'pink'], [360, 'red']];
+
+/** A hue and a tone from 0 (black) to 100 (white), so the name says what the colour looks like. */
+function colorName(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const max = Math.max(r, g, b);
+  const spread = max - Math.min(r, g, b);
+  const tone = Math.round(parseFloat(/[\d.]+/.exec(convertColor(hex)?.lch ?? '')?.[0] ?? '0'));
+  if (spread < 16) return `grey-${tone}`;
+  const hue = ((max === r ? (g - b) / spread : max === g ? 2 + (b - r) / spread : 4 + (r - g) / spread) * 60 + 360) % 360;
+  return `${HUES.find(([end]) => hue <= end)[1]}-${tone}`;
+}
+
+/** Names the palette and every solid component colour that has no role, and points the components at the names. */
+function nameOtherColors(result, colorRoles, components) {
+  const named: Record<string, string> = {};
+  const taken = new Set(Object.values(colorRoles));
+  const name = (hex: string) => {
+    if (taken.has(hex)) return;
+    taken.add(hex);
+    const base = colorName(hex);
+    let key = base;
+    for (let i = 2; key in named; i++) key = `${base}-${i}`;
+    named[key] = hex;
+  };
+  for (const entry of list(result.colors?.palette)) {
+    const hex = toHex(entry.normalized || entry.color);
+    if (hex && entry.confidence !== 'low') name(hex);
+  }
+  for (const token of Object.values(components) as Record<string, string>[]) {
+    for (const key of ['backgroundColor', 'textColor'].filter((prop) => /^#.{6}$/.test(token[prop] ?? ''))) {
+      name(token[key]);
+      token[key] = tokenReferenceForColor(token[key], named);
+    }
+  }
+  return named;
+}
+
 const ROLE_SIZES = {
-  headline: ['display', 'lg', 'md', 'sm', 'xs', 'xxs'],
-  label: ['lg', 'md', 'sm', 'xs', 'xxs'],
+  headline: ['display', 'lg', 'md', 'sm', 'xs', 'xxs', 'xxxs', 'xxxxs'],
+  label: ['lg', 'md', 'sm', 'xs', 'xxs', 'xxxs', 'xxxxs'],
   body: ['xxxl', 'xxl', 'xl', 'lg', 'md', 'sm', 'xs', 'xxs'],
   code: ['xl', 'lg', 'md', 'sm', 'xs'],
 };
-const ROLE_LIMITS = { headline: 4, label: 3, body: 4, code: 2 };
+const ROLE_LIMITS = { headline: 6, label: 5, body: 6, code: 3 };
 const MONOSPACE = /mono(?!t)|courier|consolas|menlo/i;
 
 /** One entry per look: the same font, size and weight in a link and a paragraph is one text style. */
@@ -295,41 +334,64 @@ function buildRoundedTokens(result) {
   return tokens;
 }
 
-function buildComponentTokens(result, colorRoles, roundedTokens) {
+function buildComponentTokens(result, colorRoles, roundedTokens, typographyTokens) {
   const components: Record<string, any> = {};
+  const token = (look, height, cleared = undefined) => controlToken(look, height, colorRoles, roundedTokens, typographyTokens, cleared);
   const add = (name: string, control) => {
-    const base = controlToken(control.look, control.height, colorRoles, roundedTokens);
+    const base = token(control.look, control.height);
     if (!base) return;
     components[name] = base;
-    for (const state of ['hover', 'active']) {
-      const token = control.states?.[state] && controlToken(control.states[state], null, colorRoles, roundedTokens,
-        css(control.states[state].backgroundColor) === 'transparent' ? '#00000000' : undefined);
-      if (token) components[`${name}-${state}`] = token;
+    for (const state of ['hover', 'active', 'focus']) {
+      const changes = control.states?.[state];
+      const changed = changes && token(changes, null, css(changes.backgroundColor) === 'transparent' ? '#00000000' : undefined);
+      if (changed) components[`${name}-${state}`] = changed;
     }
   };
-  visibleButtons(result, colorRoles).slice(0, 12).forEach((button, i) => add(i ? `button-observed-${i + 1}` : 'button-observed', button));
+  const numbered = (name: string, i: number) => i ? `${name}-${i + 1}` : name;
+  visibleButtons(result, colorRoles).slice(0, MAX_BUTTONS).forEach((button, i) => add(numbered('button-observed', i), button));
 
-  list(result.components?.cards).forEach((card, i) => add(i ? `card-${i + 1}` : 'card', { look: { ...card.states?.default, color: card.title?.color }, states: card.states }));
+  list(result.components?.cards).forEach((card, i) => {
+    add(numbered('card', i), { look: { ...card.states?.default, color: card.title?.color }, states: card.states });
+    if (card.title) add(`${numbered('card', i)}-title`, { look: card.title });
+    if (card.body) add(`${numbered('card', i)}-text`, { look: card.body });
+  });
   for (const nav of list(result.components?.navigation)) {
-    if (/^(header|sidebar|footer)$/.test(nav.region)) add(nav.region, { look: { backgroundColor: nav.backgroundImage ? null : nav.backgroundColor, color: nav.states?.default?.color }, height: nav.region === 'header' ? nav.box?.height : null });
+    if (!/^(header|sidebar|footer)$/.test(nav.region)) continue;
+    add(nav.region, { look: { backgroundColor: nav.backgroundImage ? null : nav.backgroundColor, color: nav.states?.default?.color }, height: nav.region === 'header' ? nav.box?.height : null });
+    list(nav.rows).slice(0, 6).forEach((row, i) => add(`${nav.region}-row-${i + 1}`, { look: { backgroundColor: row.backgroundColor }, height: row.height }));
+    if (nav.states?.default) add(`${nav.region}-link`, { look: nav.states.default, states: nav.states });
+    if (nav.current) add(`${nav.region}-link-current`, { look: nav.current });
   }
 
-  const input = firstInput(result.components?.inputs);
-  if (input) {
-    add('input-observed', { look: input.states?.default ?? input, height: input.box?.height, states: input.states });
-  }
+  allInputs(result.components?.inputs).forEach((input, i) => add(numbered('input-observed', i), { look: input.states?.default ?? input, height: input.box?.height, states: input.states }));
+  visibleLinks(result).forEach((link, i) => add(numbered('link', i), { look: { color: link.color, fontWeight: link.fontWeight }, states: link.states }));
+  visibleBadges(result).forEach((badge, i) => add(numbered('badge', i), { look: badge, states: badge.states }));
 
   return components;
 }
 
-function controlToken(look, height, colorRoles, roundedTokens, cleared = undefined) {
+function controlToken(look, height, colorRoles, roundedTokens, typographyTokens, cleared = undefined) {
   return compactObject({
     backgroundColor: componentColor(look.backgroundColor, colorRoles) ?? cleared,
     textColor: componentColor(look.color ?? look.textColor, colorRoles),
+    typography: tokenReferenceForText(look, typographyTokens),
     rounded: tokenReferenceForRadius(look.borderRadius, roundedTokens) ?? normalizeRadius(look.borderRadius),
     padding: normalizePadding(look.padding),
     height: normalizeDimension(renderableHeight({ height })),
   });
+}
+
+const MAX_BUTTONS = 12;
+
+function visibleLinks(result) {
+  return list(result.components?.links).filter((link) => css(link.color) && css(link.color) !== 'transparent').slice(0, 6);
+}
+
+/** A badge whose text has the colour of its own fill is a dot or a hidden counter. */
+function visibleBadges(result) {
+  return list(result.components?.badges?.all)
+    .filter((badge) => (solidFill(badge) || drawnBorder(badge.border)) && solidFill(badge) !== hexWithAlpha(badge.color))
+    .slice(0, 6);
 }
 
 /** Buttons a reader can see and use, the ones filled with the primary colour first. */
@@ -428,7 +490,7 @@ function gradedPairs(result): WcagPair[] {
     .filter((pair) => isHex(pair.fg) && isHex(pair.bg) && Number.isFinite(pair.ratio) && pair.state !== 'disabled');
 }
 
-function buildColorsSection(colorRoles, evidence?: Record<string, SemanticEvidence>, pairs?: WcagPair[], ungraded = 0) {
+function buildColorsSection(result, colorRoles, colors, evidence?: Record<string, SemanticEvidence>, pairs?: WcagPair[], ungraded = 0) {
   const lines = ['## Colors'];
   for (const [role, hex] of (Object.entries(colorRoles) as any[])) {
     const ev = evidence?.[role];
@@ -436,6 +498,13 @@ function buildColorsSection(colorRoles, evidence?: Record<string, SemanticEviden
       ? `Elected: ${ev.reason}${ev.tokens.length ? ` (${ev.tokens.filter((token) => /^--[\w-]{1,60}$/.test(token)).slice(0, 2).join(', ')})` : ''}.`
       : "Observed color token extracted from the site's palette, semantic CSS, or component styles.";
     lines.push(`- **${titleize(role)}** (${hex}): ${why}`);
+  }
+  const palette = new Map(list(result.colors?.palette).map((entry) => [toHex(entry.normalized || entry.color), entry]));
+  for (const [key, hex] of Object.entries(colors) as [string, string][]) {
+    if (key in colorRoles) continue;
+    const entry = palette.get(hex);
+    const tokens = (entry?.tokens ?? []).filter((token) => /^--[\w-]{1,60}$/.test(token)).slice(0, 2).join(', ');
+    lines.push(`- **${titleize(key)}** (${hex}): ${entry ? `${count(Number(entry.count) || 0, 'use')}${entry.pageCount > 1 ? ` on ${Number(entry.pageCount)} pages` : ''}${tokens ? `, declared as ${tokens}` : ''}` : 'measured on a component'}.`);
   }
   const refused = evidence?.primary?.decision === 'refused' ? evidence.primary : null;
   if (refused && !colorRoles.primary) {
@@ -568,7 +637,7 @@ function buildComponentsSection(result, colorRoles) {
   const lines = ['## Components'];
 
   const visible = visibleButtons(result, colorRoles);
-  const buttons = visible.slice(0, 12);
+  const buttons = visible.slice(0, MAX_BUTTONS);
   const plain = firstButton(result.components?.buttons);
   if (!buttons.length && plain) buttons.push({ look: plain, height: plain.box?.height, states: plain.states, label: '' });
   buttons.forEach(({ look, height, states, label }, i) => {
@@ -588,10 +657,9 @@ function buildComponentsSection(result, colorRoles) {
     lines.push(`- **${name}**: Observed sample${label ? ` "${label}"` : ''} with ${parts.join(', ')}${statesText(states)}`);
   });
 
-  if (visible.length > 8) lines.push(`- **More buttons**: ${visible.length - 8} more measured button styles are not listed`);
+  if (visible.length > MAX_BUTTONS) lines.push(`- **More buttons**: ${visible.length - MAX_BUTTONS} more measured button styles are not listed`);
 
-  const input = firstInput(result.components?.inputs);
-  if (input) {
+  allInputs(result.components?.inputs).forEach((input, i) => {
     const inp = input.states?.default ?? input;
     const parts = [];
     if (drawnBorder(inp.border) && css(inp.border)) parts.push(`${inp.border.split(' ').slice(0, 2).join(' ')} border`);
@@ -600,17 +668,27 @@ function buildComponentsSection(result, colorRoles) {
     if (renderableHeight(input.box)) parts.push(`${renderableHeight(input.box)}px height`);
     if (parts.length && input.types?.length > 1) parts.push(`types ${input.types.filter((type) => /^[a-z-]{1,20}$/.test(type)).join(', ')}`);
     if (parts.length) {
-      lines.push(`- **Inputs**: Observed sample with ${parts.join(', ')}${statesText(input.states)}`);
+      lines.push(`- **${i ? `Input ${i + 1}` : 'Inputs'}**: Observed sample with ${parts.join(', ')}${statesText(input.states)}`);
     }
-  }
+  });
 
-  for (const link of (Array.isArray(result.components?.links) ? result.components.links : []).slice(0, 4)) {
-    const color = css(link.color);
-    if (color && color !== 'transparent') {
-      const fills = ['hover', 'active', 'focus'].some((state) => solidFill(link.states?.[state] ?? {}));
-      lines.push(`- **Link**: text ${color}${fills ? ', fill at rest not measured' : ''}${statesText(link.states)}`);
-    }
-  }
+  visibleLinks(result).forEach((link, i) => {
+    const fills = ['hover', 'active', 'focus'].some((state) => solidFill(link.states?.[state] ?? {}));
+    lines.push(`- **${i ? `Link ${i + 1}` : 'Link'}**: text ${css(link.color)}${fills ? ', fill at rest not measured' : ''}${statesText(link.states)}`);
+  });
+
+  visibleBadges(result).forEach((badge, i) => {
+    const parts = [
+      ['radius', radiusText(badge.borderRadius)],
+      ['background', solidFill(badge)],
+      ['text', css(badge.color)],
+      ['padding', css(badge.padding)],
+      ['font size', oneDecimal(normalizeDimension(badge.fontSize))],
+      ['weight', normalizeFontWeight(badge.fontWeight)],
+      ['border', drawnBorder(badge.border) && css(badge.border)],
+    ].filter(([, value]) => value).map(([key, value]) => `${key} ${value}`);
+    lines.push(`- **${i ? `Badge ${i + 1}` : 'Badge'}**: ${parts.join(', ')}${statesText(badge.states)}`);
+  });
 
   for (const nav of list(result.components?.navigation)) {
     const parts = [
@@ -796,6 +874,15 @@ function tokenReferenceForRadius(raw, roundedTokens) {
   return match ? `{rounded.${match[0]}}` : null;
 }
 
+function tokenReferenceForText(look, typographyTokens) {
+  const family = normalizeFontFamily(look.fontFamily);
+  const size = oneDecimal(normalizeDimension(look.fontSize));
+  const weight = normalizeFontWeight(look.fontWeight);
+  if (!size) return null;
+  const match = (Object.entries(typographyTokens) as any[]).find(([, token]) => token.fontSize === size && token.fontWeight === weight && (!family || token.fontFamily === family));
+  return match ? `{typography.${match[0]}}` : null;
+}
+
 function hasKeys(object) {
   return Boolean(object && Object.keys(object).length);
 }
@@ -826,10 +913,10 @@ function firstButton(buttons) {
   ) ?? null;
 }
 
-function firstInput(inputs) {
-  if (!inputs) return null;
-  const all = Array.isArray(inputs) ? inputs : [inputs.text, inputs.search, ...Object.values(inputs)].flat();
-  return all.find((input) => input && !input.disabled) ?? null;
+/** Every kind of field once: the same look measured under two types is one entry. */
+function allInputs(inputs) {
+  const all = list(Array.isArray(inputs) ? inputs : Object.values(inputs ?? {}).flat()).filter((input) => !input.disabled);
+  return [...new Map(all.map((input) => [JSON.stringify(input.states?.default ?? input), input])).values()].slice(0, 6);
 }
 
 function compactObject(object) {
