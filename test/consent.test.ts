@@ -177,3 +177,80 @@ test('removeConsent takes the banner away and leaves a page whose body carries i
     await page.close().catch(() => {});
   }
 });
+
+const zhNotice = (text: string, label: string) =>
+  `<body><h1>首页</h1><div id="notice"><p>${text}</p><div><button onclick="window.__clicked = true">${label}</button></div></div></body>`;
+
+async function clicksIn(html: string): Promise<boolean> {
+  const page = await browser.newPage();
+  try {
+    await page.setContent(html);
+    await dismissConsent(page);
+    return await page.evaluate(() => (window as unknown as { __clicked?: boolean }).__clicked === true);
+  } finally {
+    await page.close().catch(() => {});
+  }
+}
+
+for (const label of ['同意', '我同意', '接受全部', '全部接受', '接受所有 Cookie', '同意并继续', '接受并关闭', '我知道了', '允許所有']) {
+  test(`dismissConsent accepts a Chinese cookie notice: ${label}`, async () => {
+    assert.equal(await clicksIn(zhNotice('本网站使用 Cookie 以改善您的体验。', label)), true);
+  });
+}
+
+for (const label of ['拒绝', '不同意', '仅接受必要 Cookie', '管理 Cookie', '同意并登录', '同意协议并注册']) {
+  test(`dismissConsent leaves a Chinese button that is not a plain accept: ${label}`, async () => {
+    assert.equal(await clicksIn(zhNotice('本网站使用 Cookie 以改善您的体验。', label)), false);
+  });
+}
+
+test('dismissConsent leaves a Chinese accept button that is not about cookies', async () => {
+  assert.equal(await clicksIn(zhNotice('请阅读并同意用户协议和隐私政策。', '同意')), false);
+  const terms = '<div id="app"><div><p>请阅读并同意用户协议。</p><button onclick="window.__clicked = true">同意</button></div>';
+  assert.equal(await clicksIn(`<body>${terms}<footer>Cookie 政策</footer></div></body>`), false);
+  assert.equal(await clicksIn(`<body>${terms}<script>document.cookie;</script></div></body>`), false);
+  assert.equal(await clicksIn(`<body><div><div><p>允许获取您的位置信息？</p><button onclick="window.__clicked = true">允许</button></div><footer>Cookie</footer></div></body>`), false);
+});
+
+test('dismissConsent accepts a Chinese notice with a long inline style', async () => {
+  const style = `<style>${'.x{color:red}'.repeat(300)}</style>`;
+  assert.equal(await clicksIn(zhNotice(`本网站使用 Cookie 以改善您的体验。${style}`, '同意')), true);
+});
+
+const YES = (label: string) => `<button onclick="window.__clicked = true">${label}</button>`;
+const onShortPage = (dialog: string) => `<body><div id="app"><h1>首页</h1>${dialog}<footer>Cookie 政策</footer></div></body>`;
+
+for (const [what, dialog] of [
+  ['a short heading', `<div><h3>用户协议</h3><div>${YES('同意')}</div></div>`],
+  ['terms in a frame', `<div><h3>用户协议</h3><iframe srcdoc="条款"></iframe><button>拒绝</button>${YES('同意')}</div>`],
+  ['only a link', `<div><a href="#">用户协议</a>${YES('同意')}</div>`],
+  ['a permission', `<div><h3>位置权限</h3>${YES('允许')}</div>`],
+  ['a sign-up line', `<div><p>注册即表示您同意用户协议、隐私政策和 Cookie 政策</p>${YES('同意并继续')}</div>`],
+  ['service rules', `<div><p>请阅读并同意《用户服务规则》和《Cookie 政策》</p>${YES('同意')}</div>`],
+  ['only documents', `<div><p>请阅读《隐私说明》和《Cookie 政策》</p>${YES('同意')}</div>`],
+  ['a sign-in line, misspelled', `<div><p>登陆即表示同意使用 Cookie</p>${YES('同意')}</div>`],
+  ['a purchase', `<div><p>确认购买，支付 ¥99。页面使用 Cookie。</p>${YES('同意并继续')}</div>`],
+  ['a renewal', `<div><p>开通自动续费，每月 ¥25。页面使用 Cookie。</p>${YES('同意')}</div>`],
+  ['an age check', `<div><p>您已年满18岁？本网站使用 Cookie。</p>${YES('同意')}</div>`],
+  ['notifications', `<div><p>允许发送通知？我们使用 Cookie。</p>${YES('允许')}</div>`],
+  ['Japanese terms', `<div><p>利用規約およびCookieポリシーに同意してください</p>${YES('同意')}</div>`],
+  ['a form', `<form onsubmit="window.__clicked = true; return false"><p>我们使用 Cookie</p><input type="submit" value="同意"></form>`],
+  ['a text field', `<div><p>订阅邮件，我们使用 Cookie</p><input type="email">${YES('同意')}</div>`],
+]) {
+  test(`dismissConsent leaves a Chinese dialog that asks for something else: ${what}`, async () => {
+    assert.equal(await clicksIn(onShortPage(dialog)), false);
+  });
+}
+
+test('dismissConsent accepts a Chinese notice that also links its cookie policy', async () => {
+  assert.equal(await clicksIn(onShortPage(`<div><p>我们使用 Cookie 改善体验，详见《Cookie 政策》。</p>${YES('同意')}</div>`)), true);
+});
+
+for (const [what, row] of [
+  ['a policy link', `<a href="#">查看隐私政策</a>${YES('全部接受')}`],
+  ['checkboxes', `<label><input type="checkbox">必要</label><label><input type="checkbox">统计分析</label>${YES('全部接受')}`],
+]) {
+  test(`dismissConsent accepts a Chinese notice whose button row holds ${what}`, async () => {
+    assert.equal(await clicksIn(onShortPage(`<div><p>本网站使用 Cookie 以改善您的体验。</p><div>${row}</div></div>`)), true);
+  });
+}
