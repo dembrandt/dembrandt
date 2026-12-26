@@ -37,7 +37,7 @@
  * dembrandt output contract version. Bump per the policy documented above.
  *
  *  1.43.0 — no field changes. BEHAVIOR: a text style carries the line height most of its
- *          text is set on, not the first one found, and links report the size, weight
+ *          text is set on, not the first one found, and menu links report the size, weight
  *          and colour of the words in them when a child element styles those.
  *  1.42.0 — components.navigation[]: `rows` on a header made of several bars, the fill
  *          and height of each from the top of the page down. BEHAVIOR: a header with
