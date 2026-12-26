@@ -22,9 +22,19 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
     const controlBox = new Function(controlBoxSource + '\nreturn controlBox;')();
     const { deepest, familyName } = new Function(labelSource + '\nreturn { deepest, familyName };')();
     // Only real interactive buttons — not tabs, menus, dropdowns
-    const candidates = Array.from(document.querySelectorAll(
-      'button, a[href], [role="button"]'
-    ));
+    const inTree = (root: Document | ShadowRoot): Element[] => [...root.querySelectorAll('*')].flatMap((el) =>
+      [...(el.matches('button, a[href], [role="button"]') ? [el] : []), ...(el.shadowRoot ? inTree(el.shadowRoot) : [])]);
+    // Pattern libraries show their buttons in frames of their own. Ads sit in frames without an address of the site.
+    const frames = [...document.querySelectorAll('iframe')].flatMap((frame) => {
+      const inside = frame.getBoundingClientRect().height > 0 && frame.checkVisibility() ? frame.contentDocument : null;
+      return inside?.location.origin === location.origin ? [inside] : [];
+    }).slice(0, 12);
+    const candidates = [document, ...frames].flatMap(inTree);
+    const within = (el: Element, selector: string): boolean => {
+      if (el.closest(selector)) return true;
+      const root = el.getRootNode();
+      return 'host' in root && within(root.host as Element, selector);
+    };
 
     const splitTopLevel = (value, sep) => {
       const parts = [];
@@ -60,6 +70,7 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
         const apart = !letter && box !== el && getComputedStyle(box).display !== 'inline';
         text += apart ? ` ${node.textContent} ` : node.textContent;
       }
+      if (!text.trim()) text = [...el.querySelectorAll('slot')].flatMap((slot) => slot.assignedNodes({ flatten: true }).map((node) => node.textContent)).join(' ');
       return text.trim().replace(/\s+/g, ' ');
     };
 
@@ -76,9 +87,9 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
         // Skip nav/menu context elements
         const role = el.getAttribute('role');
         if (['tab', 'menuitem', 'option', 'switch', 'treeitem'].includes(role)) continue;
-        if (el.closest('[role="tablist"], [role="menu"], [role="menubar"], nav, footer')) continue;
+        if (within(el, '[role="tablist"], [role="menu"], [role="menubar"], nav, footer')) continue;
         const isLink = el.tagName === 'A';
-        if (isLink && (el.matches('[aria-current]:not([aria-current="false"])') || el.closest('aside'))) continue;
+        if (isLink && (el.matches('[aria-current]:not([aria-current="false"])') || within(el, 'aside'))) continue;
 
         // Must have a visible background or border — not just inherited
         const bg = computed.backgroundColor;
@@ -192,7 +203,8 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
     }
     unique.forEach((entry, i) => { if (els[i].every((el) => el.matches(':disabled, [aria-disabled="true"]'))) entry.disabled = true; });
 
-    return { data: unique, els };
+    // The pointer works in the coordinates of the page, not of a frame.
+    return { data: unique, els: els.map((group) => group.filter((el) => el.ownerDocument === document)) };
   }, { controlBoxSource: CONTROL_BOX_SOURCE, labelSource: LABEL }), (data) => data);
 }
 

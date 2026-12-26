@@ -293,3 +293,19 @@ test('icon names and words for screen readers are not the look of a menu link', 
     assert.deepEqual([navigation[0].states.default?.fontSize, navigation[0].states.default?.color], ['16px', 'rgb(34, 34, 34)'], extra);
   }
 });
+
+const BARS = '<style>body{margin:0;font:16px Arial}header{background:#101820;padding:20px}a{color:#abc}main{height:1500px}.end{background:#59316b;padding:40px}</style>';
+const TOP = '<header><a href="/docs">Docs</a> <a href="/blog">Blog</a></header>';
+const regions = async (html: string) => (await measured(BARS + html)).navigation.map((n) => `${n.region} ${n.backgroundColor}`);
+
+test('a header under a tall cookie notice is still the header', { timeout: 60_000 }, async () => {
+  assert.deepEqual(await regions(`<div style="height:260px">We use cookies</div>${TOP}<main></main>`), ['header rgb(16, 24, 32)']);
+  assert.deepEqual(await regions(`<div style="height:260px">Hero</div><main>${TOP}</main>`), []);
+});
+
+test('a footer is found by its name and place, and also when it only holds icons', { timeout: 60_000 }, async () => {
+  const links = '<a href="/a">About</a> <a href="/b">Press</a>';
+  assert.deepEqual(await regions(`${TOP}<main></main><div class="site-footer end">${links}</div>`), ['header rgb(16, 24, 32)', 'footer rgb(89, 49, 107)']);
+  assert.deepEqual(await regions(`${TOP}<main></main><footer class="end"><a href="/a" aria-label="Chat"><svg width="20" height="20"></svg></a></footer>`), ['header rgb(16, 24, 32)', 'footer rgb(89, 49, 107)']);
+  assert.deepEqual(await regions(`${TOP}<main></main><div class="card-footer end">${links}</div><div style="height:400px"></div>`), ['header rgb(16, 24, 32)']);
+});

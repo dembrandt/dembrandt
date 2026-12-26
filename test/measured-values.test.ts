@@ -116,3 +116,22 @@ for (const [what, html, color, hover] of [
 for (const [family, expected] of [
   ['Geist-b17c5c92c1d3a205', 'Geist'], ['__JetBrains_Mono_1ea6b4', 'JetBrains Mono'], ['Source Sans 3', 'Source Sans 3'], ['Route-159', 'Route-159'],
 ]) test(`the font "${family}" is ${expected}`, () => assert.equal(familyName(family), expected));
+
+test('buttons in web components and in frames of the same site are found, buttons in ad frames are not', async () => {
+  const button = (fill: string, text: string) => `<button style="background:${fill};color:#fff;padding:9px 20px">${text}</button>`;
+  const page = await browser.newPage();
+  try {
+    await page.route('https://acme.test/**', (route) => route.fulfill({ contentType: 'text/html', body: route.request().url().endsWith('/preview') ? button('#00703c', 'Save and continue') : `
+      <style>acme-button:hover{--fill:#f00}</style><acme-button>Sign up now</acme-button><nav><acme-button>Menu item</acme-button></nav>
+      <iframe src="/preview"></iframe><iframe srcdoc='${button('#ff00ff', 'Buy this today')}'></iframe>
+      <script>customElements.define('acme-button', class extends HTMLElement { connectedCallback() {
+        this.attachShadow({ mode: 'open' }).innerHTML = '<style>button{background:var(--fill,#112233);color:#fff;padding:9px 20px}</style><button><slot></slot></button>'; } })</script>` }));
+    await page.goto('https://acme.test/', { waitUntil: 'load' });
+    const buttons = await extractButtonStyles(page);
+    await measureComponentStates(page, { buttons, inputs: {}, links: [], badges: { all: [] } }, { budgetMs: 8000 });
+    assert.deepEqual(buttons.map((b) => [b.text, b.states.default.backgroundColor, b.states.hover?.backgroundColor, b.disabled]), [
+      ['Sign up now', 'rgb(17, 34, 51)', 'rgb(255, 0, 0)', undefined],
+      ['Save and continue', 'rgb(0, 112, 60)', undefined, undefined],
+    ]);
+  } finally { await page.close(); }
+});
