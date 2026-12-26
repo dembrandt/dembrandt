@@ -18,6 +18,10 @@ const PAGES: Record<string, string> = {
   '/away': page("location.href='/other'"),
   '/popup': page("window.open('/other')"),
   '/phone': page('').replace('</style>', '@media(max-width:800px){body{background:#101010;color:#eee}}</style>'),
+  '/worker': page("location.href='/other'").replace('</main>', `</main><script>navigator.serviceWorker.register('/sw.js')</script>`),
+  '/cached': page("const l=document.createElement('link');l.rel='stylesheet';l.href='/menu.css';l.onload=()=>panel.hidden=false;document.head.append(l)")
+    .replace('<style>', '<link rel="prefetch" as="style" href="/menu.css"><style>')
+    .replace('<a href="/zebra">Zebra link</a>', '<a class="late" href="/zebra">Panel item</a>'.repeat(12)),
   '/other': '<button style="background:#7700ee;color:#fff;padding:20px">Buy</button>',
 };
 let opened = 0;
@@ -30,6 +34,8 @@ before(async () => {
   server = createServer((req, res) => {
     if (req.url === '/opened') opened++;
     if (req.url === '/other') left++;
+    if (req.url === '/sw.js') return void res.writeHead(200, { 'content-type': 'text/javascript' }).end("oninstall=()=>skipWaiting();onactivate=(e)=>e.waitUntil(clients.claim());onfetch=(e)=>e.respondWith(fetch(e.request))");
+    if (req.url === '/menu.css') return void setTimeout(() => res.writeHead(200, { 'content-type': 'text/css', 'cache-control': 'max-age=600' }).end('.late{display:block;width:300px;height:200px;background:#12ab34;color:#fff}'), 900);
     res.writeHead(200, { 'content-type': 'text/html' }).end(PAGES[req.url ?? ''] ?? '');
   });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
@@ -62,7 +68,7 @@ test('the text of a closed menu is not read as the voice of the page', { timeout
   assert.doesNotMatch(JSON.stringify((await run('/menu')).voice), /Zebra/);
 });
 
-for (const path of ['/away', '/popup']) {
+for (const path of ['/away', '/popup', '/worker']) {
   test(`a button that loads another page is not followed (${path})`, { timeout: 180_000 }, async () => {
     const result = await run(path);
     assert.equal(left, 0, 'the other page was never requested');
@@ -75,4 +81,9 @@ test('the contrast of the phone layout is not reported for the desktop page', { 
   const pairs = (await run('/phone', { mobile: true, voice: false })).wcag!.map((p) => `${p.fg}/${p.bg}`);
   assert.ok(pairs.includes('#111111/#ffffff'), pairs.join(' '));
   assert.ok(!pairs.some((p) => p.includes('#101010') || p.includes('#eeeeee')), pairs.join(' '));
+});
+
+test('a menu that needs a prefetched file still opens in time', { timeout: 180_000 }, async () => {
+  const { palette } = (await run('/cached', { wcag: false, voice: false })).colors!;
+  assert.ok(palette.some((c) => c.normalized === '#12ab34'), palette.map((c) => c.normalized).join(' '));
 });

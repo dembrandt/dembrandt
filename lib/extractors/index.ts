@@ -1401,7 +1401,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     if (options.reveal !== false) {
       try {
       spinner.start("Revealing hidden content (menus, carousels)...");
-      await stayOnPage(page);
+      const samePage = await stayOnPage(page);
       // Defensive: runs on hostile third-party DOM. A click can navigate and
       // destroy the execution context, so the whole evaluate is Node-side
       // guarded and we never click real navigation anchors.
@@ -1471,6 +1471,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       await page.waitForTimeout(400 * timeoutMultiplier);
 
       const menuColors = await extractColors(page);
+      if (!await samePage()) throw new Error('a click left the page');
       const mergedPalette = [...colors.palette];
       menuColors.palette.forEach((menuColor) => {
         const isDuplicate = mergedPalette.some((c) => c.normalized === menuColor.normalized);
