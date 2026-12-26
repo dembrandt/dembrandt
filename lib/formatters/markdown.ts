@@ -288,7 +288,7 @@ function buildTypographyTokens(result) {
       if (!sizes.has(key) && !(isTitle(look) && [...sizes.values()].filter(isTitle).length > 1)) sizes.set(key, look);
     }
     const kept = [...sizes.values()].slice(0, limit);
-    extra.push(...[...sizes.values()].slice(limit, limit * 2).map((look) => ({ look, name: `${group}-${look.token.fontSize.replace(/px$/, '').replace(/\W/g, '-')}` })));
+    extra.push(...[...sizes.values()].slice(limit, limit * 2).filter((look) => look.token.fontSize).map((look) => ({ look, name: `${group}-${look.token.fontSize.replace(/px$/, '').replace(/\W/g, '-')}` })));
     if (!kept.length) return [];
     const step = (look) => ROLE_SIZES[group].indexOf(look.role.slice(group.length + 1));
     const bySize = [...kept].sort((a, b) => px(b) - px(a) || step(a) - step(b));
@@ -300,7 +300,7 @@ function buildTypographyTokens(result) {
   const tokens = {};
   for (const { name, look } of [...named, ...extra].sort((a, b) => px(b.look) - px(a.look))) {
     let key = name;
-    for (let i = 2; key in tokens; i++) key = `${name}-${i}`;
+    for (let i = 2; key in tokens; i++) key = `${name}-font-${i}`;
     tokens[key] = look.token;
   }
   return tokens;
@@ -932,7 +932,7 @@ function allInputs(inputs): { name: string; kind: string; input: any }[] {
     for (const input of list([entries].flat()).filter((entry) => !entry.disabled)) {
       const key = JSON.stringify([kind, input.box?.height, input.states?.default ?? input]);
       const same = seen.get(key);
-      if (same) same.input = { ...input, ...same.input, states: { ...input.states, ...compactObject(same.input.states ?? {}) } };
+      if (same) same.input = { ...input, ...same.input, types: [...new Set([same.input.types ?? [], input.types ?? []].flat())], states: { ...input.states, ...compactObject(same.input.states ?? {}) } };
       else seen.set(key, { kind, input });
     }
   }

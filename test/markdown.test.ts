@@ -535,3 +535,9 @@ test('two fields with one look keep the states of both, and a button without a k
   assert.match(md, /\*\*Checkbox\*\*: .*16px height/);
   assert.doesNotMatch(md, /input-observed-2|typography\.body/);
 });
+
+test('a style without a readable size is left out, and a second font at one size gets a name of its own', () => {
+  const md = designMd({ typography: { styles: [...['16px', '18px', '20px', '24px'].map((size) => textStyle('body', size, 9)), textStyle('body', '1e-7px', 1), textStyle('body', '14px', 2), textStyle('body', '14px', 1, 'Arial')] } });
+  assert.match(md, /\n {2}body-14:\n {4}fontFamily: "Inter"/);
+  assert.match(md, /\n {2}body-14-font-2:\n {4}fontFamily: "Arial"/);
+});
