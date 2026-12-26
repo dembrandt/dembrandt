@@ -36,6 +36,11 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.42.0 — components.navigation[]: `rows` on a header made of several bars, the fill
+ *          and height of each from the top of the page down. BEHAVIOR: a header with
+ *          one link is measured, and a language switch is not the current link.
+ *          Pages with smooth scrolling are read to their end before measuring, so lazy
+ *          content below the first screens is counted.
  *  1.41.0 — no field changes. BEHAVIOR: a contrast pair keeps the direction most of
  *          its text has. A header of icon buttons is measured, and the menu link to
  *          the page itself is the current one when no other mark says so. The fill of
@@ -473,7 +478,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.41.0';
+export const SCHEMA_VERSION = '1.42.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';

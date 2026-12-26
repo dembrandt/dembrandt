@@ -347,6 +347,8 @@ export interface NavigationStyle {
   boxShadow: string | null;
   position: string;
   blur: boolean;
+  /** The bars a header is made of, from the top of the page down, when there is more than one. 1.42+ */
+  rows?: { backgroundColor: string; height: number }[];
   links: number;
   gap: string | null;
   /** The most common link in it. */

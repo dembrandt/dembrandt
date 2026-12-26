@@ -617,6 +617,7 @@ function buildComponentsSection(result, colorRoles) {
       ['height', nav.region !== 'footer' && Number.isFinite(nav.box?.height) && nav.box.height < 300 && `${nav.box.height}px`],
       ['width', nav.region === 'sidebar' && Number.isFinite(nav.box?.width) && `${nav.box.width}px`],
       ['background', background(nav)],
+      ['rows from the top', list(nav.rows).slice(0, 6).map((row) => solidFill(row) && Number.isFinite(row.height) && `${solidFill(row)} ${row.height}px`).filter(Boolean).join(' then ')],
       ['border', css(nav.border)],
       ['shadow', shadow(nav.boxShadow).replace(/^none$/, '')],
       ['position', /^(sticky|fixed)$/.test(nav.position) && nav.position],

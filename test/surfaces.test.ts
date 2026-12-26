@@ -189,6 +189,8 @@ test('the menu link to the page itself is the current one', { timeout: 60_000 },
   assert.equal(await current('/en/about', header(['/en', 'Acme'], ['/en/about', 'English'], ['/en/company', 'Company', 'class="active"'])), 'Company');
   assert.equal(await current('/en/about', header(['/en', 'Acme'], ['/en/about', 'EN'], ['/fi/about', 'FI'])), null);
   assert.equal(await current('/en/about', header(['/en', 'Acme'], ['/en/about', 'English'], ['/fi/about', 'Suomi'])), null);
+  assert.equal(await current('/about', header(['/', 'Acme'], ['/about', 'English'], ['/fi/about', 'Suomi'])), null);
+  assert.equal(await current('/zh-hant', header(['/sale', 'Winter sale'], ['/zh-hant', 'Acme'], ['/zh-hant/docs', 'Docs'])), null);
   assert.equal(await current('/en', header(['/en', 'Acme'], ['/en/docs', 'Docs'])), null);
   assert.equal(await current('/en', header(['#main', 'Skip'], ['/sale', 'Winter sale'], ['/en', 'Acme'], ['/en/docs', 'Docs'])), null);
   assert.equal(await current('/app/#/users', header(['/', 'Acme'], ['/app/', 'Start'], ['#/users', 'Users'])), null);
@@ -217,4 +219,45 @@ test('a contrast pair keeps the direction most of its text has', { timeout: 60_0
 test('a footer keeps the fill of a floated box that overflows it', { timeout: 60_000 }, async () => {
   const { navigation } = await measured('<body style="margin:0"><main style="height:900px">Text</main><footer style="height:0"><div style="float:left;width:100%;background:#0a2540"><a href="/a" style="color:#fff">About</a> <a href="/b" style="color:#fff">Careers</a></div></footer>');
   assert.equal(navigation.find(({ region }) => region === 'footer')?.backgroundColor, 'rgb(10, 37, 64)');
+});
+
+test('a header of several bars is read row by row', { timeout: 60_000 }, async () => {
+  const bars = '<header style="background:#182c4d;height:176px"><a href="/">Agency</a></header><nav style="background:#0a1629;height:64px;border-bottom:8px solid #f36c52"><a href="/a">Parts</a> <a href="/b">Guides</a></nav>';
+  const menu = '<a href="/a">Parts</a> <a href="/b">Guides</a>';
+  const header = async (html: string) => (await measured(`<body style="margin:0;background:#fff">${html}<main style="height:900px;background:#eee"><a href="/c">Start</a></main>`)).navigation.find(({ region }) => region === 'header');
+  const both = [{ backgroundColor: 'rgb(24, 44, 77)', height: 176 }, { backgroundColor: 'rgb(10, 22, 41)', height: 72 }];
+  assert.deepEqual((await header(bars))?.rows, both);
+  assert.deepEqual((await header(`<div style="position:fixed;top:0;left:0;width:100%"><div style="height:30px;background:green">We use cookies</div></div>${bars}`))?.rows, both);
+  for (const [name, html] of Object.entries({
+    'one bar': `<header style="background:#182c4d;height:80px">${menu}</header>`,
+    'beside a side menu': `<div style="float:left;width:240px;height:600px;background:#888"><div style="height:40px;background:red">Logo</div></div><header style="margin-left:240px;height:64px;background:#101820">${menu}</header>`,
+    'a filled logo at the edge': `<header style="height:64px;background:#101820"><a href="/" style="display:inline-block;height:40px;background:red">Logo</a>${menu}</header>`,
+    'space above': `<header style="margin-top:16px;height:64px;background:#101820">${menu}</header>`,
+    'breadcrumbs without a fill': `<header style="height:64px;background:#101820">${menu}</header><nav style="height:40px">${menu}</nav>`,
+    'a divider': `<header style="height:100px;background:#101820"><div style="height:50px"></div><div style="height:1px;background:#fff"></div>${menu}</header>`,
+    'a closed panel': `<header style="height:64px;background:#101820">${menu}<div style="position:absolute;top:64px;width:100%;height:0;overflow:hidden"><div style="height:200px;background:#fff"></div></div></header>`,
+    'a folded panel': `<header style="background:#101820"><div style="height:64px">${menu}</div><div style="max-height:0;overflow:hidden"><div style="height:200px;background:#fff"></div></div></header>`,
+    'a slide that waits at the side': `<header style="background:#101820;overflow:hidden"><div style="height:40px">${menu}</div><div style="height:40px;background:green;transform:translateX(100%)">Next</div></header>`,
+    'a page title': `<nav style="height:56px;background:#101820">${menu}</nav><header style="background:#0d6efd;padding:48px 0"><h1 style="margin:0">Welcome</h1></header>`,
+    'a fixed menu over a hero': `<nav style="position:fixed;top:0;width:100%;height:56px;background:#101820">${menu}</nav><header style="height:300px;background:#0d6efd"><a href="/go">Start</a><div style="margin-top:60px;height:60px;background:#ff0"></div></header>`,
+    'a sticky menu bar inside': `<header style="background:#fff"><div style="height:40px;background:red"></div><div style="position:sticky;top:0;height:64px;background:#101820">${menu}</div></header>`,
+    'a layer over the header': `<header style="position:relative;height:64px;background:#fff"><div style="position:absolute;inset:0;background:#101820"></div><a href="/">Logo</a></header><nav style="height:48px;background:#0a2540">${menu}</nav>`,
+    'a layer drawn by the style sheet': `<style>#top::before{content:"";position:absolute;inset:0;background:#101820}</style><header id="top" style="position:relative;height:64px;background:#fff"><a href="/">Logo</a></header><nav style="height:48px;background:#0a2540">${menu}</nav>`,
+    'a gradient above': `<header style="height:64px;background:linear-gradient(#000,#333)"><a href="/">Logo</a></header><nav style="height:48px;background:#0a2540">${menu}</nav>`,
+  })) assert.equal((await header(html))?.rows, undefined, name);
+});
+
+test('a header with one link is the site header, not the header of an article', { timeout: 60_000 }, async () => {
+  const { navigation } = await measured('<body style="margin:0"><div role="banner" style="background:#220051;height:78px"><a href="/">Design System</a></div>');
+  assert.equal(navigation[0].backgroundColor, 'rgb(34, 0, 81)');
+  const article = await measured('<body style="margin:0"><main><article><header style="height:120px;background:#fee"><h1>News</h1><a href="/ann">Ann</a></header></article></main>');
+  assert.deepEqual(article.navigation, []);
+});
+
+test('a page cannot make the rows of a header something else than rows', { timeout: 60_000 }, async () => {
+  const page = await browser.newPage();
+  await page.setContent('<body style="margin:0"><header style="height:40px;background:#111"><a href="/">Logo</a></header><nav style="height:40px;background:#222"><a href="/a">One</a> <a href="/b">Two</a></nav><script>const slice = Array.prototype.slice; Array.prototype.slice = function (...args) { return args[1] === 6 ? { map: () => "run this" } : slice.apply(this, args); }</script>');
+  const [header] = await extractNavigation(page);
+  await page.close();
+  assert.equal(header?.rows, undefined);
 });

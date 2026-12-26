@@ -704,6 +704,6 @@ test('mergeResults keeps the direction of a contrast pair that most pages show',
 
 test('mergeResults keeps the header that has links over one with icons only', () => {
   const header = (links: number) => ({ components: { navigation: [{ region: 'header', links, box: { width: 1280, height: 64 }, states: { default: {} } }] } });
-  const merged = mergeResults([page('https://a.test', header(0)), page('https://a.test/b', header(4)), page('https://a.test/c', header(9))]);
+  const merged = mergeResults([page('https://a.test', header(1)), page('https://a.test/b', header(4)), page('https://a.test/c', header(9))]);
   assert.equal(merged.components.navigation[0].links, 4);
 });

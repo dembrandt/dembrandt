@@ -600,6 +600,8 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
 
         spinner.start("Scrolling page to trigger lazy content...");
         await page.evaluate(async () => {
+          const root = document.documentElement.style;
+          root.setProperty('scroll-behavior', 'auto', 'important');
           const scrollStep = 600;
           const maxHeight = Math.min(document.body.scrollHeight, 30000);
           let y = 0;
@@ -609,6 +611,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
             await new Promise(r => setTimeout(r, 100));
           }
           window.scrollTo(0, 0);
+          root.removeProperty('scroll-behavior');
         });
         spinner.stop();
         log(color.success(`  ✓ Full page scrolled (lazy content triggered)`));

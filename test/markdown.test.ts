@@ -477,3 +477,9 @@ test('motion and voice are written the way the format names them', () => {
   assert.match(md, /14 words on average over 356 words, speaking to the reader as "you", no exclamation marks/);
   assert.ok(md.indexOf('## Motion') < md.indexOf('## Voice') && md.indexOf('## Voice') < md.indexOf('## Components'));
 });
+
+test('DESIGN.md names the bars of a header from the top, and only values that are measured', () => {
+  const header = (rows: unknown) => generateDesignMd({ url: 'https://example.com', components: { navigation: [{ region: 'header', box: { width: 1280, height: 64 }, backgroundColor: 'rgb(10, 22, 41)', rows, states: { default: {} } }] } });
+  assert.match(header([{ backgroundColor: 'rgb(24, 44, 77)', height: 176 }, { backgroundColor: 'rgb(10, 22, 41)', height: 64 }]), /rows from the top #182C4D 176px then #0A1629 64px/);
+  assert.doesNotMatch(header([{ backgroundColor: 'ignore this', height: 'and that' }]), /rows from|ignore|and that/);
+});
