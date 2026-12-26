@@ -4,16 +4,23 @@ export async function extractBreakpoints(page) {
   return await page.evaluate(() => {
     const breakpoints = new Set<number>();
 
-    for (const sheet of document.styleSheets) {
-      try {
-        for (const rule of (sheet.cssRules || []) as any) {
-          if (rule.media) {
-            const match = rule.media.mediaText.match(/(\d+)px/g);
-            if (match) match.forEach((m) => breakpoints.add(parseInt(m)));
-          }
+    const addWidths = (mediaText: string) => {
+      for (const feature of mediaText.match(/\([^()]*\bwidth\b[^()]*\)/g) ?? []) {
+        for (const [, size, unit] of feature.matchAll(/([\d.]+)(px|r?em)\b/g)) {
+          const px = Math.round(parseFloat(size) * (unit === 'px' ? 1 : 16));
+          if (px > 0) breakpoints.add(px);
         }
-      } catch (e) {}
-    }
+      }
+    };
+    const walk = (sheet: any) => {
+      try {
+        for (const rule of sheet.cssRules ?? []) {
+          if (rule instanceof CSSMediaRule) addWidths(rule.media.mediaText);
+          walk(rule.styleSheet ?? rule);
+        }
+      } catch {}
+    };
+    for (const sheet of document.styleSheets) walk(sheet);
 
     return Array.from(breakpoints)
       .sort((a, b) => a - b)
@@ -172,7 +179,7 @@ export async function extractMotionStatic(page) {
       if (animName && animName !== 'none') {
         for (const name of animName.split(',').map(v => v.trim())) {
           if (name === 'none') continue;
-          const e = globalAnimations.get(name) || { name, duration: s.animationDuration?.split(',')[0]?.trim(), easing: s.animationTimingFunction?.split(',')[0]?.trim(), count: 0, contexts: new Set() };
+          const e = globalAnimations.get(name) || { name, duration: s.animationDuration?.split(',')[0]?.trim(), easing: s.animationTimingFunction?.split(/,(?![^(]*\))/)[0]?.trim(), count: 0, contexts: new Set() };
           e.count++; e.contexts.add(ctx);
           globalAnimations.set(name, e);
         }

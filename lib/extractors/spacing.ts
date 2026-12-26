@@ -105,55 +105,39 @@ export async function extractBorders(page) {
       const computed = getComputedStyle(el);
 
       const borderWidth = computed.borderWidth;
-      const borderStyle = computed.borderStyle;
-      const borderColor = computed.borderColor;
+      const drawn = ['top', 'right', 'bottom', 'left']
+        .map((side) => ['width', 'style', 'color'].map((part) => computed.getPropertyValue(`border-${side}-${part}`)))
+        .find(([width, style, color]) => parseFloat(width) > 0 && style !== 'none' && style !== 'hidden' && color !== 'rgba(0, 0, 0, 0)');
 
-      if (
-        borderWidth &&
-        borderWidth !== "0px" &&
-        borderStyle &&
-        borderStyle !== "none" &&
-        borderColor &&
-        borderColor !== "rgba(0, 0, 0, 0)" &&
-        borderColor !== "transparent"
-      ) {
-        const colorRegex = /(#[0-9a-f]{3,8}|rgba?\([^)]+\)|hsla?\([^)]+\))/gi;
-        const individualColors = borderColor.match(colorRegex) || [borderColor];
-        const normalizedColor = individualColors[0];
+      if (drawn) {
+        const [, borderStyle, normalizedColor] = drawn;
+        const key = `${borderWidth}|${borderStyle}|${normalizedColor}`;
 
-        if (normalizedColor &&
-          normalizedColor !== "rgba(0, 0, 0, 0)" &&
-          normalizedColor !== "rgba(0,0,0,0)" &&
-          normalizedColor !== "transparent") {
-
-          const key = `${borderWidth}|${borderStyle}|${normalizedColor}`;
-
-          if (!combinations.has(key)) {
-            combinations.set(key, {
-              width: borderWidth,
-              style: borderStyle,
-              color: normalizedColor,
-              count: 0,
-              elements: new Set()
-            });
-          }
-
-          const combo = combinations.get(key);
-          combo.count++;
-
-          const tag = el.tagName.toLowerCase();
-          const role = el.getAttribute('role');
-          const classes = Array.from(el.classList);
-
-          let context = tag;
-          if (role) context = role;
-          else if (classes.some(c => c.includes('button') || c.includes('btn'))) context = 'button';
-          else if (classes.some(c => c.includes('card'))) context = 'card';
-          else if (classes.some(c => c.includes('input') || c.includes('field'))) context = 'input';
-          else if (classes.some(c => c.includes('modal') || c.includes('dialog'))) context = 'modal';
-
-          combo.elements.add(context);
+        if (!combinations.has(key)) {
+          combinations.set(key, {
+            width: borderWidth,
+            style: borderStyle,
+            color: normalizedColor,
+            count: 0,
+            elements: new Set()
+          });
         }
+
+        const combo = combinations.get(key);
+        combo.count++;
+
+        const tag = el.tagName.toLowerCase();
+        const role = el.getAttribute('role');
+        const classes = Array.from(el.classList);
+
+        let context = tag;
+        if (role) context = role;
+        else if (classes.some(c => c.includes('button') || c.includes('btn'))) context = 'button';
+        else if (classes.some(c => c.includes('card'))) context = 'card';
+        else if (classes.some(c => c.includes('input') || c.includes('field'))) context = 'input';
+        else if (classes.some(c => c.includes('modal') || c.includes('dialog'))) context = 'modal';
+
+        combo.elements.add(context);
       }
     });
 
