@@ -194,7 +194,9 @@ export function linksToAnotherSite(href: unknown, pageUrl: unknown): boolean {
     const link = new URL(String(href ?? ''), page);
     if (!/^https?:$/.test(link.protocol) || link.hostname === page.hostname) return false;
     // A local or preview address has no brand name to compare with.
-    if (!/\.[a-z][a-z0-9-]*$/i.test(page.hostname) || /\.(local|localhost|test|internal|vercel\.app|netlify\.app|pages\.dev|workers\.dev|web\.app|onrender\.com|herokuapp\.com)$/i.test(page.hostname)) return false;
+    if (!/\.[a-z][a-z0-9-]*$/i.test(page.hostname) || /\.(local|localhost|test|internal|vercel\.app|netlify\.app|pages\.dev|workers\.dev|web\.app|onrender\.com|herokuapp\.com)$/i.test(page.hostname)) {
+      return /(^|\.)(github|gitlab|twitter|x|linkedin|facebook|instagram|youtube|discord|slack|npmjs|bsky|figma)\.\w+$/i.test(link.hostname);
+    }
     const [a, b] = [page.hostname, link.hostname].map((host) => host.toLowerCase().replace(/^www\./, ''));
     if (a.endsWith('.' + b) || b.endsWith('.' + a)) return false;
     const names = (host: string) => host.toLowerCase().replace(/\.(github|gitlab)\.io$/, '.io').split('.').slice(0, -1)

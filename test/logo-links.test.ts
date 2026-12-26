@@ -30,8 +30,15 @@ for (const [name, url, header, expected] of [
   ['a logo that opens the brand under another name stays', 'https://www.volkswagen.de/', `<a href="https://www.vw.com/">${mark('VW', 'class="logo"')}</a>`, 'VW'],
   ['a logo class on the link counts', 'https://www.volkswagen.de/', `<a class="logo" href="https://www.vw.com/">${mark('VW')}</a>`, 'VW'],
   ['a local copy keeps its logo', 'http://localhost:3000/', `<a class="logo" href="https://acme.com/" aria-label="Acme home">${mark('ACME')}</a>`, 'ACME'],
-  ['a preview address keeps its logo', 'https://web-git-main-team.vercel.app/', `<a href="https://acme.com/" aria-label="Acme home">${mark('ACME', 'class="logo"')}</a>`, 'ACME'],
+  ['a preview address keeps its logo', 'https://web-git-main-team.vercel.app/', `<a href="https://acme.com/" aria-label="Acme home">${mark('ACME')}</a>`, 'ACME'],
+  ['a GitHub link on a hosted project site is not the logo', 'https://kit.vercel.app/', `<b>Kit</b>${github}`, null],
+  ['a sponsor link with a logo class is not the logo', 'https://acme.dev/', `<b>Acme</b><a class="sponsor-logo" href="https://sponsor.com/">${mark('SPONSOR')}</a>`, null],
   ['a company keeps the logo of its own service', 'https://engineering.fb.com/', `<a class="logo" href="https://www.facebook.com/" aria-label="Facebook">${mark('FB')}</a>`, 'FB'],
   ['a link inside an SVG does not stop the search', 'https://acme.dev/', `${mark('ACME', 'class="logo"')}<svg width="99" height="30"><a href="https://partner.com/"><svg class="logo" width="90" height="30"><rect width="90" height="30"/></svg></a></svg>`, 'ACME'],
   ['an unnamed sponsor mark is not the logo', 'https://acme.dev/', `<b>Acme</b><a href="https://sponsor.com/">${mark('SPONSOR')}</a>`, null],
 ] as const) test(name, { timeout: 60_000 }, async () => { assert.equal(await logoOf(url, header), expected); });
+
+test('a body class that mentions the header does not make a partner mark the logo', { timeout: 60_000 }, async () => {
+  const body = `</header><script>document.body.className='has-fixed-header'</script><footer><a href="https://agency.com/">${mark('AGENCY', 'class="logo"')}</a></footer><header>`;
+  assert.equal(await logoOf('https://acme.dev/', `<b>Acme</b>${body}`), null);
+});
