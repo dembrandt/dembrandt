@@ -36,20 +36,24 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.40.0 — components: `cards` (drawn boxes the page repeats, with title and body
+ *          type, padding, columns and gap) and `navigation` (header, sidebar and
+ *          footer, with their most common link and the marked current one). Both
+ *          are read before menus are opened and carry `states.hover`.
  *  1.39.0 — no field changes. BEHAVIOR: a border takes its color and style from a
  *          side that is drawn, `breakpoints` reads em, rem, decimals, range syntax and nested
  *          rules, an animation keeps its whole easing, and `siteName` on a subpage is the site,
  *          not the page title.
- *  1.38.0 — components: `cards` (drawn boxes the page repeats, with title and body
- *          type, padding, columns and gap) and `navigation` (header, sidebar and
- *          footer, with their most common link and the marked current one). Both
- *          are read before menus are opened and carry `states.hover`.
+ *  1.38.0 — the DTCG export reads every CSS color form. oklab, oklch, color(), space
+ *          separated rgb and 4-digit hex were written as black. A color that cannot be read is
+ *          left out and named in $extensions `skippedColors`, and a line height the page left
+ *          at normal is marked `assumed`.
  *  1.37.0 — no field changes. BEHAVIOR: a mark in the header that links to another site
  *          is a logo only when it is named as this site's own. `logo` can be null and
  *          `logoInstances` shorter where a GitHub icon or a sponsor's mark was listed.
- *  1.36.0 — no field changes. BEHAVIOR: a form is never sent. A cookie notice that is
- *          answered by sending a form is taken out of the page unanswered; other gates
- *          of that kind stay open and are measured as they are.
+ *  1.36.0 — no field changes. BEHAVIOR: our clicks no longer send a form. A cookie
+ *          notice over the page that is answered by sending a form is taken out
+ *          unanswered; other gates of that kind stay open and are measured as they are.
  *  1.35.0 — no field changes. BEHAVIOR: `wcag`, `voice`, `url` and the links a crawl
  *          follows are read before menus are clicked open. A theme button in the
  *          navigation no longer flips the measured contrast, and text or contrast
@@ -460,7 +464,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.39.0';
+export const SCHEMA_VERSION = '1.40.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';
