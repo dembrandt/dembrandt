@@ -5,6 +5,9 @@ import { extractBorders } from '../lib/extractors/spacing.js';
 import { extractBreakpoints, extractMotion } from '../lib/extractors/breakpoints.js';
 import { siteNameFromTitle } from '../lib/extractors/logo.js';
 import { extractColors } from '../lib/extractors/colors.js';
+import { extractButtonStyles } from '../lib/extractors/components.js';
+import { measureComponentStates } from '../lib/extractors/component-states.js';
+import { familyName } from '../lib/extractors/label.js';
 
 let browser: Browser;
 before(async () => { browser = await chromium.launch(); });
@@ -63,4 +66,53 @@ for (const [title, url, homeLink, expected] of [
   ['Acme Inc | Careers', 'https://careers.acme.com/', '', 'Acme Inc'],
   ['Northwind | Community', 'https://community.nwt.com/', '', 'Northwind'],
   ['Add-ons for builders', 'https://acme.com/add-ons', '', null],
+  ['Acme Design System', 'https://acme.org/', '', 'Acme Design System'],
+  ['Acme Design System', 'https://design.acme.org/en-GB/', '', 'Acme Design System'],
+  ['Dashboard', 'https://acme.com/', '', null],
+  ['Acme builds the tools that builders love', 'https://acme.com/', '', null],
+  ['Buttons - Acme Design System', 'https://acme.github.io/buttons', '', 'Acme Design System'],
+  ['Welcome to the Acme Design System - Acme Design System', 'https://acme.github.io/', '', 'Acme Design System'],
+  ['Northwind | Pricing', 'https://nwt.com/pricing', '', 'Northwind'],
+  ['</> acme - high power tools', 'https://acme.org/', '', 'acme'],
+  ['.NET | Build', 'https://dot.net/', '', '.NET'],
+  ['Pricing | Vercel', 'https://vercel.com/pricing', '', 'Vercel'],
+  ['Welcome Break | Motorway services', 'https://wb.com/services', '', 'Welcome Break'],
 ] as const) test(`the site name in "${title}" is ${expected}`, () => assert.equal(siteNameFromTitle(title, url, homeLink), expected));
+
+async function measuredButton(html: string, csp = '') {
+  const page = await browser.newPage();
+  try {
+    await page.route('https://acme.test/', (route) => route.fulfill({ contentType: 'text/html', body: html, headers: csp ? { 'Content-Security-Policy': csp } : {} }));
+    await page.goto('https://acme.test/');
+    const buttons = await extractButtonStyles(page);
+    await measureComponentStates(page, { buttons, inputs: {}, links: [], badges: { all: [] } }, { budgetMs: 8000 });
+    return buttons[0].states;
+  } finally { await page.close(); }
+}
+
+const WORDED = `<style>button{background:#123;color:#fff;font:400 13px serif;padding:9px 20px} button b{font:600 18px serif;color:#fd0} button:hover b{color:#0f0}</style>
+  <button><i style="font:900 20px 'Font Awesome'">arrow_forward</i><b>Save changes</b></button>`;
+
+for (const csp of ['', "script-src 'self'", "script-src 'self'; require-trusted-types-for 'script'"]) {
+  test(`a button has the look of the words in it, also on hover${csp && ` (${csp})`}`, async () => {
+    const { default: rest, hover } = await measuredButton(WORDED, csp);
+    assert.deepEqual([rest.fontFamily, rest.fontSize, rest.fontWeight, rest.color], ['serif', '18px', '600', 'rgb(255, 221, 0)']);
+    assert.equal(hover?.color, 'rgb(0, 255, 0)');
+  });
+}
+
+for (const [what, html, color, hover] of [
+  ['a slow transition on the words', '<style>button{background:#123;color:#fff;padding:9px 20px} span{transition:all .8s} button:hover{background:#f00;color:#ff0}</style><button><span>Go now</span></button>', 'rgb(255, 255, 255)', { backgroundColor: 'rgb(255, 0, 0)', color: 'rgb(255, 255, 0)' }],
+  ['words with an endless animation', '<style>@keyframes a{to{color:#00f}} button{background:#123;color:#fff;padding:9px 20px} span{animation:a .3s infinite alternate} button:hover{background:#f00}</style><button><span>Go now</span></button>', null, { backgroundColor: 'rgb(255, 0, 0)' }],
+  ['words that only show on hover', '<style>button{background:#123;color:#fff;padding:9px 20px} span{display:none;color:#ff0} button:hover span{display:inline}</style><button>Go<span> to the pricing page</span></button>', 'rgb(255, 255, 255)', null],
+  ['a long badge beside short words', '<button style="background:#123;color:#fff;padding:9px 20px">Hi <span style="color:#f0f">999 new messages</span></button>', 'rgb(255, 255, 255)', null],
+  ['words drawn with a gradient', '<button style="background:#123;color:#fff;padding:9px 20px"><span style="color:transparent">Go now</span></button>', 'rgb(255, 255, 255)', null],
+] as const) test(`a button is read right with ${what}`, async () => {
+  const states = await measuredButton(html);
+  if (color) assert.equal(states.default.color, color);
+  assert.deepEqual(states.hover, hover);
+});
+
+for (const [family, expected] of [
+  ['Geist-b17c5c92c1d3a205', 'Geist'], ['__JetBrains_Mono_1ea6b4', 'JetBrains Mono'], ['Source Sans 3', 'Source Sans 3'], ['Route-159', 'Route-159'],
+]) test(`the font "${family}" is ${expected}`, () => assert.equal(familyName(family), expected));

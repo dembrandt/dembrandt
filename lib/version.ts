@@ -36,6 +36,13 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.44.0 — components.buttons[].states.default: `fontFamily`. BEHAVIOR: semantic.primary
+ *          is no longer the page's text or background colour or a pale button when a
+ *          declared or logo colour is in use (rules `not-text`, `not-background`,
+ *          `not-quiet-button`). A crawl takes the primary most of its pages elect when
+ *          the homepage's own rests on usage alone. A button reports the font, size,
+ *          weight and colour of the words in it, siteName comes from more page titles,
+ *          and a font family has no build hash in its name.
  *  1.43.0 — no field changes. BEHAVIOR: a text style carries the line height most of its
  *          text is set on, not the first one found, and menu links report the size, weight
  *          and colour of the words in them when a child element styles those.
@@ -481,7 +488,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.43.0';
+export const SCHEMA_VERSION = '1.44.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';

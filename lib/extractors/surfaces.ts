@@ -1,5 +1,6 @@
 import type { Page } from 'playwright-core';
 import { remember } from './components.js';
+import { LABEL } from './label.js';
 import { PAINTED } from './painted.js';
 import type { CardStyle, NavigationStyle } from '../types.js';
 
@@ -14,22 +15,17 @@ const clean = (value: unknown, numbers = false): unknown =>
       : numbers ? Number(value) || 0 : plain(value);
 
 /** Runs in the page, so it must stay self-contained. */
-const SHARED = `${PAINTED}
+const SHARED = `${PAINTED}${LABEL}
   const clear = (c) => !c || c === 'transparent' || /[,\\/]\\s*0(\\.0+)?\\)$/.test(c) && /^(rgba|[a-z-]+\\(.*\\/)/.test(c);
-  const shown = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   const textLook = (el) => {
     const s = getComputedStyle(el);
-    return { fontFamily: s.fontFamily.split(',')[0].replace(/["']/g, '').trim(), fontSize: s.fontSize, fontWeight: s.fontWeight, color: s.color };
+    return { fontFamily: familyName(s.fontFamily.split(',')[0].replace(/["']/g, '').trim()), fontSize: s.fontSize, fontWeight: s.fontWeight, color: s.color };
   };
-  const words = (el) => (el.innerText || '').trim().replace(/\\s+/g, ' ');
   const line = (s, side) => parseFloat(s['border' + side + 'Width']) > 0 && s['border' + side + 'Style'] !== 'none' && !clear(s['border' + side + 'Color'])
     ? s['border' + side + 'Width'] + ' ' + s['border' + side + 'Style'] + ' ' + s['border' + side + 'Color'] : null;
   const drawnShadow = (s) => s.boxShadow !== 'none' && s.boxShadow.split(/,(?![^(]*\\))/).some((l) => !clear((l.match(/[a-z-]+\\([^)]*\\)/) || [''])[0])) ? s.boxShadow : null;
   const behind = (el) => { for (let n = el; n; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (!clear(c)) return c; } return 'rgb(255, 255, 255)'; };
   const image = (el) => paintedImage(el)?.image ?? null;
-  // Words for screen readers only, and icon names set in an icon font, are not what a reader sees.
-  const seen = (el) => shown(el) && el.getBoundingClientRect().width > 2 && !/icon|symbol|awesome|glyph/i.test(getComputedStyle(el).fontFamily.split(',')[0]);
-  const deepest = (el) => { let n = el; for (let next = n; next; next = [...n.children].find((c) => seen(c) && words(c).length > words(n).length * 0.8)) n = next; return n; };
   const most = (list, key) => { const n = new Map(); for (const x of list) { const k = key(x); n.set(k, [...(n.get(k) || []), x]); } return [...n.values()].sort((a, b) => b.length - a.length)[0] || []; };
 `;
 
