@@ -84,6 +84,7 @@ function dismissInFrame(
       return target.origin !== location.origin;
     } catch { return false; }
   };
+  let refusedForm = false;
   const safeClick = (el: Element): boolean => {
     try {
       if (leavesPage(el)) return false;
@@ -92,7 +93,8 @@ function dismissInFrame(
         const page = window as unknown as Record<symbol, number>;
         const before = page[refused];
         (el as HTMLElement).click();
-        return page[refused] === before;
+        refusedForm = page[refused] !== before;
+        return !refusedForm;
       }
     } catch {}
     return false;
@@ -118,6 +120,7 @@ function dismissInFrame(
       try {
         const el = root.querySelector(sel);
         if (el && isVisible(el) && safeClick(el)) return sel;
+        if (refusedForm) return null;
       } catch {}
     }
   }
@@ -148,6 +151,7 @@ function dismissInFrame(
         const text = String(raw).trim().replace(/\s+/g, ' ').slice(0, TEXT_CAP);
         if (!text || !accept.test(text) || reject.test(text)) continue;
         if (safeClick(el)) return `text:${text}`;
+        if (refusedForm) return null;
       } catch {}
     }
   }

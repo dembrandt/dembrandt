@@ -20,8 +20,10 @@ const PAGES: Record<string, string> = {
   '/frame': '<iframe src="/consent" width="600" height="300"></iframe>',
   '/shadow': shadow(form('<button class="accept-all">Accept</button>')),
   '/shadow-script': `<x-menu id="m" aria-expanded="false">Menu</x-menu><script>m.attachShadow({mode:'open'}).innerHTML=${JSON.stringify(`${form('')}<slot></slot>`)};m.onclick=()=>m.shadowRoot.querySelector('form').requestSubmit()</script>`,
-  '/next-page': `<button class="slick-next" onclick="location.href='/carousel'">Next</button>`,
+  '/next-page': `<button id="accept-cookies" onclick="location.href='/carousel'">Accept</button>`,
   '/carousel': form('<button class="slick-next">Next</button>'),
+  '/clobbered': `<nav><form action="/sent" method="post"><input name="getAttribute"><button>Send</button></form></nav>`,
+  '/two-buttons': `${form('<button id="accept" class="accept agree" onclick="fetch(\'/accept?\' + Math.random())">Accept</button>')}<p>cookies</p><button onclick="fetch('/other')">Continue with Google</button>`,
   '/native-dialog': `<dialog id="d"><form method="dialog"><button aria-label="Close">x</button></form></dialog><script>d.addEventListener('close',()=>fetch('/opened'));d.showModal()</script>`,
   '/plain-menu': form(`<button class="menu-toggle" onclick="fetch('/opened');event.preventDefault()">Menu</button>`),
   '/menu': form(`<button aria-expanded="false" onclick="fetch('/opened');event.preventDefault()">Menu</button>`),
@@ -59,5 +61,17 @@ test('a consent form that was not sent is not reported as dismissed', { timeout:
   await page.goto(`${origin}/consent`);
   await blockFormSubmits(page);
   assert.equal(await dismissConsent(page), null);
+  await page.context().close();
+});
+
+test('after a refused consent form nothing else on the page is clicked', { timeout: 60_000 }, async () => {
+  const page = await browser.newPage();
+  seen.length = 0;
+  await page.goto(`${origin}/two-buttons`);
+  await blockFormSubmits(page);
+  assert.equal(await dismissConsent(page), null);
+  await page.waitForTimeout(300);
+  assert.equal(seen.filter((url) => url.startsWith('/accept')).length, 1);
+  assert.ok(!seen.includes('/other'));
   await page.context().close();
 });

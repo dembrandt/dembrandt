@@ -3,15 +3,18 @@ import { within } from './within.js';
 
 /** Runs in the page, so it must stay self-contained. Forms with method="dialog" only close a dialog and are let through. */
 function refuseSubmits(): void {
+  // A field named "getAttribute" shadows the method on its form.
+  const read = (el: Element | null | undefined, name: string): string | null => el ? Element.prototype.getAttribute.call(el, name) : null;
   const closesDialog = (form: Element, button?: Element | null): boolean =>
-    (button?.getAttribute('formmethod') ?? form.getAttribute('method') ?? '').toLowerCase() === 'dialog';
+    (read(button, 'formmethod') ?? read(form, 'method') ?? '').toLowerCase() === 'dialog';
   const refused = Symbol.for('dembrandt.refusedSubmits');
   const page = window as unknown as Record<symbol, number>;
+  const count = (): void => { page[refused] = (page[refused] ?? 0) + 1; };
   const refuse = (event: Event): void => {
-    if (closesDialog(event.target as Element, (event as SubmitEvent).submitter)) return;
+    if (!(event.target instanceof HTMLFormElement) || closesDialog(event.target, (event as SubmitEvent).submitter)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    page[refused] = (page[refused] ?? 0) + 1;
+    count();
   };
   window.addEventListener('submit', refuse, true);
   // A submit inside a shadow root never reaches the window, but the click that causes it does.
@@ -24,6 +27,7 @@ function refuseSubmits(): void {
     const send = HTMLFormElement.prototype[name] as (this: HTMLFormElement, button?: HTMLElement | null) => void;
     HTMLFormElement.prototype[name] = function (this: HTMLFormElement, button?: HTMLElement | null) {
       if (closesDialog(this, button)) send.call(this, button);
+      else count();
     };
   }
 }
