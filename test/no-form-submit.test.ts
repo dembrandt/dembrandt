@@ -128,3 +128,19 @@ test('until our own clicks begin, the page sends its forms and its functions loo
   await page.waitForURL('**/sent');
   await page.context().close();
 });
+
+test('while the guard is on, a page still writes exactly the text it asked for', async () => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(`${origin}/two-buttons`);
+  await blockFormSubmits(page);
+  const written = await page.evaluate(() => {
+    const frame = document.body.appendChild(document.createElement('iframe'));
+    const doc = frame.contentDocument!;
+    doc.writeln('<pre>a');
+    doc.writeln('b</pre>');
+    return doc.querySelector('pre')!.textContent;
+  });
+  assert.equal(written, 'a\nb');
+  await context.close();
+});

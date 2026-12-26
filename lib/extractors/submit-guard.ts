@@ -67,11 +67,13 @@ function guardForms(active: boolean): void {
       });
     }
     // open() takes the listeners off, and write() opens a document that has loaded. An empty write does that before any script in the text runs.
+    const { write } = Document.prototype;
+    const nothing = (window as unknown as { trustedTypes?: { emptyHTML: string } }).trustedTypes?.emptyHTML ?? '';
     for (const name of ['open', 'write', 'writeln'] as const) {
       Document.prototype[name] = new Proxy(Document.prototype[name] as (...args: string[]) => unknown, {
         apply(original, doc, args) {
           if (name !== 'open' && guard.on) {
-            Reflect.apply(original, doc, ['']);
+            Reflect.apply(write, doc, [nothing]);
             guardOf((doc as Document).defaultView)?.listen();
           }
           const result = Reflect.apply(original, doc, args);

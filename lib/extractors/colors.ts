@@ -309,7 +309,7 @@ export async function extractColors(page) {
 
     // Boxes of one size in many different fills are a chart of colours, wherever each one sits in the tree.
     // No colour stands out in a chart. Links and buttons are used, not shown.
-    const pressed = (el: Element) => !!el.closest('a, button, [role="button"]') || /(^|\s)(btn|button|cta)(?![a-z])/i.test(el.getAttribute('class') ?? '');
+    const pressed = (el: Element) => !!el.closest('a, button, [role="button"]') || /(^|\s)([Bb]tn|[Bb]utton|[Cc]ta|BTN|BUTTON|CTA)(?![a-z])/.test(el.getAttribute('class') ?? '');
     const boxKey = (el: Element, rect: DOMRect) => `${el.tagName} ${Math.round(rect.width)} ${Math.round(rect.height)}`;
     const boxFills = new Map<string, Map<string, number>>();
     for (const el of elements) {
