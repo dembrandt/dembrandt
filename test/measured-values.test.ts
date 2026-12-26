@@ -60,5 +60,7 @@ for (const [title, url, homeLink, expected] of [
   ['Compare Acme plans | Acme', 'https://acme.com/plans', '', 'Acme'],
   ['Rocket | ⭐⭐', 'https://rocket.com/', '', 'Rocket'],
   ['Acme—Tools for builders', 'https://acme.com/', '', 'Acme'],
+  ['Acme Inc | Careers', 'https://careers.acme.com/', '', 'Acme Inc'],
+  ['Northwind | Community', 'https://community.nwt.com/', '', 'Northwind'],
   ['Add-ons for builders', 'https://acme.com/add-ons', '', null],
 ] as const) test(`the site name in "${title}" is ${expected}`, () => assert.equal(siteNameFromTitle(title, url, homeLink), expected));

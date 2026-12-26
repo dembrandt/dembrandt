@@ -10,7 +10,7 @@ export function siteNameFromTitle(title: string, pageUrl: string, homeLink = '')
   const parts = title.split(/\s*[|·•—]\s*|\s+[-–]\s+|:\s*/).map((part) => part.trim()).filter((part) => part.length > 1);
   if (parts.length < 2) return null;
   const names = parts.filter((part) => part.length < 40 && squashName(part) && !/^(home|homepage|home page|welcome)$/i.test(part));
-  const labels = new URL(pageUrl).hostname.split('.').slice(0, -1).filter((label) => !GENERIC_LABEL.test(label)).map(squashName);
+  const labels = new URL(pageUrl).hostname.split('.').slice(0, -1).filter((label) => !GENERIC_LABEL.test(label)).map(squashName).slice(-1);
   const nameOf = (part: string) => labels.some((label) => label.length < 4
     ? part.toLowerCase().split(/[^\p{L}\p{N}]+/u).includes(label)
     : squashName(part).includes(label) || (squashName(part).length > 3 && label.includes(squashName(part))));
