@@ -1,3 +1,4 @@
+import { normalizeCssColor } from '../color-parse.js';
 import { convertColor, deltaE } from '../colors.js';
 import { markVariants } from './colors.js';
 import type { Colors, PaletteColor } from '../types.js';
@@ -11,10 +12,13 @@ const inMark = (entry: PaletteColor) => (entry.sources ?? []).some((source) => s
 const declared = (entry: PaletteColor) => Boolean(entry.tokens?.length);
 const wordsOf = (name: string) => name.replace(/([a-z\d])([A-Z])/g, '$1-$2').toLowerCase().split(/[^a-z\d]+/);
 const named = (name: string, meaning: RegExp) => wordsOf(name).some((word) => meaning.test(word));
-const STATUS = /^(error|danger|warn|warning|success|info|sale|alert|status|chart|critical|positive|negative)$/;
-const isBrandName = (name: string) => named(name, /^(brand|primary)$/) && !named(name, /^(text|fg|foreground|on|ink|copy|content|font|body)$/);
-/** Null for a fill that is mostly see-through. */
-const solid = (value = '') => (Number(/rgba\(.*,\s*([\d.]+)\)/.exec(value)?.[1] ?? 1) < 0.5 ? null : hexOf(/rgba?\([^)]*\)|#[0-9a-f]{3,8}/i.exec(value)?.[0]));
+const STATUS = /^(errors?|danger|destructive|invalid|required|warn|warning|success|info|sale|alert|status|chart|critical|positive|negative)$/;
+export const isBrandName = (name: string) => named(name, /^(brand|primary)$/) && !named(name, /^(text|fg|foreground|on|ink|copy|content|font|body)$/);
+/** The colour in a fill or a border, in any notation. Null when it is mostly see-through. */
+const solid = (value = '') => {
+  const color = normalizeCssColor(/[a-z-]+\([^)]*\)|#[0-9a-f]{3,8}/i.exec(value)?.[0] ?? '');
+  return color && color.alpha >= 0.5 ? color.hex.toLowerCase() : null;
+};
 
 const REASONS = {
   'not-background': 'the first pick is the page background, replaced by a declared or logo colour',

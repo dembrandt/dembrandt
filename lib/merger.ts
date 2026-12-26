@@ -10,7 +10,7 @@
 import { randomUUID } from 'node:crypto';
 import { coverageEntry, scopeOf, summarizeCoverage, type TokenScope } from './coverage.js';
 import { deltaE } from './colors.js';
-import { followPrimary } from './extractors/primary.js';
+import { followPrimary, isBrandName } from './extractors/primary.js';
 import type { ColorOccurrence } from './types.js';
 import { applyBudget, computeMetrics, totalWords, WORD_FLOOR } from './voice/metrics.js';
 
@@ -56,9 +56,12 @@ const WEAK_RULES = ['token', 'chromatic', 'neutral-rescue-token', 'not-text', 'n
 function withSharedPrimary(results) {
   const base = results[0].colors;
   const home = normalizeHex(base?.semantic?.primary ?? '');
-  const elected = results.map(({ colors }) => ({ colors, hex: normalizeHex(colors?.semantic?.primary ?? '') })).filter(({ hex }) => hex);
+  // A page whose primary is only its text or background colour has no vote.
+  const elected = results.map(({ colors }) => ({ colors, hex: normalizeHex(colors?.semantic?.primary ?? '') })).filter(({ colors, hex }) =>
+    hex && ![colors.semantic.text, colors.semantic.background].some((plain) => plain && deltaE(hex, normalizeHex(plain)) < 3));
   const agree = (hex: string) => elected.filter((other) => deltaE(hex, other.hex) < 10).length;
-  if (!home || agree(home) > 1 || !WEAK_RULES.includes(base.semanticEvidence?.primary?.rule)) return base;
+  const evidence = base?.semanticEvidence?.primary;
+  if (!home || agree(home) > 1 || !WEAK_RULES.includes(evidence?.rule) || evidence.tokens?.some(isBrandName)) return base;
   const shared = elected.find(({ hex }) => agree(hex) * 2 > results.length)?.colors;
   if (!shared) return base;
   return {
@@ -160,7 +163,7 @@ function mergeColors(results) {
     palette: merged,
     cssVariables,
   };
-  if (base !== results[0].colors) followPrimary(colors);
+  if (Object.keys(semantic).length > Object.keys(results[0].colors?.semantic ?? {}).length || base !== results[0].colors) followPrimary(colors);
   return colors;
 }
 
