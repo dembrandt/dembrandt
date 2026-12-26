@@ -15,8 +15,13 @@ const PAGES: Record<string, string> = {
   '/theme': page("document.body.classList.toggle('dark')"),
   '/view': page("main.innerHTML='';history.pushState({},'','/search')"),
   '/menu': page('panel.hidden=false'),
+  '/away': page("location.href='/other'"),
+  '/popup': page("window.open('/other')"),
+  '/phone': page('').replace('</style>', '@media(max-width:800px){body{background:#101010;color:#eee}}</style>'),
+  '/other': '<button style="background:#7700ee;color:#fff;padding:20px">Buy</button>',
 };
 let opened = 0;
+let left = 0;
 let server: Server;
 let origin: string;
 let browser: Browser;
@@ -24,6 +29,7 @@ let browser: Browser;
 before(async () => {
   server = createServer((req, res) => {
     if (req.url === '/opened') opened++;
+    if (req.url === '/other') left++;
     res.writeHead(200, { 'content-type': 'text/html' }).end(PAGES[req.url ?? ''] ?? '');
   });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
@@ -32,9 +38,9 @@ before(async () => {
 });
 after(async () => { await browser?.close(); server?.closeAllConnections(); server?.close(); });
 
-async function run(path: string) {
-  opened = 0;
-  const result = await extractBranding(origin + path, spinner, browser, { navigationTimeout: 90000, wcag: true, voice: true, discoverLinks: 5 });
+async function run(path: string, options = {}) {
+  opened = left = 0;
+  const result = await extractBranding(origin + path, spinner, browser, { navigationTimeout: 90000, wcag: true, voice: true, discoverLinks: 5, ...options });
   assert.ok(opened > 0, 'the button was clicked during the run');
   return result;
 }
@@ -54,4 +60,19 @@ test('a button that replaces the page does not lose its text, links or address',
 
 test('the text of a closed menu is not read as the voice of the page', { timeout: 180_000 }, async () => {
   assert.doesNotMatch(JSON.stringify((await run('/menu')).voice), /Zebra/);
+});
+
+for (const path of ['/away', '/popup']) {
+  test(`a button that loads another page is not followed (${path})`, { timeout: 180_000 }, async () => {
+    const result = await run(path);
+    assert.equal(left, 0, 'the other page was never requested');
+    assert.equal(result.url, origin + path);
+    assert.ok(!result.colors!.palette.some((c) => c.normalized === '#7700ee'));
+  });
+}
+
+test('the contrast of the phone layout is not reported for the desktop page', { timeout: 180_000 }, async () => {
+  const pairs = (await run('/phone', { mobile: true, voice: false })).wcag!.map((p) => `${p.fg}/${p.bg}`);
+  assert.ok(pairs.includes('#111111/#ffffff'), pairs.join(' '));
+  assert.ok(!pairs.some((p) => p.includes('#101010') || p.includes('#eeeeee')), pairs.join(' '));
 });

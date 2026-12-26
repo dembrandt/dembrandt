@@ -36,8 +36,10 @@ import {
   type AuthSession,
 } from './auth-session.js';
 import { guardExtractor } from './guard.js';
+import { throwIfBlocked } from './block-page.js';
 import { dismissConsent, removeConsent } from './consent.js';
 import { switchToDark } from './color-scheme.js';
+import { stayOnPage } from './stay-on-page.js';
 import type { Browser, Page } from 'playwright';
 import type { ExtractOptions, BrandingResult, Spinner, ExtractorError, WcagPair } from '../types.js';
 import type { VoiceResult } from '../voice/index.js';
@@ -806,6 +808,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     }
 
     spinner.stop();
+    await throwIfBlocked(page, lastNavigationStatus);
 
     // Determinism: drive every animation and transition to its final frame, then
     // hold it. Animated elements (cycling hero swatches, fade-ins) otherwise
@@ -1310,7 +1313,10 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       } catch (e) { spinner.stop(); degraded.push('mobile'); log(color.warning('  ! Mobile: failed (continuing)')); }
       // Restore the configured viewport: every later pass (reveal, screenshot)
       // and meta.viewport describe the desktop run, not the mobile detour.
-      try { await page.setViewportSize({ width: screenW, height: screenH }); } catch {}
+      try {
+        await page.setViewportSize({ width: screenW, height: screenH });
+        await page.waitForTimeout(500 * timeoutMultiplier);
+      } catch {}
     }
 
     // Runs outside the parallel block: the 404 probe navigates, which would move
@@ -1395,6 +1401,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     if (options.reveal !== false) {
       try {
       spinner.start("Revealing hidden content (menus, carousels)...");
+      await stayOnPage(page);
       // Defensive: runs on hostile third-party DOM. A click can navigate and
       // destroy the execution context, so the whole evaluate is Node-side
       // guarded and we never click real navigation anchors.
