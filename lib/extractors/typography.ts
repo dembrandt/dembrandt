@@ -544,8 +544,10 @@ export async function extractTypography(page) {
     data.sources.customFonts, data.loadedFamilies, styles.map((s) => s.family), hosted,
   );
 
-  const named = (style: { family: string; fallbacks?: string | null }) =>
-    ({ ...style, family: familyName(style.family), ...(style.fallbacks && { fallbacks: style.fallbacks.split(', ').map(familyName).join(', ') }) });
+  const named = <T extends { family: string }>(style: T): T => {
+    const { fallbacks } = style as { fallbacks?: string | null };
+    return { ...style, family: familyName(style.family), ...(fallbacks && { fallbacks: fallbacks.split(', ').map(familyName).join(', ') }) };
+  };
   return {
     styles: styles.map(named),
     sources: {
