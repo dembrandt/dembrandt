@@ -684,6 +684,13 @@ export async function extractColors(page) {
       }
     }
 
+    // A pale grey fill on a light page is the quiet button, not the main one.
+    const black = ctaNeutralMap.get('#000000');
+    if (primaryRule === 'cta' && black?.count >= 2 && /^#[ef].[ef].[ef].$/.test(normalizeColor(semanticColors.primary) ?? '') && chroma(normalizeColor(semanticColors.primary)) < 0.05) {
+      semanticColors.primary = black.original;
+      primaryRule = 'monochrome-cta';
+    }
+
     const PRIMARY_REASONS: Record<string, string> = {
       'class': 'an element class names it primary',
       'cta': 'recurring call-to-action background',

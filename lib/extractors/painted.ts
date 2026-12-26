@@ -9,9 +9,13 @@ export const PAINTED = `
     }
     return parts.map((part) => part.trim());
   };
-  const paintedImage = (el) => {
-    const s = getComputedStyle(el);
+  const paintedImage = (el) => imageOf(el) ?? imageOf(el, '::before') ?? imageOf(el, '::after');
+  const imageOf = (el, part) => {
+    const s = getComputedStyle(el, part);
     if (s.backgroundImage === 'none') return null;
+    const box = el.getBoundingClientRect();
+    if (part && (s.content === 'none' || !/absolute|fixed/.test(s.position) || parseFloat(s.opacity) < 0.5
+      || parseFloat(s.width) * parseFloat(s.height) < box.width * box.height * 0.9)) return null;
     const [sizes, repeats, clips] = [s.backgroundSize, s.backgroundRepeat, s.backgroundClip].map(topLevel);
     for (const [i, layer] of topLevel(s.backgroundImage).entries()) {
       if (layer === 'none' || clips[i % clips.length] === 'text') continue;
@@ -21,7 +25,7 @@ export const PAINTED = `
       const size = sizes[i % sizes.length].split(' ');
       const share = (part, full) => !part || part === 'auto' ? 1 : part.endsWith('%') ? parseFloat(part) / 100 : parseFloat(part) / (full || 1);
       const tiled = repeats[i % repeats.length] === 'repeat';
-      const whole = gradient ? tiled && size[0] === 'auto' || share(size[0], el.getBoundingClientRect().width) * share(size[1], el.getBoundingClientRect().height) >= 0.5
+      const whole = gradient ? tiled && size[0] === 'auto' || share(size[0], box.width) * share(size[1], box.height) >= 0.5
         : tiled || size[0] === 'cover' || size[0] === 'contain' || size[0].endsWith('%') && parseFloat(size[0]) >= 70;
       if (whole) return { image: gradient && layer.length <= 1500 ? layer : 'image', stops: gradient ? stops : null };
     }

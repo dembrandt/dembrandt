@@ -396,12 +396,13 @@ test('rules are written only when the measurements support them', () => {
     url: 'https://example.com',
     colors: { semantic: { primary: 'rgb(0, 80, 200)' }, palette: [] },
     components: { buttons },
-    wcag: [{ fg: '#777777', bg: '#ffffff', ratio: 4.48, count: 1, large: false, passAA: false }],
+    wcag: [{ fg: '#777777', bg: '#ffffff', ratio: 4.48, count: 3, large: false, passAA: false }, { fg: '#888888', bg: '#ffffff', ratio: 3.54, count: 1, large: false, passAA: false }],
   });
   const full = md([button('Buy', 'rgb(0, 80, 200)'), button('Help', 'rgb(9, 9, 9)'), button('More', 'rgb(8, 8, 8)')]);
   assert.match(full, /Do: keep #0050C8 for the main buttons\. 1 of 3 measured button styles are filled with it: "Buy"\./);
   assert.match(full, /Do: use one button radius, 6px\. All 3/);
   assert.match(full, /Don't: copy #777777 on #FFFFFF for small text\..*4\.48:1/);
+  assert.doesNotMatch(full, /#888888 on #FFFFFF for small/, 'one place is not a habit of the site');
   assert.doesNotMatch(md([button('Help', 'rgb(9, 9, 9)'), button('More', 'rgb(8, 8, 8)', '4px')]), /- Do:/);
 });
 

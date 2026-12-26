@@ -136,3 +136,8 @@ test('a logo or a bullet drawn as a background is not the surface', { timeout: 6
   const { navigation } = await measured('<body style="margin:0"><header style="height:60px;background:#003366 url(data:,x) no-repeat"><a href="/a">One</a> <a href="/b">Two</a></header>');
   assert.deepEqual([navigation[0].backgroundColor, navigation[0].backgroundImage], ['rgb(0, 51, 102)', undefined]);
 });
+
+test('a gradient drawn in a pseudo-element is the surface of the header', { timeout: 60_000 }, async () => {
+  const { navigation } = await measured('<style>header{position:relative;height:60px} header::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#712cf9,#200050)}</style><body style="margin:0"><header><a href="/a">One</a> <a href="/b">Two</a></header>');
+  assert.match(navigation[0].backgroundImage ?? '', /^linear-gradient/);
+});
