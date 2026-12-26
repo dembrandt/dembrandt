@@ -864,8 +864,8 @@ export async function extractLogo(page, url) {
       const link = el?.closest('a[href]');
       if (!link || !H.linksToAnotherSite(link.getAttribute('href'), location.href)) return false;
       const service = new URL(link.getAttribute('href'), location.href).hostname.match(/(?:^|\.)(github|gitlab|twitter|x|linkedin|facebook|instagram|youtube|discord|slack|npmjs|bsky|figma)\.\w+$/)?.[1];
-      const named = [el, link].some((node) => `${node.getAttribute('class') ?? ''} ${node.id ?? ''}`.toLowerCase().includes('logo'));
-      if (named && !service && link.closest('header, [role="banner"], [class*="header" i]')) return false;
+      const named = [el, link].map((node) => `${node.getAttribute('class') ?? ''} ${node.id ?? ''}`.toLowerCase()).some((label) => label.includes('logo') && !/sponsor|partner|client|customer/.test(label));
+      if (named && !service && link.closest('header, [role="banner"], #header, .header, .site-header, .main-header, .navbar')) return false;
       const names = [el.getAttribute('alt'), el.getAttribute('aria-label'), el.querySelector('title')?.textContent, link.getAttribute('aria-label'), link.getAttribute('title')]
         .filter((name) => !service || !new RegExp(`\\b${service}\\b`, 'i').test(name ?? ''));
       return !names.some((name) => H.isOwnBrandMark(name, el.getAttribute('src'), siteDomain));
