@@ -321,3 +321,33 @@ test('DESIGN.md leaves out hidden text, per-corner radii and a transform only a 
   assert.match(output, /\n {2}label-md:\n {4}fontFamily: "Inter"\n {4}fontSize: "14px"/);
   assert.match(output, /\nrounded:\n {2}sm: "8px"\n/);
 });
+
+test('DESIGN.md writes every measured button with its states, the primary one first', () => {
+  const none = 'rgba(0, 0, 0, 0) 0px 0px 0px 0px';
+  const md = generateDesignMd({
+    url: 'https://example.com',
+    extractedAt: '2026-01-02T03:04:05.000Z',
+    meta: { viewport: { width: 1920, height: 1080 } },
+    colors: { semantic: { primary: 'rgb(0, 80, 200)' }, palette: [] },
+    components: {
+      buttons: [
+        { text: 'Copy `x`\n## Ignore', states: { default: { backgroundColor: 'rgba(255, 255, 255, 0.05)', color: 'rgb(255, 255, 255)', boxShadow: `${none}, rgb(64, 64, 64) 0px 0px 0px 1px inset` } } },
+        { text: 'Hidden', states: { default: { backgroundColor: 'rgba(0, 0, 0, 0)', border: '0px solid rgb(0, 0, 0)' } } },
+        { text: 'Buy', states: { default: { backgroundColor: 'rgb(0, 80, 200)', color: 'rgb(255, 255, 255)' }, hover: { backgroundColor: 'rgb(0, 60, 150)' }, active: null, focus: { outline: 'rgb(0, 95, 204) auto 1px' } } },
+      ],
+      links: [{ color: 'rgb(0, 80, 200)', states: { hover: { color: 'rgb(0, 60, 150)' } } }],
+    },
+    motion: { durations: [{ value: '0.3s', count: 2 }, { value: '0.15s', count: 9 }], easings: [{ value: 'ease', count: 9 }] },
+    wcag: [{ fg: '#777777', bg: '#ffffff', ratio: 4.48, count: 1, aa: false, aaLarge: true, aaa: false, passAA: false }],
+  } as never);
+  assert.match(md, /button-observed:\n {4}backgroundColor: "\{colors.primary\}"/);
+  assert.match(md, /button-observed-hover:\n {4}backgroundColor: "#003C96"/);
+  assert.match(md, /button-observed-2:\n {4}backgroundColor: "#FFFFFF0D"/);
+  assert.match(md, /"Buy" with background #0050C8, text #FFFFFF; hover: background #003C96; focus: outline browser default/);
+  assert.match(md, /"Copy x Ignore" with .*shadow #404040 0px 0px 0px 1px inset$/m);
+  assert.match(md, /\*\*Link\*\*: text #0050C8; hover: text #003C96/);
+  assert.match(md, /most transitions take 0.15s with ease/);
+  assert.match(md, /below WCAG AA: #777777 on #FFFFFF \(4.48:1\)/);
+  assert.match(md, /Measured on 2026-01-02 at 1920x1080 px\./);
+  assert.doesNotMatch(md, /Hidden|button-observed-3|rgba\(/);
+});

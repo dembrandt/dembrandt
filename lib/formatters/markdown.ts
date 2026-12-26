@@ -5,8 +5,8 @@
  * YAML design tokens in front matter plus ordered markdown rationale sections.
  */
 import { parseCssColor } from '../color-parse.js';
-import { convertColor, deltaE } from '../colors.js';
-import type { SemanticEvidence } from '../types.js';
+import { convertColor, deltaE, passesAA } from '../colors.js';
+import type { SemanticEvidence, WcagPair } from '../types.js';
 import { renderableHeight } from '../extractors/control-box.js';
 import { mostUsed, uniformRadius } from './tailwind.js';
 
@@ -51,13 +51,13 @@ export function generateDesignMd(result: any, options: { version?: string } = {}
 
   const sections = [
     '# Design System',
-    buildOverviewSection(domain),
-    hasKeys(colorRoles) || result.colors?.semanticEvidence?.primary ? buildColorsSection(colorRoles, result.colors?.semanticEvidence) : null,
+    buildOverviewSection(domain, result),
+    hasKeys(colorRoles) || result.colors?.semanticEvidence?.primary ? buildColorsSection(colorRoles, result.colors?.semanticEvidence, result.wcag) : null,
     hasKeys(typographyTokens) ? buildTypographySection(result, typographyTokens) : null,
     hasLayoutEvidence(result, spacingTokens) ? buildLayoutSection(result, spacingTokens) : null,
     hasElevationEvidence(result) ? buildElevationSection(result) : null,
     hasKeys(roundedTokens) ? buildShapesSection(roundedTokens) : null,
-    hasComponentEvidence(result) ? buildComponentsSection(result) : null,
+    hasComponentEvidence(result) ? buildComponentsSection(result, colorRoles) : null,
   ].filter(Boolean);
 
   const version = result.meta?.dembrandtVersion ?? options.version;
@@ -78,8 +78,11 @@ function getName(result, domain) {
   return result.siteName?.trim() || domain;
 }
 
-function buildOverviewSection(domain) {
-  return `## Overview\nDesign tokens extracted from ${domain}. The YAML front matter contains machine-readable values observed by Dembrandt when available; the sections below summarize the extracted evidence without redesigning or correcting the source site.`;
+function buildOverviewSection(domain, result) {
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(result.extractedAt ?? '')?.[0];
+  const { width, height } = result.meta?.viewport ?? {};
+  const measured = day ? ` Measured on ${day}${width && height ? ` at ${width}x${height} px` : ''}.` : '';
+  return `## Overview\nDesign tokens extracted from ${domain}. The YAML front matter contains machine-readable values observed by Dembrandt when available; the sections below summarize the extracted evidence without redesigning or correcting the source site.${measured}`;
 }
 
 function buildColorRoles(result) {
@@ -235,42 +238,84 @@ function buildRoundedTokens(result) {
 
 function buildComponentTokens(result, colorRoles, roundedTokens) {
   const components: Record<string, any> = {};
-  const button = (result.components?.buttons ?? [])
-    .map(btn => ({ ...(btn.states?.default ?? btn), ...(renderableHeight(btn.box) ? { height: renderableHeight(btn.box) } : {}) }))
-    .find(btn => btn.backgroundColor && !isTransparentColor(btn.backgroundColor));
-
-  if (button) {
-    const background = componentColor(button.backgroundColor, colorRoles);
-    const text = componentColor(button.color ?? button.textColor, colorRoles);
-    const rounded = tokenReferenceForRadius(button.borderRadius, roundedTokens);
-
-    const token = compactObject({
-      backgroundColor: background,
-      textColor: text,
-      rounded: rounded ?? normalizeRadius(button.borderRadius),
-      padding: normalizePadding(button.padding),
-      height: normalizeDimension(button.height),
-    });
-    if (token) components['button-observed'] = token;
-  }
+  const add = (name: string, control) => {
+    const base = controlToken(control.look, control.height, colorRoles, roundedTokens);
+    if (!base) return;
+    components[name] = base;
+    for (const state of ['hover', 'active']) {
+      const token = control.states?.[state] && controlToken(control.states[state], null, colorRoles, roundedTokens);
+      if (token) components[`${name}-${state}`] = token;
+    }
+  };
+  visibleButtons(result, colorRoles).forEach((button, i) => add(i ? `button-observed-${i + 1}` : 'button-observed', button));
 
   const input = firstInput(result.components?.inputs);
   if (input) {
-    const state = input.states?.default ?? input;
-    const token = compactObject({
-      backgroundColor: componentColor(state.backgroundColor, colorRoles),
-      textColor: componentColor(state.color ?? state.textColor, colorRoles),
-      rounded: tokenReferenceForRadius(state.borderRadius, roundedTokens) ?? normalizeRadius(state.borderRadius),
-      padding: normalizePadding(state.padding),
-      height: normalizeDimension(renderableHeight(input.box)),
-    });
-    if (token) components['input-observed'] = token;
+    add('input-observed', { look: input.states?.default ?? input, height: input.box?.height, states: input.states });
   }
 
   return components;
 }
 
-function buildColorsSection(colorRoles, evidence?: Record<string, SemanticEvidence>) {
+function controlToken(look, height, colorRoles, roundedTokens) {
+  return compactObject({
+    backgroundColor: componentColor(look.backgroundColor, colorRoles),
+    textColor: componentColor(look.color ?? look.textColor, colorRoles),
+    rounded: tokenReferenceForRadius(look.borderRadius, roundedTokens) ?? normalizeRadius(look.borderRadius),
+    padding: normalizePadding(look.padding),
+    height: normalizeDimension(renderableHeight({ height })),
+  });
+}
+
+/** Buttons a reader can see, the one filled with the primary colour first. */
+function visibleButtons(result, colorRoles) {
+  const rank = ({ look }) => {
+    const fill = hexWithAlpha(look.backgroundColor);
+    return fill && fill === colorRoles.primary ? 0 : fill ? 1 : 2;
+  };
+  return (Array.isArray(result.components?.buttons) ? result.components.buttons : [])
+    .map((button) => ({ look: button.states?.default ?? button, height: button.box?.height ?? button.height, states: button.states, label: plainLabel(button.text) }))
+    .filter(({ look }) => hexWithAlpha(look.backgroundColor) || parseFloat(look.border) > 0 && hasVisibleBorder(look.border))
+    .sort((a, b) => rank(a) - rank(b))
+    .slice(0, 8);
+}
+
+/** Page text goes into a file an agent reads, so only short words and digits pass. */
+function plainLabel(text) {
+  return String(text ?? '').replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/ +/g, ' ').trim().slice(0, 30).trim();
+}
+
+/** Colours as hex, without the empty layers CSS frameworks put in every shadow. */
+function readable(value) {
+  return String(value).split(/,(?![^(]*\))/)
+    .filter((layer) => !/^\s*rgba\(0, 0, 0, 0\)/.test(layer))
+    .map((layer) => layer.trim().replace(/[a-z]+\([^)]*\)/g, (color) => hexWithAlpha(color) ?? color))
+    .join(', ');
+}
+
+function describeState(name, changes) {
+  if (!changes) return null;
+  const outline = changes.outline && (/\bauto\b/.test(changes.outline) ? 'browser default' : readable(changes.outline));
+  const parts = [
+    ['background', changes.backgroundColor && readable(changes.backgroundColor)],
+    ['text', changes.color && readable(changes.color)],
+    ['border', changes.border && readable(changes.border)],
+    ['shadow', changes.boxShadow && readable(changes.boxShadow)],
+    ['outline', outline],
+  ].filter(([, value]) => value).map(([key, value]) => `${key} ${value}`);
+  return parts.length ? `${name}: ${parts.join(', ')}` : null;
+}
+
+function mostUsedValue(list) {
+  return [...(list ?? [])].sort((a, b) => (b.count ?? 0) - (a.count ?? 0))[0]?.value;
+}
+
+function statesText(states) {
+  const text = ['hover', 'active', 'focus'].map((name) => describeState(name, states?.[name])).filter(Boolean).join('; ');
+  return text ? `; ${text}` : '';
+}
+
+function buildColorsSection(colorRoles, evidence?: Record<string, SemanticEvidence>, pairs?: WcagPair[]) {
   const lines = ['## Colors'];
   for (const [role, hex] of (Object.entries(colorRoles) as any[])) {
     const ev = evidence?.[role];
@@ -283,6 +328,11 @@ function buildColorsSection(colorRoles, evidence?: Record<string, SemanticEviden
   if (refused && !colorRoles.primary) {
     const candidates = refused.alternates.length ? ` Candidates: ${refused.alternates.map((a) => a.color).join(', ')}.` : '';
     lines.push(`- **Primary**: not elected, ${refused.reason}.${candidates}`);
+  }
+  if (pairs?.length) {
+    const low = pairs.filter((pair) => !passesAA(pair)).slice(0, 5)
+      .map((pair) => `${pair.fg.toUpperCase()} on ${pair.bg.toUpperCase()} (${pair.ratio}:1)`);
+    lines.push(`- **Contrast**: ${pairs.length} text and background pairs measured, ${low.length ? `below WCAG AA: ${low.join(', ')}` : 'all meet WCAG AA'}.`);
   }
   return lines.join('\n');
 }
@@ -337,7 +387,7 @@ function buildLayoutSection(result, spacingTokens) {
 function buildElevationSection(result) {
   const shadows = result.shadows ?? [];
   const lines = ['## Elevation & Depth'];
-  lines.push(`Observed box-shadow styles: ${shadows.slice(0, 3).map(s => s.shadow).join('; ')}`);
+  lines.push(`Observed box-shadow styles: ${[...new Set(shadows.map(s => readable(s.shadow)).filter(Boolean))].slice(0, 3).join('; ')}`);
   return lines.join('\n');
 }
 
@@ -348,7 +398,7 @@ function buildShapesSection(roundedTokens) {
   return lines.join('\n');
 }
 
-function buildComponentsSection(result) {
+function buildComponentsSection(result, colorRoles) {
   const lines = ['## Components'];
 
   const lead = result.components?.buttons?.[0]?.states?.default;
@@ -356,37 +406,44 @@ function buildComponentsSection(result) {
     lines.push(`- **Lead button**: gradient fill ${lead.backgroundImage}, radius ${lead.borderRadius}`);
   }
 
-  const button = firstButton(result.components?.buttons);
-  if (button) {
-    const btn = button.states?.default ?? button;
+  const buttons = visibleButtons(result, colorRoles);
+  const plain = firstButton(result.components?.buttons);
+  if (!buttons.length && plain) buttons.push({ look: plain, height: plain.box?.height, states: plain.states, label: '' });
+  buttons.forEach(({ look, height, states, label }, i) => {
     const parts = [];
-    if (btn.borderRadius) {
-      parts.push(`radius ${btn.borderRadius}`);
-    }
-    if (btn.backgroundColor && !isTransparentColor(btn.backgroundColor)) {
-      parts.push(`background ${hexWithAlpha(btn.backgroundColor) ?? btn.backgroundColor}`);
-    }
-    if (btn.color ?? btn.textColor) parts.push(`text ${hexWithAlpha(btn.color ?? btn.textColor) ?? (btn.color ?? btn.textColor)}`);
-    if (btn.padding) parts.push(`padding ${btn.padding}`);
-    if (renderableHeight(button.box)) parts.push(`height ${renderableHeight(button.box)}px`);
-    if (hasVisibleBorder(btn.border)) parts.push(`border ${btn.border}`);
-    if (parts.length) {
-      lines.push(`- **Buttons**: Observed sample with ${parts.join(', ')}`);
-    }
-  }
+    if (look.borderRadius) parts.push(`radius ${look.borderRadius}`);
+    if (look.backgroundColor && !isTransparentColor(look.backgroundColor)) parts.push(`background ${readable(look.backgroundColor)}`);
+    if (look.color ?? look.textColor) parts.push(`text ${readable(look.color ?? look.textColor)}`);
+    if (look.padding) parts.push(`padding ${look.padding}`);
+    if (renderableHeight({ height })) parts.push(`height ${renderableHeight({ height })}px`);
+    if (parseFloat(look.border) > 0 && hasVisibleBorder(look.border)) parts.push(`border ${readable(look.border)}`);
+    if (look.boxShadow && readable(look.boxShadow)) parts.push(`shadow ${readable(look.boxShadow)}`);
+    if (!parts.length) return;
+    const name = i ? `Button ${i + 1}` : 'Buttons';
+    lines.push(`- **${name}**: Observed sample${label ? ` "${label}"` : ''} with ${parts.join(', ')}${statesText(states)}`);
+  });
 
   const input = firstInput(result.components?.inputs);
   if (input) {
     const inp = input.states?.default ?? input;
     const parts = [];
-    if (hasVisibleBorder(inp.border)) parts.push(`${inp.border.split(' ').slice(0, 2).join(' ')} border`);
+    if (parseFloat(inp.border) > 0 && hasVisibleBorder(inp.border)) parts.push(`${inp.border.split(' ').slice(0, 2).join(' ')} border`);
     if (inp.borderRadius) parts.push(`${inp.borderRadius} radius`);
+    if (inp.boxShadow && readable(inp.boxShadow)) parts.push(`shadow ${readable(inp.boxShadow)}`);
     if (renderableHeight(input.box)) parts.push(`${renderableHeight(input.box)}px height`);
     if (parts.length && input.types?.length > 1) parts.push(`types ${input.types.join(', ')}`);
     if (parts.length) {
-      lines.push(`- **Inputs**: Observed sample with ${parts.join(', ')}`);
+      lines.push(`- **Inputs**: Observed sample with ${parts.join(', ')}${statesText(input.states)}`);
     }
   }
+
+  for (const link of (result.components?.links ?? []).slice(0, 4)) {
+    const color = link.color && !isTransparentColor(link.color) && readable(link.color);
+    if (color) lines.push(`- **Link**: text ${color}${statesText(link.states)}`);
+  }
+
+  const [duration, easing] = [result.motion?.durations, result.motion?.easings].map((list) => mostUsedValue(list));
+  if (duration) lines.push(`- **Motion**: most transitions take ${duration}${easing ? ` with ${easing}` : ''}`);
 
   return lines.length > 1 ? lines.join('\n') : null;
 }
