@@ -306,7 +306,7 @@ function buildComponentTokens(result, colorRoles, roundedTokens) {
       if (token) components[`${name}-${state}`] = token;
     }
   };
-  visibleButtons(result, colorRoles).slice(0, 8).forEach((button, i) => add(i ? `button-observed-${i + 1}` : 'button-observed', button));
+  visibleButtons(result, colorRoles).slice(0, 12).forEach((button, i) => add(i ? `button-observed-${i + 1}` : 'button-observed', button));
 
   list(result.components?.cards).forEach((card, i) => add(i ? `card-${i + 1}` : 'card', { look: { ...card.states?.default, color: card.title?.color }, states: card.states }));
   for (const nav of list(result.components?.navigation)) {
@@ -567,7 +567,7 @@ function buildComponentsSection(result, colorRoles) {
   const lines = ['## Components'];
 
   const visible = visibleButtons(result, colorRoles);
-  const buttons = visible.slice(0, 8);
+  const buttons = visible.slice(0, 12);
   const plain = firstButton(result.components?.buttons);
   if (!buttons.length && plain) buttons.push({ look: plain, height: plain.box?.height, states: plain.states, label: '' });
   buttons.forEach(({ look, height, states, label }, i) => {

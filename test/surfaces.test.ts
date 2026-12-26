@@ -2,6 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium, type Browser } from 'playwright';
 import { extractCards, extractNavigation } from '../lib/extractors/surfaces.js';
+import { extractWcagPairs } from '../lib/extractors/colors.js';
 import { measureComponentStates } from '../lib/extractors/component-states.js';
 
 let browser: Browser;
@@ -107,4 +108,13 @@ test('a page cannot put text or control codes where a measurement belongs', { ti
   await page.close();
   assert.deepEqual(header.box, { width: 0, height: 0 });
   assert.doesNotMatch(JSON.stringify(header), /\\u001b/);
+});
+
+test('contrast is left out where the background or the text cannot be seen', { timeout: 60_000 }, async () => {
+  const page = await browser.newPage();
+  await page.setContent(`<body style="background:#fff;color:#000"><p>Plain text</p><div style="background:linear-gradient(#303,#404)"><p style="color:#fcfcfc">On a gradient</p></div>
+    <div style="opacity:0"><p style="color:#e5a000">Faded out</p></div><a style="position:absolute;left:-999px;color:#e6e6e6">Skip</a>`);
+  const pairs = await extractWcagPairs(page);
+  await page.close();
+  assert.deepEqual(pairs.map(({ fg, bg }) => [fg, bg]), [['#000000', '#ffffff']]);
 });

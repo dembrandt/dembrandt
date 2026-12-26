@@ -46,6 +46,18 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
     const isTransparent = (color) =>
       !color || color === 'transparent' || color === 'rgba(0, 0, 0, 0)';
 
+    // A badge or a key hint inside the button is a word of its own, and a label repeated for narrow screens is hidden.
+    const visibleText = (el) => {
+      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let text = '';
+      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+        if (!node.parentElement?.checkVisibility()) continue;
+        const apart = node.parentElement !== el && getComputedStyle(node.parentElement).display !== 'inline';
+        text += apart ? ` ${node.textContent} ` : node.textContent;
+      }
+      return text.trim().replace(/\s+/g, ' ');
+    };
+
     const results = [];
 
     for (const el of candidates) {
@@ -60,6 +72,8 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
         const role = el.getAttribute('role');
         if (['tab', 'menuitem', 'option', 'switch', 'treeitem'].includes(role)) continue;
         if (el.closest('[role="tablist"], [role="menu"], [role="menubar"], nav, footer')) continue;
+        const isLink = el.tagName === 'A';
+        if (isLink && (el.matches('[aria-current]') || el.closest('aside'))) continue;
 
         // Must have a visible background or border — not just inherited
         const bg = computed.backgroundColor;
@@ -111,7 +125,7 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
 
         // Score by prominence
         let score = 0;
-        if (el.tagName === 'BUTTON') score += 30;
+        if (el.tagName === 'BUTTON' || isLink && hasBackground && rect.height <= 64) score += 30;
         if (role === 'button') score += 20;
         if (hasBackground) score += 20;
         if (hasBorder && !hasBackground) score += 10;
@@ -119,7 +133,7 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
         if (rect.top < 300) score += 10;
 
         // Skip buttons with no visible text
-        const text = el.textContent?.trim().replace(/\s+/g, ' ') || '';
+        const text = visibleText(el);
         if (text.length === 0) continue;
 
         // Skip fully transparent backgrounds with no border (ghost-only inherited bg)
@@ -155,7 +169,7 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
       const s = r.state;
       const key = `${s.backgroundColor}|${s.backgroundImage}|${s.color}|${s.borderRadius}|${s.border}|${s.padding}|${s.fontSize}`;
       if (seen.has(key)) els[seen.get(key)]?.push(r.el);
-      else if (unique.length < 8) {
+      else if (unique.length < 16) {
         seen.set(key, unique.length);
         els.push([r.el]);
         unique.push({

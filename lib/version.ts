@@ -36,10 +36,15 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.40.0 — x
  *  1.40.0 — components: `cards` (drawn boxes the page repeats, with title and body
  *          type, padding, columns and gap) and `navigation` (header, sidebar and
  *          footer, with their most common link and the marked current one). Both
  *          are read before menus are opened and carry `states.hover`.
+ *           Buttons list up to 16 looks instead of 8, a link drawn as a button ranks with
+ *           buttons, and the open page in a menu is not one. Contrast pairs leave out text on
+ *           a gradient or picture and text that cannot be seen, and a state pair mixes in the
+ *           alpha of its text. A chart or syntax token is not elected primary.
  *  1.39.0 — no field changes. BEHAVIOR: a border takes its color and style from a
  *          side that is drawn, `breakpoints` reads em, rem, decimals, range syntax and nested
  *          rules, an animation keeps its whole easing, and `siteName` on a subpage is the site,

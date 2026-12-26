@@ -257,6 +257,7 @@ export async function extractColors(page) {
       if (typeof n === 'string' && /^#[0-9a-f]{6}$/.test(n)) tokenNames.set(n, [...(tokenNames.get(n) || []), name]);
     }
     const tokenHexes = new Set(tokenNames.keys());
+    const forData = (hex) => tokenHexes.has(hex) && tokenNames.get(hex).every((name) => /(^|-)(charts?|syntax|diff|graph|series)(-|$)/i.test(name));
 
     const elements = document.querySelectorAll("*");
     const totalElements = elements.length;
@@ -411,7 +412,7 @@ export async function extractColors(page) {
       const ctaFill = isOpaque(bgColor) || !buttonBox ? bgColor : pseudoFill(el) ?? bgColor;
       const ctaShaped = (context.includes('button') || context.includes('btn') || context.includes('cta') || buttonBox) &&
         isOpaque(ctaFill);
-      const isCta = ctaShaped &&
+      const isCta = ctaShaped && !el.matches('a[aria-current]') &&
         ctaFill !== 'rgb(255, 255, 255)' && ctaFill !== 'rgb(0, 0, 0)' && ctaFill !== 'rgb(239, 239, 239)';
       if (ctaShaped && (ctaFill === 'rgb(0, 0, 0)' || ctaFill === 'rgb(255, 255, 255)')) {
         const n = normalizeColor(ctaFill);
@@ -643,7 +644,7 @@ export async function extractColors(page) {
     // Fallback: pick most chromatic non-gray palette color as primary
     if (!semanticColors.primary && perceptuallyDeduped.length > 0) {
       const best = perceptuallyDeduped
-        .filter(c => c.confidence !== 'low')
+        .filter(c => c.confidence !== 'low' && !forData(c.normalized))
         .map(c => ({ c, chroma: chroma(c.normalized), isToken: tokenHexes.has(c.normalized) }))
         .filter(({ chroma }) => chroma > 0.15)
         // Brand-token provenance is a bonus on top of prominence, not an
@@ -673,7 +674,7 @@ export async function extractColors(page) {
         // high-confidence chromatic accent is not enough; that would demote a
         // deliberately neutral brand identity for an incidental accent.
         const chromatic = perceptuallyDeduped
-          .map((c) => ({ c, ch: chroma(c.normalized), isToken: tokenHexes.has(c.normalized), isCta: ctaPrimaryMap.has(c.normalized) }))
+          .map((c) => ({ c, ch: chroma(c.normalized), isToken: tokenHexes.has(c.normalized) && !forData(c.normalized), isCta: ctaPrimaryMap.has(c.normalized) }))
           .filter((x) => x.ch > 0.25 && (x.isToken || x.isCta))
           .sort((a, b) =>
             ((b.c.count + (b.isToken ? 20 : 0) + (b.isCta ? 20 : 0)) - (a.c.count + (a.isToken ? 20 : 0) + (a.isCta ? 20 : 0)))
@@ -1009,7 +1010,8 @@ export async function extractWcagPairs(page) {
           const s = getComputedStyle(el);
           if (s.display === 'none' || s.visibility === 'hidden' || s.opacity === '0') continue;
           const rect = el.getBoundingClientRect();
-          if (rect.width === 0 || rect.height === 0) continue;
+          if (rect.width === 0 || rect.height === 0 || rect.right <= 0 || rect.bottom + scrollY <= 0) continue;
+          if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
           if (isExempt(el)) continue;
           const fgRgba = parseRgba(s.color);
           if (!fgRgba || fgRgba.a < 0.1) continue;
