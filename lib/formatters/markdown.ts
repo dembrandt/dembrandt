@@ -310,7 +310,7 @@ function buildComponentTokens(result, colorRoles, roundedTokens) {
 
   list(result.components?.cards).forEach((card, i) => add(i ? `card-${i + 1}` : 'card', { look: { ...card.states?.default, color: card.title?.color }, states: card.states }));
   for (const nav of list(result.components?.navigation)) {
-    if (/^(header|sidebar|footer)$/.test(nav.region)) add(nav.region, { look: { backgroundColor: nav.backgroundColor, color: nav.states?.default?.color }, height: nav.region === 'header' ? nav.box?.height : null });
+    if (/^(header|sidebar|footer)$/.test(nav.region)) add(nav.region, { look: { backgroundColor: nav.backgroundImage ? null : nav.backgroundColor, color: nav.states?.default?.color }, height: nav.region === 'header' ? nav.box?.height : null });
   }
 
   const input = firstInput(result.components?.inputs);
@@ -342,6 +342,10 @@ function visibleButtons(result, colorRoles) {
     .map((button) => ({ look: button.states?.default ?? button, height: button.box?.height ?? button.height, states: button.states, label: plainLabel(button.text) }))
     .filter(({ look }) => solidFill(look) || look.backgroundImage && css(look.backgroundImage) || drawnBorder(look.border))
     .sort((a, b) => rank(a) - rank(b));
+}
+
+function background(look) {
+  return look.backgroundImage === 'image' ? 'a picture' : css(look.backgroundImage) || solidFill(look);
 }
 
 function solidFill(look) {
@@ -611,7 +615,7 @@ function buildComponentsSection(result, colorRoles) {
     const parts = [
       ['height', nav.region !== 'footer' && Number.isFinite(nav.box?.height) && nav.box.height < 300 && `${nav.box.height}px`],
       ['width', nav.region === 'sidebar' && Number.isFinite(nav.box?.width) && `${nav.box.width}px`],
-      ['background', solidFill(nav)],
+      ['background', background(nav)],
       ['border', css(nav.border)],
       ['shadow', shadow(nav.boxShadow).replace(/^none$/, '')],
       ['position', /^(sticky|fixed)$/.test(nav.position) && nav.position],
@@ -629,7 +633,7 @@ function buildComponentsSection(result, colorRoles) {
     const look = card.states?.default ?? {};
     const parts = [
       ['radius', radiusText(look.borderRadius)],
-      ['background', solidFill(look)],
+      ['background', background(look)],
       ['border', drawnBorder(look.border) && css(look.border)],
       ['shadow', shadow(look.boxShadow).replace(/^none$/, '')],
       ['padding', css(look.padding)],

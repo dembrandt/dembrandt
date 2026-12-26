@@ -1300,6 +1300,8 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       for (const [role, ev] of Object.entries(darkModeColors.semanticEvidence ?? {})) {
         if (darkModeColors.semantic[role]) (colors.semanticEvidence ??= {})[role] = ev;
       }
+      cards.splice(0, cards.length, ...await extractCards(page));
+      navigation.splice(0, navigation.length, ...await extractNavigation(page));
       buttons.push(...darkModeButtons.map((btn) => ({ ...btn, source: "dark-mode" })));
       links.push(...darkModeLinks.map((link) => ({ ...link, source: "dark-mode" })));
 
@@ -1365,11 +1367,16 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     if (options.wcag) {
       spinner.start("Analyzing WCAG contrast pairs...");
       try {
-        const { gradeContrast, isLargeScale, passesAA, toHexColor } = await import('../colors.js');
+        const { gradeContrast, isLargeScale, passesAA } = await import('../colors.js');
+        const { parseCssColor, serializeHex } = await import('../color-parse.js');
 
         function calcPair(fgRaw: string, bgRaw: string, extra: Partial<WcagPair> = {}): WcagPair | null {
-          const fg = toHexColor(fgRaw) || fgRaw;
-          const bg = toHexColor(bgRaw) || bgRaw;
+          const back = parseCssColor(bgRaw);
+          const text = parseCssColor(fgRaw);
+          if (!back || !text || back.a < 0.999) return null;
+          const mix = (over: number, under: number) => over * text.a + under * (1 - text.a);
+          const bg = serializeHex(back);
+          const fg = serializeHex({ r: mix(text.r, back.r), g: mix(text.g, back.g), b: mix(text.b, back.b), a: 1 });
           if (!fg || !bg || fg === bg) return null;
           const large = extra.fontSize === undefined ? undefined : isLargeScale(extra.fontSize, extra.fontWeight ?? 400);
           const graded = gradeContrast(fg, bg, large);

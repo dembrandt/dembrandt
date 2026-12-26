@@ -9,8 +9,8 @@ export async function elementsOf(entry: object): Promise<JSHandle<Element[]> | n
   return at ? at.groups.evaluateHandle((groups, index) => groups[index], at.index) : null;
 }
 
-export async function remember<T>(result: JSHandle<{ data: T; els: Element[][] }>, entries: (data: T) => object[]): Promise<T> {
-  const data = await result.evaluate((r) => r.data) as T;
+export async function remember<T>(result: JSHandle<{ data: T; els: Element[][] }>, entries: (data: T) => object[], clean: (data: T) => T = (data) => data): Promise<T> {
+  const data = clean(await result.evaluate((r) => r.data) as T);
   const groups = await result.evaluateHandle((r) => r.els);
   entries(data).forEach((entry, index) => found.set(entry, { groups, index }));
   return data;

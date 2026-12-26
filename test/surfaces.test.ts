@@ -66,3 +66,45 @@ test('a header of two bars has the colour behind its links', { timeout: 60_000 }
 test('a page without cards or navigation has none', { timeout: 60_000 }, async () => {
   assert.deepEqual(await measured('<main><h1>Hello</h1><p>Only text on this page.</p></main>'), { cards: [], navigation: [] });
 });
+
+const row = (item: (n: number) => string) => `<div style="display:grid;grid-template-columns:repeat(3,300px);gap:20px">${[1, 2, 3].map(item).join('')}</div>`;
+
+test('a very long menu is still read', { timeout: 60_000 }, async () => {
+  const { navigation } = await measured(`<body style="margin:0"><nav style="width:240px">${Array.from({ length: 700 }, (_, i) => `<a href="/${i}" style="display:block;height:20px;margin-bottom:4px">Item ${i}</a>`).join('')}</nav>`);
+  assert.deepEqual([navigation[0]?.region, navigation[0]?.links, navigation[0]?.gap], ['sidebar', 700, '4px']);
+});
+
+test('a painted gradient is reported instead of the color behind it', { timeout: 60_000 }, async () => {
+  const { cards, navigation } = await measured(`<body style="margin:0"><header style="height:60px;background:linear-gradient(#712cf9,#7735f9)"><a href="/a" style="color:#fff">Docs</a> <a href="/b" style="color:#fff">Blog</a></header>
+    ${row((n) => `<div style="padding:20px;background:linear-gradient(#eee,#ddd)"><p>Card number ${n} with text</p></div>`)}`);
+  assert.equal(navigation[0].backgroundColor, null);
+  assert.match(navigation[0].backgroundImage ?? '', /^linear-gradient/);
+  assert.match(cards[0]?.states.default.backgroundImage ?? '', /^linear-gradient/);
+});
+
+test('the title of a card is read from the link inside the heading', { timeout: 60_000 }, async () => {
+  const { cards } = await measured(row((n) => `<div style="border:1px solid #ccc;padding:20px"><h3 style="color:#212b32"><a href="/${n}" style="color:#005eb8;font-size:19px">Title ${n}</a></h3><p>Some longer text here.</p></div>`));
+  assert.deepEqual([cards[0].title?.color, cards[0].title?.fontSize], ['rgb(0, 94, 184)', '19px']);
+});
+
+test('stacked cards far apart have no gap, and an underline is not a whole-card link', { timeout: 60_000 }, async () => {
+  const { cards } = await measured(`<style>.c{width:400px;height:80px;padding:20px;border:1px solid #ccc} a{position:relative} a::after{content:"";position:absolute;left:0;bottom:0;height:1px;width:100%;background:red}</style>
+    ${[1, 2].map((n) => `<div class="c"><a href="/${n}">Read about number ${n}</a></div><p style="height:300px">Between</p>`).join('')}`);
+  assert.deepEqual([cards[0].count, cards[0].gap, cards[0].isLink], [2, null, false]);
+});
+
+test('the open page is found by its class and never in a hidden link or the logo', { timeout: 60_000 }, async () => {
+  const bar = (inside: string) => measured(`<body style="margin:0"><header style="height:60px">${inside}<a href="/b">Blog</a> <a href="/c">Shop</a></header>`).then(({ navigation }) => navigation[0].current);
+  assert.equal(await bar('<a href="/x" aria-current="page" style="display:none">Hidden</a>'), null);
+  assert.equal(await bar('<a href="/" aria-current="page"><svg width="9" height="9"></svg>Brand</a>'), null);
+  assert.equal((await bar('<li class="menu-item menu-item-selected" style="background:#e6f4ff"><a href="/d" style="color:#1677ff">Docs</a></li>'))?.backgroundColor, 'rgb(230, 244, 255)');
+});
+
+test('a page cannot put text or control codes where a measurement belongs', { timeout: 60_000 }, async () => {
+  const page = await browser.newPage();
+  await page.setContent(`<header style="height:60px"><a href="/a">One</a> <a href="/b">Two</a></header><script>Math.round = () => '\x1b[31mrun this'</script>`);
+  const [header] = await extractNavigation(page);
+  await page.close();
+  assert.deepEqual(header.box, { width: 0, height: 0 });
+  assert.doesNotMatch(JSON.stringify(header), /\\u001b/);
+});

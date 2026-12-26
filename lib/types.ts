@@ -340,7 +340,9 @@ export interface CardStyle {
 export interface NavigationStyle {
   region: 'header' | 'sidebar' | 'footer';
   box: { width: number; height: number };
-  backgroundColor: string;
+  backgroundColor: string | null;
+  /** What is painted over the color: the gradient, or "image". */
+  backgroundImage?: string;
   border: string | null;
   boxShadow: string | null;
   position: string;
@@ -358,9 +360,9 @@ export interface Components {
   inputs: { text?: InputStyle[] } | InputStyle[];
   links: LinkStyle[];
   badges: { all?: BadgeStyle[]; byVariant?: Record<string, BadgeStyle[]> } | BadgeStyle[];
-  /** 1.38+ */
+  /** 1.40+ */
   cards?: CardStyle[];
-  /** 1.38+ */
+  /** 1.40+ */
   navigation?: NavigationStyle[];
 }
 

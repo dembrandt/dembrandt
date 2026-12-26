@@ -973,6 +973,7 @@ export async function extractWcagPairs(page) {
         while (node && node.tagName !== 'HTML' && alphaRem > 0.001) {
           try {
             const rgba = parseRgba(getComputedStyle(node).backgroundColor);
+            if (getComputedStyle(node).backgroundImage !== 'none' && !(rgba && rgba.a >= 0.999 && node === document.body)) return null;
             if (rgba && rgba.a > 0.001) { layers.push(rgba); alphaRem *= (1 - rgba.a); }
           } catch { /* skip stale node */ }
           node = node.parentElement;
@@ -1013,6 +1014,7 @@ export async function extractWcagPairs(page) {
           const fgRgba = parseRgba(s.color);
           if (!fgRgba || fgRgba.a < 0.1) continue;
           const bgRgb = effectiveBackground(el);
+          if (!bgRgb) continue;
           // Text with alpha composites over the background too.
           const effR = fgRgba.a >= 0.999 ? fgRgba.r : fgRgba.r * fgRgba.a + bgRgb.r * (1 - fgRgba.a);
           const effG = fgRgba.a >= 0.999 ? fgRgba.g : fgRgba.g * fgRgba.a + bgRgb.g * (1 - fgRgba.a);

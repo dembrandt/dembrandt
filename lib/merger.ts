@@ -222,10 +222,10 @@ function fingerprintComponent(c) {
   ].join('|');
 }
 
-function mergeComponentArray(arrays) {
+function mergeComponentArray(arrays, keyOf = fingerprintComponent) {
   const map = new Map();
   arrays.flat().forEach(item => {
-    const key = fingerprintComponent(item);
+    const key = keyOf(item);
     if (!map.has(key)) {
       map.set(key, { ...item, count: item.count || 1 });
     } else {
@@ -292,7 +292,7 @@ function mergeComponents(results) {
     inputs:  mergeComponentGroups(results.map(r => r.components?.inputs).filter(Boolean)),
     links:   mergeComponentArray(results.map(r => r.components?.links || [])),
     badges:  mergeComponentGroups(results.map(r => r.components?.badges).filter(Boolean)),
-    cards:   mergeComponentArray(results.map(r => r.components?.cards || [])),
+    cards:   mergeComponentArray(results.map(r => r.components?.cards || []), (c) => `${fingerprintComponent(c)}|${c.states?.default?.boxShadow}`).slice(0, 12),
     navigation: mergeNavigation(results),
   };
 }

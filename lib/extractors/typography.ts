@@ -439,7 +439,7 @@ export async function extractTypography(page) {
       if (lineHeight !== 'normal') {
         const lhNum = parseFloat(lineHeight);
         if (lineHeight.includes('px')) {
-          lineHeightValue = (lhNum / size).toFixed(2);
+          lineHeightValue = lhNum > 0 && size > 0 ? (lhNum / size).toFixed(2) : null;
         } else {
           lineHeightValue = lhNum.toFixed(2);
         }
