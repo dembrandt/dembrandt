@@ -1,5 +1,6 @@
 import type { JSHandle, Page } from 'playwright-core';
 import { CONTROL_BOX_SOURCE } from './control-box.js';
+import { LABEL } from './label.js';
 
 const found = new WeakMap<object, { groups: JSHandle<Element[][]>; index: number }>();
 
@@ -17,12 +18,40 @@ export async function remember<T>(result: JSHandle<{ data: T; els: Element[][] }
 }
 
 export async function extractButtonStyles(page: Page): Promise<any[]> {
-  return remember(await page.evaluateHandle(({ controlBoxSource }) => {
+  return remember(await page.evaluateHandle(({ controlBoxSource, labelSource }) => {
     const controlBox = new Function(controlBoxSource + '\nreturn controlBox;')();
+    const { deepest, familyName } = new Function(labelSource + '\nreturn { deepest, familyName };')();
     // Only real interactive buttons — not tabs, menus, dropdowns
-    const candidates = Array.from(document.querySelectorAll(
-      'button, a[href], [role="button"]'
-    ));
+    const isShadow = (root: Node | null): root is ShadowRoot => root?.nodeType === 11;
+    const inTree = (root: Document | ShadowRoot): Element[] => {
+      const all = [...root.querySelectorAll('button, a[href], [role="button"]')];
+      for (const el of root.querySelectorAll('*')) try { if (isShadow(el.shadowRoot)) all.push(...inTree(el.shadowRoot)); } catch { /* an element can redefine shadowRoot */ }
+      return all;
+    };
+    // Pattern libraries show their buttons in frames with an address on the site. Ads and chats write into a frame without one.
+    const frames = [...document.querySelectorAll('iframe[src]')].flatMap((frame: HTMLIFrameElement) => {
+      try {
+        const address = new URL(frame.getAttribute('src')!, location.href);
+        const own = address.origin === location.origin && !/consent|cookie|captcha|chat/i.test(`${address.pathname} ${frame.id} ${frame.className}`);
+        return own && frame.contentDocument && frame.getBoundingClientRect().height > 0 && frame.checkVisibility() ? [frame.contentDocument] : [];
+      } catch { return []; }
+    }).slice(0, 12);
+    const candidates = [document, ...frames].flatMap((root) => { try { return inTree(root); } catch { return []; } });
+    /** The element that holds the shadow tree or the frame this one is in. */
+    const holder = (el: Element): Element | null => {
+      const root = el.getRootNode();
+      return root === document ? null : isShadow(root) ? root.host : (root as Document).defaultView?.frameElement ?? null;
+    };
+    const within = (el: Element | null, selector: string): boolean => !!el && (!!el.closest(selector) || within(holder(el), selector));
+    /** A chat button, a notice or a hidden frame: something laid over the page and not a part of it. */
+    const overlaid = (el: Element): boolean => {
+      if (within(el, 'dialog, [role="dialog"], [role="alertdialog"]')) return true;
+      for (let n: Element | null = el; n; n = n.parentElement ?? holder(n)) {
+        const s = getComputedStyle(n);
+        if (s.opacity === '0' || s.position === 'fixed' && n.getBoundingClientRect().bottom > innerHeight / 2) return true;
+      }
+      return false;
+    };
 
     const splitTopLevel = (value, sep) => {
       const parts = [];
@@ -58,6 +87,7 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
         const apart = !letter && box !== el && getComputedStyle(box).display !== 'inline';
         text += apart ? ` ${node.textContent} ` : node.textContent;
       }
+      if (!text.trim()) text = [...el.querySelectorAll('slot')].flatMap((slot) => slot.assignedNodes({ flatten: true }).map((node) => (node.nodeType === 3 ? node.textContent : (node as HTMLElement).innerText) ?? '')).join(' ');
       return text.trim().replace(/\s+/g, ' ');
     };
 
@@ -74,9 +104,11 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
         // Skip nav/menu context elements
         const role = el.getAttribute('role');
         if (['tab', 'menuitem', 'option', 'switch', 'treeitem'].includes(role)) continue;
-        if (el.closest('[role="tablist"], [role="menu"], [role="menubar"], nav, footer')) continue;
+        if (within(el, '[role="tablist"], [role="menu"], [role="menubar"], nav, footer')) continue;
+        if (holder(el) && overlaid(el)) continue;
+        const framed = el.ownerDocument !== document;
         const isLink = el.tagName === 'A';
-        if (isLink && (el.matches('[aria-current]:not([aria-current="false"])') || el.closest('aside'))) continue;
+        if (isLink && (el.matches('[aria-current]:not([aria-current="false"])') || within(el, 'aside'))) continue;
 
         // Must have a visible background or border — not just inherited
         const bg = computed.backgroundColor;
@@ -124,7 +156,7 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
         if (rect.width < 40 || rect.width > 600) continue;
 
         // Prefer above-the-fold
-        const aboveFold = rect.top < window.innerHeight;
+        const aboveFold = !framed && rect.top < window.innerHeight;
 
         // Score by prominence
         let score = 0;
@@ -133,7 +165,7 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
         if (hasBackground) score += 20;
         if (hasBorder && !hasBackground) score += 10;
         if (aboveFold) score += 15;
-        if (rect.top < 300) score += 10;
+        if (!framed && rect.top < 300) score += 10;
 
         // Skip buttons with no visible text
         const text = visibleText(el);
@@ -142,19 +174,23 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
         // Skip fully transparent backgrounds with no border (ghost-only inherited bg)
         if (!hasBackground && !hasBorder) continue;
 
+        const label = getComputedStyle(deepest(el));
         results.push({
           el,
+          framed,
           score,
+          own: `${computed.color}|${computed.fontSize}`,
           state: {
             backgroundColor: bg,
             backgroundImage: gradient,
-            color: computed.color,
+            color: isTransparent(label.color) ? computed.color : label.color,
             padding: computed.padding,
             borderRadius: computed.borderRadius,
             border: `${computed.borderWidth} ${computed.borderStyle} ${computed.borderColor}`,
             boxShadow: computed.boxShadow !== 'none' ? computed.boxShadow : undefined,
-            fontSize: computed.fontSize,
-            fontWeight: computed.fontWeight,
+            fontFamily: familyName(label.fontFamily.split(',')[0].replace(/["']/g, '').trim()),
+            fontSize: label.fontSize,
+            fontWeight: label.fontWeight,
           },
           box: controlBox(computed, rect.height),
           text: text.slice(0, 40),
@@ -163,14 +199,14 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
     }
 
     // Sort by score, deduplicate by visual fingerprint
-    results.sort((a, b) => b.score - a.score);
+    results.sort((a, b) => Number(a.framed) - Number(b.framed) || b.score - a.score);
 
     const seen = new Map();
     const unique = [];
     const els = [];
     for (const r of results) {
       const s = r.state;
-      const key = `${s.backgroundColor}|${s.backgroundImage}|${s.color}|${s.borderRadius}|${s.border}|${s.padding}|${s.fontSize}`;
+      const key = `${s.backgroundColor}|${s.backgroundImage}|${r.own}|${s.borderRadius}|${s.border}|${s.padding}`;
       if (seen.has(key)) els[seen.get(key)]?.push(r.el);
       else if (unique.length < 16) {
         seen.set(key, unique.length);
@@ -182,13 +218,15 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
           box: r.box,
           text: r.text,
           confidence: r.score >= 40 ? 'high' : 'medium',
+          ...(r.framed && { source: 'frame' }),
         });
       }
     }
     unique.forEach((entry, i) => { if (els[i].every((el) => el.matches(':disabled, [aria-disabled="true"]'))) entry.disabled = true; });
 
-    return { data: unique, els };
-  }, { controlBoxSource: CONTROL_BOX_SOURCE }), (data) => data);
+    // The pointer works in the coordinates of the page, not of a frame.
+    return { data: unique, els: els.map((group) => group.filter((el) => el.ownerDocument === document)) };
+  }, { controlBoxSource: CONTROL_BOX_SOURCE, labelSource: LABEL }), (data) => data);
 }
 
 export async function extractInputStyles(page: Page): Promise<any> {

@@ -19,6 +19,9 @@ import { attachDom } from '../dom/sidecar.js';
 import { extractWcagPairs, bindContrastToPalette } from './colors.js';
 import { SCHEMA_VERSION } from '../version.js';
 import { hslChroma } from '../colors.js';
+import { followPrimary, settlePrimary } from './primary.js';
+
+const onPage = <T>(buttons: T[]): T[] => buttons.filter((button) => (button as { source?: string }).source !== 'frame');
 import { buildContextOptions, describeContext, parseCookies, parseHeader, parseScreenSize, DEFAULT_LOCALE } from './context-config.js';
 import {
   loadAuthSession,
@@ -1009,6 +1012,8 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       }
     } catch (e) { degraded.push('svg-logo-colors'); console.log(color.warning('  ! SVG logo color injection: failed (continuing)')); }
 
+    try { settlePrimary(colors, onPage(buttons)); } catch { degraded.push('primary'); }
+
     // Inject chromatic gradient stop colours as low-confidence palette entries.
     // Brand gradients (CTA / hero fills) hide real brand colours that never
     // surface as a flat backgroundColor, so the flat-colour palette misses them
@@ -1295,6 +1300,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       const darkModeButtons = await extractButtonStyles(page);
       const darkModeLinks = await extractLinkStyles(page);
 
+      settlePrimary(darkModeColors, onPage(darkModeButtons));
       const mergedPalette = [...colors.palette];
       darkModeColors.palette.forEach((darkColor) => {
         const isDuplicate = mergedPalette.some((c) => c.normalized === darkColor.normalized);
@@ -1305,9 +1311,10 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       for (const [role, ev] of Object.entries(darkModeColors.semanticEvidence ?? {})) {
         if (darkModeColors.semantic[role]) (colors.semanticEvidence ??= {})[role] = ev;
       }
+      followPrimary(colors);
       cards.splice(0, cards.length, ...await extractCards(page));
       navigation.splice(0, navigation.length, ...await extractNavigation(page));
-      buttons.push(...darkModeButtons.map((btn) => ({ ...btn, source: "dark-mode" })));
+      buttons.push(...darkModeButtons.map((btn) => ({ ...btn, source: btn.source ?? "dark-mode" })));
       links.push(...darkModeLinks.map((link) => ({ ...link, source: "dark-mode" })));
 
       spinner.stop();

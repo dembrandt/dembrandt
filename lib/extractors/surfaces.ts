@@ -1,5 +1,6 @@
 import type { Page } from 'playwright-core';
 import { remember } from './components.js';
+import { LABEL } from './label.js';
 import { PAINTED } from './painted.js';
 import type { CardStyle, NavigationStyle } from '../types.js';
 
@@ -14,22 +15,17 @@ const clean = (value: unknown, numbers = false): unknown =>
       : numbers ? Number(value) || 0 : plain(value);
 
 /** Runs in the page, so it must stay self-contained. */
-const SHARED = `${PAINTED}
+const SHARED = `${PAINTED}${LABEL}
   const clear = (c) => !c || c === 'transparent' || /[,\\/]\\s*0(\\.0+)?\\)$/.test(c) && /^(rgba|[a-z-]+\\(.*\\/)/.test(c);
-  const shown = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   const textLook = (el) => {
     const s = getComputedStyle(el);
-    return { fontFamily: s.fontFamily.split(',')[0].replace(/["']/g, '').trim(), fontSize: s.fontSize, fontWeight: s.fontWeight, color: s.color };
+    return { fontFamily: familyName(s.fontFamily.split(',')[0].replace(/["']/g, '').trim()), fontSize: s.fontSize, fontWeight: s.fontWeight, color: s.color };
   };
-  const words = (el) => (el.innerText || '').trim().replace(/\\s+/g, ' ');
   const line = (s, side) => parseFloat(s['border' + side + 'Width']) > 0 && s['border' + side + 'Style'] !== 'none' && !clear(s['border' + side + 'Color'])
     ? s['border' + side + 'Width'] + ' ' + s['border' + side + 'Style'] + ' ' + s['border' + side + 'Color'] : null;
   const drawnShadow = (s) => s.boxShadow !== 'none' && s.boxShadow.split(/,(?![^(]*\\))/).some((l) => !clear((l.match(/[a-z-]+\\([^)]*\\)/) || [''])[0])) ? s.boxShadow : null;
   const behind = (el) => { for (let n = el; n; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (!clear(c)) return c; } return 'rgb(255, 255, 255)'; };
   const image = (el) => paintedImage(el)?.image ?? null;
-  // Words for screen readers only, and icon names set in an icon font, are not what a reader sees.
-  const seen = (el) => shown(el) && el.getBoundingClientRect().width > 2 && !/icon|symbol|awesome|glyph/i.test(getComputedStyle(el).fontFamily.split(',')[0]);
-  const deepest = (el) => { let n = el; for (let next = n; next; next = [...n.children].find((c) => seen(c) && words(c).length > words(n).length * 0.8)) n = next; return n; };
   const most = (list, key) => { const n = new Map(); for (const x of list) { const k = key(x); n.set(k, [...(n.get(k) || []), x]); } return [...n.values()].sort((a, b) => b.length - a.length)[0] || []; };
 `;
 
@@ -134,13 +130,16 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
     const top = (el: Element) => el.getBoundingClientRect().top + scrollY;
     const all = (selector: string) => [...document.querySelectorAll(selector)].filter((el) => shown(el) && !el.closest('dialog, [role="dialog"]')) as HTMLElement[];
 
+    // A cookie notice can push the page's own header down.
+    const own = all('header, [role="banner"]').find((el) => !el.closest('main, article, section'));
     const bars = all('header, nav, [role="banner"], [role="navigation"]').map((el) => {
       let bar = el;
       while (bar.parentElement && bar.parentElement !== document.body && bar.getBoundingClientRect().width < innerWidth * 0.95 && bar.parentElement.getBoundingClientRect().height <= 200) bar = bar.parentElement;
       return bar;
     }).filter((el) => {
       const b = el.getBoundingClientRect();
-      return top(el) < 200 && b.width >= innerWidth * 0.6 && b.height >= 32 && b.height <= 200 && [...el.querySelectorAll('a[href], button')].filter(inSight).length > (el.matches('header, [role="banner"]') && !el.closest('main, article, section') ? 0 : 1);
+      const pushed = own && el.contains(own) && top(el) < innerHeight / 2 && !el.querySelector('h1') && linksIn(el).length > 1;
+      return (top(el) < 200 || pushed) && b.width >= innerWidth * 0.6 && b.height >= 32 && b.height <= 200 && [...el.querySelectorAll('a[href], button')].filter(inSight).length > (el.matches('header, [role="banner"]') && !el.closest('main, article, section') ? 0 : 1);
     });
     const header = bars.sort((a, b) => linksIn(b).length - linksIn(a).length || a.getBoundingClientRect().height - b.getBoundingClientRect().height)[0];
     // A header can be several bars on top of each other. A row is what the last full-width box paints there.
@@ -187,7 +186,13 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
       const b = el.getBoundingClientRect();
       return !header?.contains(el) && b.width >= 120 && b.width <= 400 && b.height >= 240 && b.left < innerWidth * 0.35 && !el.closest('footer') && linksIn(el).length > 3;
     }).sort((a, b) => linksIn(b).length - linksIn(a).length)[0];
-    const footer = all('footer, [role="contentinfo"]').filter((el) => el.getBoundingClientRect().width >= innerWidth * 0.6 && !el.closest('article')).pop();
+    const wide = (el: Element) => el.getBoundingClientRect().width >= innerWidth * 0.6 && !el.closest('article');
+    const last = (el: Element) => top(el) > innerHeight / 2 && top(el) + el.getBoundingClientRect().height > document.documentElement.scrollHeight - 8 &&
+      !/fixed|sticky/.test(getComputedStyle(el).position) && !el.closest('main, section, blockquote, figure');
+    const nameOf = (el: Element) => `${el.id} ${el.getAttribute('class') ?? ''}`;
+    const footer = all('footer, [role="contentinfo"]').filter((el) => wide(el) && (linksIn(el).length || last(el) && (words(el) || el.querySelector('a[href]')))).pop()
+      ?? all('[class*="footer" i], [id*="footer" i]').find((el) => wide(el) && last(el) && !/card|modal|dialog|cookie|consent|with-/i.test(nameOf(el)) &&
+        el.getBoundingClientRect().height <= innerHeight * 1.2 && !el.querySelector('main, article, h1') && linksIn(el).length > 1);
 
     const describe = (region: string, el: HTMLElement) => {
       const links = linksIn(el);
@@ -235,7 +240,7 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
       };
     };
     const found = ([['header', header], ['sidebar', sidebar], ['footer', footer]] as [string, HTMLElement | undefined][])
-      .filter(([, el]) => el).map(([region, el]) => describe(region, el!)).filter(({ els, data }) => els.length || data.region === 'header');
+      .filter(([, el]) => el).map(([region, el]) => describe(region, el!)).filter(({ els, data }) => els.length || data.region !== 'sidebar');
     return { data: found.map((n) => n.data), els: found.map((n) => n.els) };
   }, { shared: SHARED }), (data) => data, (data) => {
     const safe = checked(data) as unknown;
