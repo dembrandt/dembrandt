@@ -6,14 +6,15 @@ import { within } from './within.js';
  * closed shadow roots, and lets them all through until it is switched on. Forms with method="dialog" only close a dialog.
  */
 function guardForms(active: boolean): void {
-  type Guard = { on: boolean; refuse(event: Event): void };
+  type Guard = { on: boolean; refuse(event: Event): void; listen(): void };
   const key = Symbol.for('dembrandt.formGuard');
   const guardOf = (view: Window | null | undefined) => (view as unknown as Record<symbol, Guard | undefined> | null | undefined)?.[key];
   const install = (): Guard => {
     const { addEventListener } = EventTarget.prototype;
     const listen = (target: EventTarget, type: string, heard: (event: Event) => void) => { Reflect.apply(addEventListener, target, [type, heard, true]); };
-    // Holds for a form from another frame, and for one with a field named after a property.
-    const isForm = (el: unknown): el is HTMLFormElement => Object.prototype.toString.call(el) === '[object HTMLFormElement]';
+    // The browser's own getter throws for anything but a form. It takes a form from another frame, and a page cannot fool it.
+    const { get: formOnly } = Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, 'noValidate')!;
+    const isForm = (el: unknown): el is HTMLFormElement => { try { Reflect.apply(formOnly!, el, []); return true; } catch { return false; } };
     const read = (el: Element | null | undefined, name: string): string | null => el ? Element.prototype.getAttribute.call(el, name) : null;
     const closesDialog = (form: Element, button?: Element | null): boolean =>
       (read(button, 'formmethod') ?? read(form, 'method') ?? '').toLowerCase() === 'dialog';
@@ -28,13 +29,19 @@ function guardForms(active: boolean): void {
         event.stopImmediatePropagation();
         count();
       },
+      // document.open() takes every listener off the window. One that is still there is not added twice.
+      listen() {
+        listen(window, 'submit', guard.refuse);
+        listen(window, 'click', hearOpenRoots);
+        const { navigation } = window as unknown as { navigation?: EventTarget };
+        if (navigation) listen(navigation, 'navigate', refuseNavigation);
+      },
     };
-    listen(window, 'submit', guard.refuse);
     // A submit inside a shadow root never reaches the window.
     const hear = (root: ShadowRoot | null): void => { if (root) listen(root, 'submit', (event) => guardOf(root.ownerDocument.defaultView)?.refuse(event)); };
-    listen(window, 'click', (event) => {
+    const hearOpenRoots = (event: Event): void => {
       if (guard.on) for (const node of event.composedPath()) if (node instanceof ShadowRoot) hear(node);
-    });
+    };
     // A proxy keeps the name, the arguments and the errors of the original.
     Element.prototype.attachShadow = new Proxy(Element.prototype.attachShadow, {
       apply(original, host, args) {
@@ -60,18 +67,18 @@ function guardForms(active: boolean): void {
       });
     }
     // The browser names the element behind a navigation, also from inside a closed root.
-    const { navigation } = window as unknown as { navigation?: EventTarget };
-    if (navigation) listen(navigation, 'navigate', (event) => {
+    const refuseNavigation = (event: Event): void => {
       const source = (event as unknown as { sourceElement?: { form?: unknown } }).sourceElement;
       if (!guard.on || !isForm(source) && !isForm(source?.form)) return;
       event.preventDefault();
       count();
-    });
+    };
     return guard;
   };
   let guard = guardOf(window);
   if (!guard) Object.defineProperty(window, key, { value: guard = install() });
   if (active) guard.on = true;
+  guard.listen();
 }
 
 /** Before the first page loads, so that no script of the page can come first. */
