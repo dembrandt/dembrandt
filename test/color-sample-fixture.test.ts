@@ -122,3 +122,12 @@ test('boxes of one size in a few fills are the design, not a chart', async () =>
   const palette = await paletteOf(page_(hero() + wrapped([...fills, ...fills, ...fills, ...fills])));
   assert.deepEqual(fills.filter((hex) => !palette.includes(hex)), []);
 });
+
+const cards = (fills: string[], tag = 'div', style = '') => fills.map((fill) => `<div><${tag} style="display:block;background:${fill};width:300px;height:60px;${style}">Name</${tag}></div>`).join('');
+for (const [what, html] of [
+  ['a brand on every second card of a grid', cards(manyFills(12).flatMap((fill) => ['#d4145a', fill]))],
+  ['a brand button the size of many category buttons', cards(['#d4145a', '#d4145a', '#d4145a', ...manyFills(12)], 'button')],
+  ['names in the brand colour on pale cards', cards(manyFills(12), 'div', 'color:#d4145a;border:1px solid #d4145a').replaceAll('<div><div', '<div class="card"><div class="card-name"')],
+]) test(`a colour chart does not swallow ${what}`, async () => {
+  assert.ok((await paletteOf(page_(html + '<p>Plain copy.</p>'.repeat(60)))).includes('#d4145a'));
+});

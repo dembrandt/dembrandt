@@ -19,11 +19,12 @@ export class PageBlockedError extends Error {
 }
 
 const MISSING = String.raw`((sorry, )?(this |the )?page (could |can ?|was |is |does )?not( be)? (found|exist)|(sorry, )?(this |the )?page (couldn|can|doesn)[’']t (be found|exist)|not found)`;
-const ERROR_TITLE = new RegExp(String.raw`^(oops[!.,]?\s*)?(${MISSING}|(error\s*)?404(\s*error)?([\s:,.–-]+${MISSING})?)[.!]?$`, 'i');
+const ERROR_TITLE = new RegExp(String.raw`^(oops[!.,]?\s*)?(${MISSING}|(error\s*)?404(\s*error)?([\s:,.–-]+${MISSING})?)( \(404\))?[.!]?$`, 'i');
 
 /** An error page that says so: by its status, or by its title or main heading when the site answers 200. */
 export function isErrorPage(status: number | null, title: string, heading: string): boolean {
-  return (status !== null && status >= 400) || [heading, ...title.split(/\s+[|·•—–-]\s+/)].some((text) => ERROR_TITLE.test(text.trim().replace(/\s+/g, ' ')));
+  // The heading is what the page is about. A title can end in the name of a site or a chapter.
+  return (status !== null && status >= 400) || (heading.trim() ? [heading] : title.split(/\s[|·•—–-]\s/)).some((text) => ERROR_TITLE.test(text.trim().replace(/\s+/g, ' ')));
 }
 
 type Seen = { title: string; empty: boolean; elements: number; challenge: boolean };
@@ -41,7 +42,7 @@ export async function throwIfBlocked(page: Page, status: number | null): Promise
     const shows = (el: Element) => !!el.shadowRoot || (el.getBoundingClientRect().width > 0 &&
       (el.matches('img, svg, canvas, video, input, button, select, textarea') || getComputedStyle(el).backgroundImage !== 'none'));
     return {
-      title: document.title, empty: !document.body?.innerText.trim() && !all.some(shows), elements: all.length,
+      title: document.title.slice(0, 200), empty: !document.body?.innerText.trim() && !all.some(shows), elements: all.length,
       heading: [...document.querySelectorAll('h1')].find((h) => h.checkVisibility())?.innerText.slice(0, 200) ?? '',
       challenge: !!document.querySelector(challengeScripts),
     };

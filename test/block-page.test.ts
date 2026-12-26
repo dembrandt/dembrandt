@@ -81,10 +81,10 @@ test('a page without plain text is read when it shows a form, an image or a shad
   }
 });
 
-for (const [title, heading] of [['Page not found | Acme', ''], ['404', ''], ['Acme', 'Oops! Page not found'], ['Acme', "This page doesn't exist."], ['404: This page could not be found', ''], ['Error 404 - Acme', '']])
+for (const [title, heading] of [['Page not found | Acme', ''], ['404', ''], ['Acme', 'Oops! Page not found'], ['Acme', "This page doesn't exist."], ['404: This page could not be found', ''], ['Error 404 - Acme', ''], ['Acme', 'Page Not Found (404)']])
   test(`an error page that answers 200 is told: ${title} ${heading}`, () => assert.equal(isErrorPage(200, title, heading), true));
 
-for (const [title, heading] of [['Acme', 'Fix "page not found" in your app'], ['How to design a 404 page', '404 page examples'], ['Not Found Records', 'New releases'], ['', '']])
+for (const [title, heading] of [['Acme', 'Fix "page not found" in your app'], ['How to design a 404 page', '404 page examples'], ['Not Found Records', 'New releases'], ['Not Found | Acme docs', 'not-found.js'], ['', '']])
   test(`a page about errors is not one: ${title} ${heading}`, () => assert.equal(isErrorPage(200, title, heading), false));
 
 test('an error status is an error page whatever it says', () => assert.equal(isErrorPage(404, 'Acme', 'Welcome'), true));

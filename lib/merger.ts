@@ -639,6 +639,7 @@ export function mergeResults(results) {
     pages: results.map(r => ({
       url: r.url,
       extractedAt: r.extractedAt,
+      ...(r.meta?.errorPage ? { errorPage: true } : {}),
       ...(r.colors?.rawColors ? { rawColors: r.colors.rawColors } : {}),
       ...(r.voice !== undefined ? { voice: r.voice } : {}),
       ...(r.voiceSkipped ? { voiceSkipped: r.voiceSkipped } : {}),

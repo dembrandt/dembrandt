@@ -308,33 +308,34 @@ export async function extractColors(page) {
     }
 
     // Boxes of one size in many different fills are a chart of colours, wherever each one sits in the tree.
+    // No colour stands out in a chart. Links and buttons are used, not shown.
     const boxKey = (el: Element, rect: DOMRect) => `${el.tagName} ${Math.round(rect.width)} ${Math.round(rect.height)}`;
-    const boxFills = new Map<string, { count: number; fills: Set<string> }>();
+    const boxFills = new Map<string, Map<string, number>>();
     for (const el of elements) {
       const fill = getComputedStyle(el).backgroundColor;
-      if (!isOpaque(toLegacy(fill))) continue;
+      if (!isOpaque(toLegacy(fill)) || el.closest('a, button, [role="button"]')) continue;
       const rect = el.getBoundingClientRect();
       if (!rect.width || !rect.height) continue;
-      const box = boxFills.get(boxKey(el, rect)) ?? { count: 0, fills: new Set() };
-      box.count++;
-      box.fills.add(fill);
-      boxFills.set(boxKey(el, rect), box);
+      const fills = boxFills.get(boxKey(el, rect)) ?? new Map<string, number>();
+      boxFills.set(boxKey(el, rect), fills.set(fill, (fills.get(fill) ?? 0) + 1));
     }
-    const inColorChart = (el: Element, rect: DOMRect) => {
-      const box = boxFills.get(boxKey(el, rect));
-      return !!box && box.fills.size >= 10 && box.fills.size * 3 >= box.count && isOpaque(toLegacy(getComputedStyle(el).backgroundColor));
-    };
+    const charts = new Set([...boxFills].filter(([, fills]) => {
+      const uses = [...fills.values()];
+      const count = uses.reduce((sum, n) => sum + n, 0);
+      return uses.length >= 10 && uses.length * 3 >= count && Math.max(...uses) <= Math.max(2, count * 0.15);
+    }).map(([key]) => key));
+    const inColorChart = (el: Element, rect: DOMRect) => charts.size > 0 && charts.has(boxKey(el, rect)) && !el.closest('a, button, [role="button"]');
 
     // A palette being documented is not a palette being used. Swatch strips,
     // colour labels and code samples paint real pixels that carry no brand
     // intent, and any docs or style-guide page renders them.
     function isColorSample(el: Element, rect: DOMRect) {
-      if (el.closest('code, pre, samp, kbd') || inColorChart(el, rect)) return true;
+      if (el.closest('code, pre, samp, kbd')) return true;
       // Leaves only: textContent on every node of a deep page is quadratic, and
       // a swatch label is never a wrapper.
       if (el.children.length === 0 && colorLiteralRe.test((el.textContent || '').trim())) return true;
 
-      if (rect.width > 200 || rect.height > 200 || !el.parentElement) return false;
+      if (rect.width > 200 || rect.height > 200 || !el.parentElement || el.parentElement.children.length > 300) return false;
 
       // A small solid block beside text that is nothing but a colour value is a
       // swatch wherever the two sit in the tree. The sibling run below only sees
@@ -373,7 +374,7 @@ export async function extractColors(page) {
       const around = [el, el.parentElement, el.parentElement?.parentElement].filter((n) => n && /absolute|fixed/.test(getComputedStyle(n).position));
       const outOfSight = around.some((n) => n.clientWidth === 1 && n.clientHeight === 1 && getComputedStyle(n).overflow !== 'visible') ||
         around.length > 0 && el.matches('a[href^="#"]') && (rect.right + scrollX <= 0 || rect.bottom + scrollY <= 0);
-      const bgColor = outOfSight ? 'rgba(0, 0, 0, 0)' : toLegacy(computed.backgroundColor);
+      const bgColor = outOfSight || inColorChart(el, rect) ? 'rgba(0, 0, 0, 0)' : toLegacy(computed.backgroundColor);
       // `color` inherits, so a wrapper that paints no text still reports one —
       // and for an unstyled <a> that is the browser's default link blue, which
       // then outranks the brand. Read the text colour only off elements that

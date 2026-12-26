@@ -144,7 +144,7 @@ test('buttons in web components and in frames of the same site are found', async
 test('what is laid over the page by a widget, a notice or an ad is not a button of the site', async () => {
   const buttons = await buttonsOf(`${pill('#112233', 'Buy it now')}<acme-chat></acme-chat><acme-notice></acme-notice><iframe srcdoc='${pill('#ff00ff', 'Ad of today')}'></iframe><iframe id="w"></iframe><iframe id="v" src=""></iframe><iframe src="/cookie-notice"></iframe><iframe src="/cmp" title="Cookie consent"></iframe>
     <script>onload=()=>{for(const f of [w,v]){const d=f.contentDocument;d.open();d.write('${pill('#ff00ff', 'Chat with us')}');d.close()}}</script>
-    ${element('acme-chat', `<div style="position:fixed;bottom:0">${pill('#ff0000', 'Ask us')}</div>`)}${element('acme-notice', `<div role="dialog">${pill('#ff0000', 'Accept all')}</div>`)}`);
+    <acme-layer></acme-layer>${element('acme-layer', `<div style="position:fixed;inset:0">We use cookies ${pill('#ff0000', 'Accept them')}</div>`)}${element('acme-chat', `<div style="position:fixed;bottom:0">${pill('#ff0000', 'Ask us')}</div>`)}${element('acme-notice', `<div role="dialog">${pill('#ff0000', 'Accept all')}</div>`)}`);
   assert.deepEqual(buttons.map((b) => b.text), ['Buy it now']);
 });
 

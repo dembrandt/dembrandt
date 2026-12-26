@@ -31,10 +31,11 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
     // Pattern libraries show their buttons in frames with an address on the site. Ads and chats write into a frame without one.
     const frames = [...document.querySelectorAll('iframe[src]')].flatMap((frame: HTMLIFrameElement) => {
       try {
-        const address = new URL(frame.getAttribute('src')!, location.href);
-        const own = address.origin === location.origin && !/consent|cookie|captcha|chat/i.test(`${address.pathname} ${frame.id} ${frame.className} ${frame.title} ${frame.name}`);
+        const src = frame.getAttribute('src')!.trim();
+        const address = new URL(src, location.href);
+        const own = src && address.origin === location.origin && !/consent|cookie|captcha|chat/i.test(`${address.pathname} ${frame.id} ${frame.className} ${frame.title} ${frame.name}`);
         // A frame that a script writes into has the address of the page.
-        return own && frame.contentDocument && frame.contentDocument.URL !== document.URL && frame.getBoundingClientRect().height > 0 && frame.checkVisibility() ? [frame.contentDocument] : [];
+        return own && frame.contentDocument && frame.contentDocument.URL.split('#')[0] !== document.URL.split('#')[0] && frame.getBoundingClientRect().height > 0 && frame.checkVisibility() ? [frame.contentDocument] : [];
       } catch { return []; }
     }).slice(0, 12);
     const candidates = [document, ...frames].flatMap((root) => { try { return inTree(root); } catch { return []; } });
@@ -50,7 +51,7 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
       for (let n: Element | null = el; n; n = n.parentElement ?? holder(n)) {
         const s = getComputedStyle(n);
         const box = n.getBoundingClientRect();
-        if (s.opacity === '0' || s.position === 'fixed' && box.bottom > innerHeight / 2 && box.height < innerHeight * 0.9) return true;
+        if (s.opacity === '0' || s.position === 'fixed' && box.bottom > innerHeight / 2 && (box.height < innerHeight * 0.9 || /cookie|consent/i.test((n.textContent ?? '').slice(0, 3000)))) return true;
       }
       return false;
     };
