@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { chromium, type Browser } from 'playwright';
 import { extractBranding } from '../lib/extractors/index.js';
 import { dismissConsent, removeConsent } from '../lib/extractors/consent.js';
-import { blockFormSubmits } from '../lib/extractors/submit-guard.js';
+import { blockFormSubmits, watchForms } from '../lib/extractors/submit-guard.js';
 
 const spinner = { text: '', start() { return this; }, stop() { return this; }, succeed() { return this; }, fail() { return this; }, warn() { return this; }, info() { return this; } };
 const form = (button: string) => `<form action="/sent" method="post"><input name="q">${button}</form>`;
@@ -26,6 +26,15 @@ const PAGES: Record<string, string> = {
   '/closed-shadow': `<x-menu id="m" aria-expanded="false">Menu</x-menu><script>{const r=m.attachShadow({mode:'closed'});r.innerHTML=${JSON.stringify(form('<button>Go</button>') + '<slot></slot>')};m.onclick=()=>r.querySelector('button').click()}</script>`,
   '/saved-submit': '<script>window.send=HTMLFormElement.prototype.submit</script><form id="f" action="/sent" method="post"></form><button aria-haspopup="true" onclick="send.call(f)">Menu</button>',
   '/closed-consent': `<x-m class="cc-accept">Accept</x-m><script>{const m=document.querySelector('x-m'),r=m.attachShadow({mode:'closed'});r.innerHTML=${JSON.stringify(form('<button>Accept</button>') + '<slot></slot>')};m.onclick=()=>r.querySelector('button').click()}</script>`,
+  '/closed-get': `<x-m class="cc-accept">Accept</x-m><script>{const m=document.querySelector('x-m'),r=m.attachShadow({mode:'closed'});r.innerHTML='<form action="/sent"><button>Accept</button></form><slot></slot>';m.onclick=()=>r.querySelector('button').click()}</script>`,
+  '/closed-ajax': `<x-m class="cc-accept">Accept</x-m><script>{const m=document.querySelector('x-m'),r=m.attachShadow({mode:'closed'});r.innerHTML='<form><button>Accept</button></form><slot></slot>';r.querySelector('form').onsubmit=(e)=>{e.preventDefault();fetch('/sent',{method:'POST'})};m.onclick=()=>r.querySelector('button').click()}</script>`,
+  '/closed-markup': `<x-m class="cc-accept"><template shadowrootmode="closed"><form action="/sent"><button>Accept</button></form><slot></slot></template>Accept</x-m><script>customElements.define('x-m',class extends HTMLElement{constructor(){super();const r=this.attachInternals().shadowRoot;this.onclick=()=>r.querySelector('button').click()}})</script>`,
+  '/first-listener': `<script>addEventListener('submit',(e)=>{e.preventDefault();fetch('/sent',{method:'POST'})},true)</script>${form('<button class="accept-all">Accept</button>')}`,
+  '/saved-new-tab': '<script>window.send=HTMLFormElement.prototype.submit</script><form id="f" action="/sent" target="_blank"></form><button class="accept-all" onclick="send.call(f)">Accept</button>',
+  '/other-realm': `<iframe id="i"></iframe><script>{const f=i.contentDocument.createElement('form');f.action='/sent';f.innerHTML='<button class="accept-all">Accept</button>';document.body.append(f)}</script>`,
+  '/other-realm-root': `<iframe id="i"></iframe><x-m class="cc-accept">Accept</x-m><script>{const m=document.querySelector('x-m'),r=i.contentWindow.Element.prototype.attachShadow.call(m,{mode:'closed'});r.innerHTML='<form><button>Accept</button></form><slot></slot>';r.querySelector('form').onsubmit=(e)=>{e.preventDefault();fetch('/sent',{method:'POST'})};m.onclick=()=>r.querySelector('button').click()}</script>`,
+  '/written-frame': `<iframe id="i" width="600" height="300"></iframe><script>onload=()=>{const d=i.contentDocument;d.open();d.write(${JSON.stringify('<form action="/sent"><button class="accept-all">Accept</button></form>')});d.close()}</script>`,
+  '/own-tag': `<form is="my-form" id="f" action="/sent"><button class="accept-all" type="button" onclick="f.submit()">Accept</button></form><script>customElements.define('my-form',class extends HTMLFormElement{get [Symbol.toStringTag](){return 'MyForm'}},{extends:'form'})</script>`,
   '/two-buttons': `${form('<button id="accept" class="accept agree" onclick="fetch(\'/accept?\' + Math.random())">Accept</button>')}<p>cookies</p><button onclick="fetch('/other')">Continue with Google</button>`,
   '/native-dialog': `<dialog id="d"><form method="dialog"><button aria-label="Close">x</button></form></dialog><script>d.addEventListener('close',()=>fetch('/opened'));d.showModal()</script>`,
   '/plain-menu': form(`<button class="menu-toggle" onclick="fetch('/opened');event.preventDefault()">Menu</button>`),
@@ -53,7 +62,7 @@ for (const path of Object.keys(PAGES)) {
   test(`no form is sent from ${path}`, { timeout: 120_000 }, async () => {
     seen.length = 0;
     await extractBranding(origin + path, spinner, browser, { navigationTimeout: 60000 });
-    assert.ok(!seen.includes('/sent'), seen.join(' '));
+    assert.ok(!seen.some((url) => url.startsWith('/sent')), seen.join(' '));
     if (OPENS.has(path)) assert.ok(seen.includes('/opened'), 'menus and dialogs inside a form still work');
     if (path === '/next-page') assert.ok(seen.includes('/carousel'), 'the click reached the next page');
   });
@@ -99,5 +108,19 @@ test('after a refused consent form nothing else on the page is clicked', { timeo
   await page.waitForTimeout(300);
   assert.equal(seen.filter((url) => url.startsWith('/accept')).length, 1);
   assert.ok(!seen.includes('/other'));
+  await page.context().close();
+});
+
+test('until our own clicks begin, the page sends its forms and its functions look the same', { timeout: 60_000 }, async () => {
+  const page = await browser.newPage();
+  const shape = () => page.evaluate(() => [Element.prototype.attachShadow, HTMLElement.prototype.attachInternals, HTMLFormElement.prototype.submit, HTMLFormElement.prototype.requestSubmit].map((f) => [f.name, f.length, 'prototype' in f].join()));
+  await page.goto(`${origin}/plain`);
+  const before = await shape();
+  await watchForms(page);
+  seen.length = 0;
+  await page.goto(`${origin}/saved-submit`);
+  assert.deepEqual(await shape(), before);
+  await page.evaluate(() => document.forms[0].requestSubmit());
+  await page.waitForURL('**/sent');
   await page.context().close();
 });
