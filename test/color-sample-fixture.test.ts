@@ -127,6 +127,7 @@ const cards = (fills: string[], tag = 'div', style = '') => fills.map((fill) => 
 for (const [what, html] of [
   ['a brand on every second card of a grid', cards(manyFills(12).flatMap((fill) => ['#d4145a', fill]))],
   ['a brand button the size of many category buttons', cards(['#d4145a', '#d4145a', '#d4145a', ...manyFills(12)], 'button')],
+  ['a brand on buttons made of a plain box', cards(['#d4145a', '#d4145a', ...manyFills(12)]).replaceAll('<div><div', '<div><div class="btn"')],
   ['names in the brand colour on pale cards', cards(manyFills(12), 'div', 'color:#d4145a;border:1px solid #d4145a').replaceAll('<div><div', '<div class="card"><div class="card-name"')],
 ]) test(`a colour chart does not swallow ${what}`, async () => {
   assert.ok((await paletteOf(page_(html + '<p>Plain copy.</p>'.repeat(60)))).includes('#d4145a'));

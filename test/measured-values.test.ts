@@ -170,3 +170,14 @@ test('a badge has its font', async () => {
   assert.equal((await extractBadgeStyles(page)).all[0].fontFamily, 'Inter');
   await page.close();
 });
+
+test('an app that fills the window keeps its buttons when it links to a cookie policy', async () => {
+  const page = await browser.newPage();
+  await page.setContent('<acme-app></acme-app>');
+  await page.evaluate(() => {
+    document.querySelector('acme-app')!.attachShadow({ mode: 'open' }).innerHTML =
+      `<div style="position:fixed;inset:0;overflow:auto"><a href="#">Cookie policy</a><button style="background:#123456;color:#fff;padding:10px 20px">Start now</button>${'<p>Plain copy about the product.</p>'.repeat(80)}</div>`;
+  });
+  assert.deepEqual((await extractButtonStyles(page)).map((b: { text: string }) => b.text), ['Start now']);
+  await page.close();
+});
