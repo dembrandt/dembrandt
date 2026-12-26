@@ -455,3 +455,8 @@ test('a gradient button in Tailwind syntax is listed and a pill radius is readab
     backgroundImage: 'linear-gradient(to right in oklab, rgb(1, 2, 3) 0%, rgb(9, 8, 7) 100%)', borderRadius: '3.35544e+07px', color: '#ffffff' } } }] } });
   assert.match(md, /"Go" with radius 9999px, background linear-gradient/);
 });
+
+test('a size shared by links and paragraphs is body text', () => {
+  const md = designMd({ typography: { styles: [textStyle('link', '19px', 40), textStyle('body', '19px', 22), textStyle('body', '31px', 1)] } });
+  assert.match(md, /\*\*Body Md\*\*: Inter, 19px/);
+});

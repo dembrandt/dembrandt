@@ -223,7 +223,9 @@ function textStyles(result) {
     else {
       look.count += count;
       look.caps += caps;
-      if (title || role.startsWith('headline') && !look.role.startsWith('headline') && count * 2 >= look.roleCount) look.role = role;
+      const prose = role.startsWith('body') && look.role.startsWith('label') && count * 4 >= look.roleCount;
+      if (prose) look.token = token;
+      if (title || prose || role.startsWith('headline') && !look.role.startsWith('headline') && count * 2 >= look.roleCount) look.role = role;
     }
   }
   return [...looks.values()];
