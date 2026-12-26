@@ -134,6 +134,7 @@ for (const [what, html] of [
 });
 
 test('a colour chart is still told on a page whose body has a button class', async () => {
-  const html = page_(cards([...manyFills(12), ...manyFills(12)])).replace('<body', '<body class="button docs has-btn-primary"');
+  const apart = ['#e6194b', '#3cb44b', '#ffe119', '#4363d8', '#f58231', '#911eb4', '#46f0f0', '#f032e6', '#bcf60c', '#008080', '#9a6324', '#800000'];
+  const html = page_(cards([...apart, ...apart, ...apart])).replace('<body', '<body class="button docs has-btn-primary"');
   assert.deepEqual((await paletteOf(html)).filter((hex) => hex !== '#ffffff'), []);
 });
