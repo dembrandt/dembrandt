@@ -36,9 +36,11 @@ import {
   type AuthSession,
 } from './auth-session.js';
 import { guardExtractor } from './guard.js';
+import { throwIfBlocked } from './block-page.js';
 import { dismissConsent, removeConsent } from './consent.js';
 import { blockFormSubmits } from './submit-guard.js';
 import { switchToDark } from './color-scheme.js';
+import { stayOnPage } from './stay-on-page.js';
 import type { Browser, Page } from 'playwright';
 import type { ExtractOptions, BrandingResult, Spinner, ExtractorError, WcagPair } from '../types.js';
 import type { VoiceResult } from '../voice/index.js';
@@ -629,7 +631,6 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         // page.evaluate call itself is guarded on the Node side.
         let modalActions: string[] = [];
         try {
-          await blockFormSubmits(page);
           modalActions = await page.evaluate(async () => {
             const actions: string[] = [];
             const MAX_CANDIDATES = 60; // bound work on pathological DOMs
@@ -809,6 +810,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     }
 
     spinner.stop();
+    await throwIfBlocked(page, lastNavigationStatus);
 
     // Determinism: drive every animation and transition to its final frame, then
     // hold it. Animated elements (cycling hero swatches, fade-ins) otherwise
@@ -840,6 +842,14 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         // best-effort; never block extraction on animation freezing
       }
     }
+
+    const takeScreenshot = async () => {
+      if (!options.screenshotPath) return;
+      try {
+        await page.screenshot({ path: options.screenshotPath, fullPage: false });
+      } catch { degraded.push('screenshot'); }
+    };
+    if (!options.darkMode) await takeScreenshot();
 
     log(color.info("\n  Extracting design tokens...\n"));
 
@@ -1269,7 +1279,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     if (options.darkMode) {
       try {
       spinner.start("Extracting dark mode colors...");
-      await switchToDark(page, 3000 * timeoutMultiplier, 500 * timeoutMultiplier);
+      await switchToDark(page, 3000 * timeoutMultiplier, 500 * timeoutMultiplier).finally(takeScreenshot);
 
       const darkModeColors = await extractColors(page);
       const darkModeButtons = await extractButtonStyles(page);
@@ -1313,115 +1323,10 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       } catch (e) { spinner.stop(); degraded.push('mobile'); log(color.warning('  ! Mobile: failed (continuing)')); }
       // Restore the configured viewport: every later pass (reveal, screenshot)
       // and meta.viewport describe the desktop run, not the mobile detour.
-      try { await page.setViewportSize({ width: screenW, height: screenH }); } catch {}
-    }
-
-    // Reveal pass (standard, on by default): open click-toggle menus (megamenus,
-    // dropdowns) and advance carousels so their hidden content becomes visible,
-    // then re-scan. extractColors skips display:none/hidden/zero-size elements, so
-    // the colours of closed panels and off-screen slides are invisible to the
-    // static scan. Click-toggle menus stay open without a pointer, so a single
-    // re-scan captures the whole batch. Pure CSS :hover megamenus close when the
-    // pointer leaves and are out of scope here. Set options.reveal=false (CLI:
-    // DEMBRANDT_DISABLE_REVEAL) to skip, e.g. for deterministic QA baselines.
-    if (options.reveal !== false) {
       try {
-      spinner.start("Revealing hidden content (menus, carousels)...");
-      // Defensive: runs on hostile third-party DOM. A click can navigate and
-      // destroy the execution context, so the whole evaluate is Node-side
-      // guarded and we never click real navigation anchors.
-      await blockFormSubmits(page);
-      const opened = await page.evaluate(async (selector) => {
-        const isVisible = (el: Element): boolean => {
-          const h = el as HTMLElement;
-          const r = h.getBoundingClientRect();
-          const s = getComputedStyle(h);
-          return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
-        };
-        // Mirror of isSafeMenuTrigger (lib/extractors/menu-triggers.ts) — kept
-        // inline because page.evaluate runs in an isolated browser realm and
-        // cannot import. Any element with a real (non-fragment) href navigates
-        // on click and would destroy this execution context.
-        const isSafe = (el: Element): boolean => {
-          const href = el.getAttribute("href");
-          const isFragment = !href || href === "#" || href.startsWith("#");
-          if (!isFragment) return false;
-          if (el.tagName.toLowerCase() === "a" && href && href !== "#" && !href.startsWith("#")) return false;
-          return true;
-        };
-        const sendsForm = (el: Element): boolean =>
-          Boolean((el as HTMLButtonElement).form) && (el as HTMLButtonElement).type === "submit" && !el.matches("[aria-haspopup], [aria-expanded]");
-        let triggers: Element[];
-        try {
-          triggers = Array.from(document.querySelectorAll(selector)).filter((el) => isVisible(el) && isSafe(el) && !sendsForm(el));
-        } catch {
-          return 0; // malformed selector or hostile DOM — never throw out of evaluate
-        }
-        let count = 0;
-        for (const el of triggers.slice(0, 30)) {
-          try {
-            const before = location.href;
-            (el as HTMLElement).click();
-            if (location.href !== before) break; // navigated — stop, context may die
-            count++;
-          } catch {}
-        }
-        return count;
-      }, MENU_TRIGGER_SELECTOR).catch(() => 0);
-
-      // Advance carousels so lazily-rendered / off-screen slides mount, then the
-      // single re-scan below captures their colours. Node-side loop with a short
-      // wait per round handles transition locks (Swiper ignores clicks mid-slide)
-      // and lazy rendering. Fully guarded: never throws, stops as soon as a round
-      // advances nothing.
-      let carouselAdvances = 0;
-      try {
-        for (let round = 0; round < 3; round++) {
-          const advanced = await page.evaluate((sel) => {
-            let n = 0;
-            try {
-              const ctrls = Array.from(document.querySelectorAll(sel)).slice(0, 12);
-              for (const c of ctrls) {
-                const el = c as HTMLElement;
-                const r = el.getBoundingClientRect();
-                if (r.width > 0 && r.height > 0 && typeof el.click === "function") { el.click(); n++; }
-              }
-            } catch { return 0; }
-            return n;
-          }, CAROUSEL_NEXT_SELECTOR).catch(() => 0);
-          carouselAdvances += advanced;
-          if (!advanced) break;
-          await page.waitForTimeout(250 * timeoutMultiplier);
-        }
+        await page.setViewportSize({ width: screenW, height: screenH });
+        await page.waitForTimeout(500 * timeoutMultiplier);
       } catch {}
-
-      // Let panels / slides render / animate in before scanning.
-      await page.waitForTimeout(400 * timeoutMultiplier);
-
-      const menuColors = await extractColors(page);
-      const mergedPalette = [...colors.palette];
-      menuColors.palette.forEach((menuColor) => {
-        const isDuplicate = mergedPalette.some((c) => c.normalized === menuColor.normalized);
-        // Demote to medium — revealed-panel colours are weaker brand signal than
-        // the static above-the-fold scan, but stronger than hover state colours.
-        if (!isDuplicate) mergedPalette.push({ ...menuColor, confidence: "medium", source: "menu" });
-      });
-      const added = mergedPalette.length - colors.palette.length;
-      colors.palette = mergedPalette;
-
-      spinner.stop();
-      log(opened > 0 || carouselAdvances > 0
-        ? color.success(`  ✓ Reveal: ${count(opened, 'menu')} opened, ${count(carouselAdvances, 'carousel advance')}, +${count(added, 'color')}`)
-        : color.info(`  i Reveal: no click-toggle menus or carousels found`));
-      } catch (e) { spinner.stop(); degraded.push('reveal'); log(color.warning('  ! Reveal: failed (continuing)')); }
-    }
-
-    spinner.stop();
-    console.log();
-    log(color.success.bold("✓ Brand extraction complete!"));
-
-    if (timeouts.length > 0) {
-      console.log(color.warning(`! ${timeouts.length} timeout(s) even at slow-tier waits: ${timeouts.join(', ')} — extraction may be incomplete`));
     }
 
     // Runs outside the parallel block: the 404 probe navigates, which would move
@@ -1488,8 +1393,120 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         spinner.stop();
         extractorErrors.push({ stage: 'wcag', reason: err instanceof Error ? err.message : String(err) });
       }
+    }
 
-      bindContrastToPalette(colors.palette, wcag);
+    const pageUrl = page.url();
+    const discoveredLinks = options.discoverLinks
+      ? await discoverLinks(page, pageUrl, options.discoverLinks).catch(() => [])
+      : null;
+
+    // Reveal pass (standard, on by default): open click-toggle menus (megamenus,
+    // dropdowns) and advance carousels so their hidden content becomes visible,
+    // then re-scan. extractColors skips display:none/hidden/zero-size elements, so
+    // the colours of closed panels and off-screen slides are invisible to the
+    // static scan. Click-toggle menus stay open without a pointer, so a single
+    // re-scan captures the whole batch. Pure CSS :hover megamenus close when the
+    // pointer leaves and are out of scope here. Set options.reveal=false (CLI:
+    // DEMBRANDT_DISABLE_REVEAL) to skip, e.g. for deterministic QA baselines.
+    if (options.reveal !== false) {
+      try {
+      spinner.start("Revealing hidden content (menus, carousels)...");
+      const samePage = await stayOnPage(page);
+      // Defensive: runs on hostile third-party DOM. A click can navigate and
+      // destroy the execution context, so the whole evaluate is Node-side
+      // guarded and we never click real navigation anchors.
+      const opened = await page.evaluate(async (selector) => {
+        const isVisible = (el: Element): boolean => {
+          const h = el as HTMLElement;
+          const r = h.getBoundingClientRect();
+          const s = getComputedStyle(h);
+          return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
+        };
+        // Mirror of isSafeMenuTrigger (lib/extractors/menu-triggers.ts) — kept
+        // inline because page.evaluate runs in an isolated browser realm and
+        // cannot import. Any element with a real (non-fragment) href navigates
+        // on click and would destroy this execution context.
+        const isSafe = (el: Element): boolean => {
+          const href = el.getAttribute("href");
+          const isFragment = !href || href === "#" || href.startsWith("#");
+          if (!isFragment) return false;
+          if (el.tagName.toLowerCase() === "a" && href && href !== "#" && !href.startsWith("#")) return false;
+          return true;
+        };
+        let triggers: Element[];
+        try {
+          triggers = Array.from(document.querySelectorAll(selector)).filter((el) => isVisible(el) && isSafe(el));
+        } catch {
+          return 0; // malformed selector or hostile DOM — never throw out of evaluate
+        }
+        let count = 0;
+        for (const el of triggers.slice(0, 30)) {
+          try {
+            const before = location.href;
+            (el as HTMLElement).click();
+            if (location.href !== before) break; // navigated — stop, context may die
+            count++;
+          } catch {}
+        }
+        return count;
+      }, MENU_TRIGGER_SELECTOR).catch(() => 0);
+
+      // Advance carousels so lazily-rendered / off-screen slides mount, then the
+      // single re-scan below captures their colours. Node-side loop with a short
+      // wait per round handles transition locks (Swiper ignores clicks mid-slide)
+      // and lazy rendering. Fully guarded: never throws, stops as soon as a round
+      // advances nothing.
+      let carouselAdvances = 0;
+      try {
+        for (let round = 0; round < 3; round++) {
+          const advanced = await page.evaluate((sel) => {
+            let n = 0;
+            try {
+              const ctrls = Array.from(document.querySelectorAll(sel)).slice(0, 12);
+              for (const c of ctrls) {
+                const el = c as HTMLElement;
+                const r = el.getBoundingClientRect();
+                if (r.width > 0 && r.height > 0 && typeof el.click === "function") { el.click(); n++; }
+              }
+            } catch { return 0; }
+            return n;
+          }, CAROUSEL_NEXT_SELECTOR).catch(() => 0);
+          carouselAdvances += advanced;
+          if (!advanced) break;
+          await page.waitForTimeout(250 * timeoutMultiplier);
+        }
+      } catch {}
+
+      // Let panels / slides render / animate in before scanning.
+      await page.waitForTimeout(400 * timeoutMultiplier);
+
+      const menuColors = await extractColors(page);
+      if (!await samePage()) throw new Error('a click left the page');
+      const mergedPalette = [...colors.palette];
+      menuColors.palette.forEach((menuColor) => {
+        const isDuplicate = mergedPalette.some((c) => c.normalized === menuColor.normalized);
+        // Demote to medium — revealed-panel colours are weaker brand signal than
+        // the static above-the-fold scan, but stronger than hover state colours.
+        if (!isDuplicate) mergedPalette.push({ ...menuColor, confidence: "medium", source: "menu" });
+      });
+      const added = mergedPalette.length - colors.palette.length;
+      colors.palette = mergedPalette;
+
+      spinner.stop();
+      log(opened > 0 || carouselAdvances > 0
+        ? color.success(`  ✓ Reveal: ${count(opened, 'menu')} opened, ${count(carouselAdvances, 'carousel advance')}, +${count(added, 'color')}`)
+        : color.info(`  i Reveal: no click-toggle menus or carousels found`));
+      } catch (e) { spinner.stop(); degraded.push('reveal'); log(color.warning('  ! Reveal: failed (continuing)')); }
+    }
+
+    if (options.wcag) bindContrastToPalette(colors.palette, wcag);
+
+    spinner.stop();
+    console.log();
+    log(color.success.bold("✓ Brand extraction complete!"));
+
+    if (timeouts.length > 0) {
+      console.log(color.warning(`! ${timeouts.length} timeout(s) even at slow-tier waits: ${timeouts.join(', ')} — extraction may be incomplete`));
     }
 
     // Self-hosted font files, deduped and sorted. fontRequests is a Set filled
@@ -1500,7 +1517,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     )].sort();
 
     const result: any = {
-      url: page.url(),
+      url: pageUrl,
       extractedAt: new Date().toISOString(),
       meta: {
         snapshotId: randomUUID(),
@@ -1581,12 +1598,6 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       result.isCanvasOnly = true;
     }
 
-    if (options.screenshotPath) {
-      try {
-        await page.screenshot({ path: options.screenshotPath, fullPage: false });
-      } catch (e) { degraded.push('screenshot'); }
-    }
-
     // Internal, opt-in: raw :root tokens + interactive-state styles → sidecar.
     if (options.teach) {
       try { (result as any)._teach = await extractTeach(page); }
@@ -1604,14 +1615,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     // Internal scratch set; `rawColors` above is its published form.
     delete (result.colors as { _raw?: unknown })._raw;
 
-    if (options.discoverLinks) {
-      try {
-        result._discoveredLinks = await discoverLinks(page, page.url(), options.discoverLinks);
-      } catch {
-        result._discoveredLinks = [];
-      }
-    }
-
+    if (discoveredLinks) result._discoveredLinks = discoveredLinks;
     if (degraded.length) result.meta.degraded = degraded;
     if (extractorErrors.length) result.meta.errors = extractorErrors;
 

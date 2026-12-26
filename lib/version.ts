@@ -36,6 +36,18 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.36.0 — no field changes. BEHAVIOR: a form is never sent. A cookie notice that is
+ *          answered by sending a form is taken out of the page unanswered; other gates
+ *          of that kind stay open and are measured as they are.
+ *  1.35.0 — no field changes. BEHAVIOR: `wcag`, `voice`, `url` and the links a crawl
+ *          follows are read before menus are clicked open. A theme button in the
+ *          navigation no longer flips the measured contrast, and text or contrast
+ *          that exists only in an opened menu is no longer included. A menu button that
+ *          loads another page no longer adds that page's colors to the palette.
+ *  1.34.0 — no field changes. BEHAVIOR: a site that answers 401, 403, 405, 429, 503 or 567
+ *          with a recognised block page is an error (PAGE_BLOCKED), where the
+ *          block page's own look was returned as the site's. A Chinese cookie notice is
+ *          accepted like an English one, so its colours no longer count.
  *  1.33.0 — components: buttons, inputs, links and badges carry `states.hover`
  *          measured on a real element, buttons and links also `states.focus`
  *          and `states.active`. A state holds only what changes, is null when
@@ -437,7 +449,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.33.0';
+export const SCHEMA_VERSION = '1.36.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';

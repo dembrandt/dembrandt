@@ -133,7 +133,7 @@ A pipeline can branch on the exit code; "design drifted" and "extraction broke" 
 |---|---|
 | `0` | Success, or stable (no drift) under `--compare` |
 | `1` | Drift detected (`--compare`) |
-| `2` | Extraction failure (`EXTRACTION_FAILED`, `BROWSER_UNAVAILABLE`), or a host that does not resolve (`HOST_NOT_FOUND`) |
+| `2` | Extraction failure (`EXTRACTION_FAILED`, `BROWSER_UNAVAILABLE`), a host that does not resolve (`HOST_NOT_FOUND`), or a site that answered with a block page the tool recognises (`PAGE_BLOCKED`). A blocked page inside a crawl is left out and the run still succeeds: compare `meta.crawl.pagesFound` with `pagesRequested` |
 | `3` | Cloud sync failed under `--key`; the extraction itself succeeded |
 | `4` | Skipped: robots.txt refused the target, under `DEMBRANDT_ENFORCE_ROBOTS=1` |
 | `67` | Navigation/connection timeout (`NAVIGATION_TIMEOUT`), retryable, try `--slow` |

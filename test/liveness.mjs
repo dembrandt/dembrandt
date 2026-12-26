@@ -49,17 +49,18 @@ function runSite(site) {
     const timer = setTimeout(() => p.kill("SIGKILL"), 180_000);
     p.on("close", (code) => {
       clearTimeout(timer);
-      let colors = 0, styles = 0, degraded = 0;
+      let colors = 0, styles = 0, degraded = 0, blocked = false;
       try {
         const j = JSON.parse(out);
+        blocked = j.error?.code === "PAGE_BLOCKED";
         colors = j.colors?.palette?.length ?? 0;
         styles = j.typography?.styles?.length ?? 0;
         degraded = (j.meta?.degraded?.length ?? 0) + (j.meta?.errors?.length ?? 0);
       } catch { /* unparseable output counts via the empty rule below */ }
-      const skipped = code === SKIPPED_BY_ROBOTS;
+      const skipped = code === SKIPPED_BY_ROBOTS || blocked;
       const empty = colors === 0 && styles === 0 && degraded === 0;
       const ok = code === 0 && !empty;
-      done({ site, code, colors, styles, degraded, ok, skipped });
+      done({ site, code, colors, styles, degraded, ok, skipped, blocked });
     });
   });
 }
@@ -69,7 +70,7 @@ for (const site of sites) {
   const r = await runSite(site);
   results.push(r);
   const label = r.skipped ? "skip" : r.ok ? "ok  " : "FAIL";
-  const detail = r.skipped ? "robots.txt refused" : `colors=${r.colors} styles=${r.styles}${r.degraded ? ` degraded=${r.degraded}` : ""}`;
+  const detail = r.blocked ? "block page" : r.skipped ? "robots.txt refused" : `colors=${r.colors} styles=${r.styles}${r.degraded ? ` degraded=${r.degraded}` : ""}`;
   console.log(`${label} ${r.site} exit=${r.code} ${detail}`);
 }
 
@@ -87,7 +88,7 @@ const report = {
 await writeFile(resolve(__dirname, "liveness-report.json"), JSON.stringify(report, null, 2));
 
 if (skipped.length > 0) {
-  console.log(`\n${skipped.length} site(s) skipped by robots.txt: ${skipped.map((r) => r.site).join(", ")}`);
+  console.log(`\n${skipped.length} site(s) refused the run: ${skipped.map((r) => r.site).join(", ")}`);
   console.log("A site that refuses an identified run belongs off test/sites.json.");
 }
 
