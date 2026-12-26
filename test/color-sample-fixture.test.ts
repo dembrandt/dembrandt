@@ -107,3 +107,18 @@ test('a swatch labelled by the hex next to it is a sample, not a sibling strip',
   }
   assert.ok(palette.includes(BRAND), 'the real brand colour survives');
 });
+
+const wrapped = (fills: string[]) => fills.map((fill) => `<div><div style="background:${fill};width:300px;height:60px">Name</div></div>`).join('');
+const manyFills = (n: number) => Array.from({ length: n }, (_, i) => `#${(0x30 + i * 9).toString(16)}20a0`);
+
+test('a chart of wrapped colour boxes does not enter the palette', async () => {
+  const fills = manyFills(12);
+  const palette = await paletteOf(page_(hero() + wrapped([...fills, ...fills, ...fills])));
+  assert.deepEqual(palette.filter((hex) => fills.includes(hex)), []);
+});
+
+test('boxes of one size in a few fills are the design, not a chart', async () => {
+  const fills = ['#a02060', '#20a060', '#6020a0'];
+  const palette = await paletteOf(page_(hero() + wrapped([...fills, ...fills, ...fills, ...fills])));
+  assert.deepEqual(fills.filter((hex) => !palette.includes(hex)), []);
+});

@@ -36,6 +36,9 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.46.0 — no field changes. BEHAVIOR: ten or more boxes of one size, each in a fill of
+ *          its own, are colour samples and count for no colour, also when every box sits
+ *          in a wrapper.
  *  1.45.0 — components.buttons[]: `source: "frame"` on a button seen only in a frame of
  *          the same site; it has no measured states. BEHAVIOR: buttons inside open shadow
  *          roots are found, and so are a header pushed down by a notice and a footer that
@@ -492,7 +495,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.45.0';
+export const SCHEMA_VERSION = '1.46.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';

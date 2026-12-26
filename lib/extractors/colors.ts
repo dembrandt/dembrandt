@@ -307,11 +307,29 @@ export async function extractColors(page) {
       return ['::before', '::after'].map((p) => toLegacy(getComputedStyle(el, p).backgroundColor)).find(isOpaque);
     }
 
+    // Boxes of one size in many different fills are a chart of colours, wherever each one sits in the tree.
+    const boxKey = (el: Element, rect: DOMRect) => `${el.tagName} ${Math.round(rect.width)} ${Math.round(rect.height)}`;
+    const boxFills = new Map<string, { count: number; fills: Set<string> }>();
+    for (const el of elements) {
+      const fill = getComputedStyle(el).backgroundColor;
+      if (!isOpaque(toLegacy(fill))) continue;
+      const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height) continue;
+      const box = boxFills.get(boxKey(el, rect)) ?? { count: 0, fills: new Set() };
+      box.count++;
+      box.fills.add(fill);
+      boxFills.set(boxKey(el, rect), box);
+    }
+    const inColorChart = (el: Element, rect: DOMRect) => {
+      const box = boxFills.get(boxKey(el, rect));
+      return !!box && box.fills.size >= 10 && box.fills.size * 3 >= box.count && isOpaque(toLegacy(getComputedStyle(el).backgroundColor));
+    };
+
     // A palette being documented is not a palette being used. Swatch strips,
     // colour labels and code samples paint real pixels that carry no brand
     // intent, and any docs or style-guide page renders them.
     function isColorSample(el: Element, rect: DOMRect) {
-      if (el.closest('code, pre, samp, kbd')) return true;
+      if (el.closest('code, pre, samp, kbd') || inColorChart(el, rect)) return true;
       // Leaves only: textContent on every node of a deep page is quadratic, and
       // a swatch label is never a wrapper.
       if (el.children.length === 0 && colorLiteralRe.test((el.textContent || '').trim())) return true;
