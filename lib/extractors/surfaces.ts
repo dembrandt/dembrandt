@@ -27,7 +27,9 @@ const SHARED = `${PAINTED}
   const drawnShadow = (s) => s.boxShadow !== 'none' && s.boxShadow.split(/,(?![^(]*\\))/).some((l) => !clear((l.match(/[a-z-]+\\([^)]*\\)/) || [''])[0])) ? s.boxShadow : null;
   const behind = (el) => { for (let n = el; n; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (!clear(c)) return c; } return 'rgb(255, 255, 255)'; };
   const image = (el) => paintedImage(el)?.image ?? null;
-  const deepest = (el) => { let n = el; for (let next = n; next; next = [...n.children].find((c) => shown(c) && words(c).length > words(n).length * 0.8)) n = next; return n; };
+  // Words for screen readers only, and icon names set in an icon font, are not what a reader sees.
+  const seen = (el) => shown(el) && el.getBoundingClientRect().width > 2 && !/icon|symbol|awesome|glyph/i.test(getComputedStyle(el).fontFamily.split(',')[0]);
+  const deepest = (el) => { let n = el; for (let next = n; next; next = [...n.children].find((c) => seen(c) && words(c).length > words(n).length * 0.8)) n = next; return n; };
   const most = (list, key) => { const n = new Map(); for (const x of list) { const k = key(x); n.set(k, [...(n.get(k) || []), x]); } return [...n.values()].sort((a, b) => b.length - a.length)[0] || []; };
 `;
 
@@ -109,8 +111,8 @@ export async function extractCards(page: Page): Promise<CardStyle[]> {
 /** The bar at the top, the menu at the side and the footer, each with the look of its links. */
 export async function extractNavigation(page: Page): Promise<NavigationStyle[]> {
   return remember(await page.evaluateHandle(({ shared }) => {
-    const { clear, shown, textLook, words, line, drawnShadow, behind, image, deepest, most } =
-      new Function(`${shared}; return { clear, shown, textLook, words, line, drawnShadow, behind, image, deepest, most };`)();
+    const { clear, shown, textLook, words, line, drawnShadow, behind, image, seen, deepest, most } =
+      new Function(`${shared}; return { clear, shown, textLook, words, line, drawnShadow, behind, image, seen, deepest, most };`)();
     const inSight = (el: Element) => {
       const b = el.getBoundingClientRect();
       return shown(el) && b.right + scrollX > 0 && b.bottom + scrollY > 0 && ![el, el.parentElement, el.parentElement?.parentElement].some((n) => n && n.clientWidth === 1 && n.clientHeight === 1);
@@ -191,7 +193,7 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
       const links = linksIn(el);
       const plain = links.filter((a) => a.matches('a[href]') && clear(getComputedStyle(a).backgroundColor) && a.getAttribute('aria-current') !== 'page');
       // Icons can carry words for screen readers only, and the logo is not a menu link.
-      const worded = plain.filter((a) => words(a) && deepest(a).getBoundingClientRect().width > 2 && !((a as HTMLAnchorElement).origin === location.origin && (a as HTMLAnchorElement).pathname === '/'));
+      const worded = plain.filter((a) => words(a) && [...a.childNodes].some((c) => c.nodeType === 3 ? c.textContent!.trim() : c instanceof Element && words(c) && seen(c)) && !((a as HTMLAnchorElement).origin === location.origin && (a as HTMLAnchorElement).pathname === '/' && !(a as HTMLAnchorElement).hash));
       const common = most(worded.length ? worded : plain.length ? plain : links, (a) => Object.values(textLook(deepest(a))).join('|'));
       const marked = links.filter((a) => a.matches('[aria-current="page"], [aria-current="true"]') && !(a.querySelector('svg, img') && ((a as HTMLAnchorElement).pathname === '/' || a.getAttribute('href') === '/')));
       const named = links.filter((a) => [a, a.closest('li')].some((n) => n && el.contains(n) && /(^|[\s_-])(active|current|selected)(\s|$)/.test(n.getAttribute('class') ?? '')));

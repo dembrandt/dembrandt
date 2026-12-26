@@ -175,6 +175,11 @@ export async function extractTypography(page) {
       });
 
     const seen = new Map();
+    // Text a reader sees. A line far taller than its text only centres a label, unless the text runs over several.
+    const read = (el: Element, line: number, size: number) => {
+      const box = el.getBoundingClientRect();
+      return el.checkVisibility() && box.width > 2 && (el.parentElement?.getBoundingClientRect().width ?? 9) > 2 && !(line > size * 2.5 && box.height < line * 1.5);
+    };
     const lineHeights = new Map<string, Map<string | null, number>>();
     const variationSettings: string[] = [];
     const featureSettings: string[] = [];
@@ -438,7 +443,7 @@ export async function extractTypography(page) {
       }
 
       const lines = lineHeights.get(key) ?? new Map<string | null, number>();
-      lineHeights.set(key, lines.set(lineHeightValue, (lines.get(lineHeightValue) ?? 0) + (Number(lineHeightValue) > 2.5 ? 0 : directTextLen)));
+      lineHeights.set(key, lines.set(lineHeightValue, (lines.get(lineHeightValue) ?? 0) + (directTextLen && read(el, parseFloat(lineHeight), size) ? directTextLen : 0)));
       if (seen.has(key)) {
         // First occurrence still defines the style, but how often it recurs is
         // the only evidence that separates a real type token from one element
