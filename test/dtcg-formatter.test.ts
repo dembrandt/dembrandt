@@ -72,12 +72,12 @@ describe('DTCG formatter output is spec-valid', () => {
     expect(layers[1].blur.value).toBe(6);
   });
 
-  it('falls back to black for a named shadow colour rather than inventing hex', () => {
+  it('reads a named shadow colour', () => {
     const fixture = loadFixture(FIXTURE);
     fixture.shadows = [{ shadow: '0 2px red', confidence: 'high' }];
     const tokens = toDtcgTokens(fixture);
     const value = tokens.shadow['shadow-1'].$value;
-    expect(value.color.hex).toBe('#000000');
+    expect(value.color.hex).toBe('#ff0000');
     expect(value.color.components).toHaveLength(3);
     expect(validateTokensObject(tokens).valid).toBe(true);
   });
@@ -164,5 +164,44 @@ describe('border radius', () => {
       { value: '10px 10px 0px 0px', count: 50, confidence: 'high' }, { value: '8px', count: 20, confidence: 'high' },
     ] } });
     assert.deepEqual(Object.keys(tokens.radius).map((name) => tokens.radius[name].$value.value), [8]);
+  });
+});
+
+describe('DTCG colors are the measured ones', () => {
+  const COLORS: [string, string, number | undefined][] = [
+    ['oklab(0.999994 0.0000455678 0.0000200868 / 0.08)', '#ffffff', 0.08],
+    ['oklch(0.623 0.214 259.8)', '#2b7fff', undefined],
+    ['color(srgb 0.2 0.4 1 / 0.5)', '#3366ff', 0.5],
+    ['rgb(56 189 248 / 50%)', '#38bdf8', 0.5],
+    ['rgba(56.4, 189, 248, 0.25)', '#38bdf8', 0.25],
+    ['#38bdf880', '#38bdf8', 0.502],
+    ['#3bf8', '#33bbff', 0.533],
+    ['rgb(56, 189, 248)', '#38bdf8', undefined],
+  ];
+  for (const [color, hex, alpha] of COLORS) it(`keeps ${color} in the palette, borders and shadows`, () => {
+    const tokens = toDtcgTokens({
+      colors: { semantic: {}, palette: [{ color, confidence: 'high' }] },
+      borders: { combinations: [{ width: '1px', style: 'solid', color, confidence: 'high' }] },
+      shadows: [{ shadow: `${color} 0px 1px 2px 0px`, confidence: 'high' }],
+    } as never);
+    for (const value of [tokens.color.palette['palette-1'].$value, tokens.border.color['border-color-1'].$value, tokens.shadow['shadow-1'].$value.color]) {
+      assert.deepEqual([value.hex, value.alpha], [hex, alpha]);
+    }
+    expect(validateTokensObject(tokens).valid).toBe(true);
+  });
+
+  it('leaves out and names a color it cannot read', () => {
+    const tokens = toDtcgTokens({ colors: { semantic: { primary: 'color(from red srgb r g b)' }, palette: [{ color: '#112233', confidence: 'high' }] } } as never);
+    assert.equal(tokens.color.semantic, undefined);
+    assert.deepEqual(tokens.$extensions['com.dembrandt'].skippedColors, ['color(from red srgb r g b)']);
+    expect(validateTokensObject(tokens).valid).toBe(true);
+  });
+
+  it('marks a line height nobody measured', () => {
+    const style = { context: 'body', family: 'Inter', weight: 400, count: 3 };
+    const tokens = toDtcgTokens({ typography: { styles: [{ ...style, size: '16px', lineHeight: null }, { ...style, size: '14px', lineHeight: '1.50' }] } } as never);
+    const marks = Object.values<ReturnType<typeof toDtcgTokens>>(tokens.typography.style).map((t) => [t.$value.fontSize.value, t.$extensions?.['com.dembrandt'].assumed]);
+    assert.deepEqual(marks, [[16, ['lineHeight']], [14, undefined]]);
+    expect(validateTokensObject(tokens).valid).toBe(true);
   });
 });
