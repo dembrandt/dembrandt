@@ -5,7 +5,7 @@ export async function extractBreakpoints(page) {
     const breakpoints = new Set<number>();
 
     const addWidths = (mediaText: string) => {
-      for (const feature of mediaText.match(/\([^()]*\bwidth\b[^()]*\)/g) ?? []) {
+      for (const feature of mediaText.replace(/calc\(\s*([\d.]+(?:px|r?em))\s*\)/g, '$1').match(/\([^()]*\bwidth\b[^()]*\)/g) ?? []) {
         for (const [, size, unit] of feature.matchAll(/([\d.]+)(px|r?em)\b/g)) {
           const px = Math.round(parseFloat(size) * (unit === 'px' ? 1 : 16));
           if (px > 0) breakpoints.add(px);
@@ -15,7 +15,7 @@ export async function extractBreakpoints(page) {
     const walk = (sheet: any) => {
       try {
         for (const rule of sheet.cssRules ?? []) {
-          if (rule instanceof CSSMediaRule) addWidths(rule.media.mediaText);
+          if (rule.media) addWidths(rule.media.mediaText);
           walk(rule.styleSheet ?? rule);
         }
       } catch {}

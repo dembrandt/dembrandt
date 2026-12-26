@@ -36,6 +36,10 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.39.0 — no field changes. BEHAVIOR: a border takes its color and style from a
+ *          side that is drawn, `breakpoints` reads em, rem, decimals, range syntax and nested
+ *          rules, an animation keeps its whole easing, and `siteName` on a subpage is the site,
+ *          not the page title.
  *  1.35.0 — no field changes. BEHAVIOR: `wcag`, `voice`, `url` and the links a crawl
  *          follows are read before menus are clicked open. A theme button in the
  *          navigation no longer flips the measured contrast, and text or contrast
@@ -446,7 +450,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.35.0';
+export const SCHEMA_VERSION = '1.39.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';

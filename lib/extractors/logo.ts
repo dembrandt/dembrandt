@@ -2,13 +2,28 @@ import { fetchFromPage } from '../public-fetch.js';
 import { DOM_COLOR_SNAPSHOT_SCRIPT, extractPlatformColors, resolvePlatformColors } from './platform-colors.js';
 import { LOGO_HEURISTICS_SOURCE } from './logo-heuristics.js';
 
+const squashName = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+/** The part of a page title that names the site, not the page: "Button | Acme" is Acme. */
+export function siteNameFromTitle(title: string, pageUrl: string, homeLink = ''): string | null {
+  const parts = title.split(/\s*[|·•]\s*|\s+[-–—]\s+|:\s+/).map((part) => part.trim()).filter((part) => part.length > 1);
+  if (parts.length < 2) return null;
+  const names = parts.filter((part) => part.length < 40 && !/^(home|homepage|home page|welcome)$/i.test(part));
+  const { hostname, pathname } = new URL(pageUrl);
+  const nearest = pathname === '/' ? names : names.reverse();
+  const labels = hostname.replace(/^www\./, '').split('.').slice(0, -1).map(squashName).filter((label) => label.length > 2);
+  return nearest.find((part) => squashName(part) === squashName(homeLink))
+    ?? nearest.find((part) => { const name = squashName(part); return name.length > 2 && labels.some((label) => name.includes(label) || label.includes(name)); })
+    ?? nearest[0] ?? null;
+}
+
 export async function extractSiteName(page) {
-  return await page.evaluate(() => {
+  const found = await page.evaluate(() => {
     const ogSiteName = document.querySelector('meta[property="og:site_name"]') as any;
-    if (ogSiteName?.content?.trim()) return ogSiteName.content.trim();
+    if (ogSiteName?.content?.trim()) return { name: ogSiteName.content.trim() };
 
     const appName = document.querySelector('meta[name="application-name"]') as any;
-    if (appName?.content?.trim()) return appName.content.trim();
+    if (appName?.content?.trim()) return { name: appName.content.trim() };
 
     const ldScripts = document.querySelectorAll('script[type="application/ld+json"]');
     for (const s of ldScripts) {
@@ -16,23 +31,21 @@ export async function extractSiteName(page) {
         const data = JSON.parse(s.textContent);
         const items = Array.isArray(data) ? data : data?.['@graph'] || [data];
         for (const obj of items) {
-          if (obj?.name && typeof obj.name === 'string') return obj.name;
-          if (obj?.organization?.name) return obj.organization.name;
+          if (obj?.name && typeof obj.name === 'string') return { name: obj.name };
+          if (obj?.organization?.name) return { name: obj.organization.name };
         }
       } catch {}
     }
 
-    const title = document.title?.trim();
-    if (title) {
-      const sep = title.match(/(.+?)\s*[|\-–—:]\s*/);
-      if (sep && sep[1].length > 1 && sep[1].length < 40) return sep[1].trim();
-    }
-
     const logoImg = document.querySelector('img[class*="logo"], img[id*="logo"], a[class*="logo"] img') as any;
-    if (logoImg?.alt?.trim() && logoImg.alt.length < 40) return logoImg.alt.trim();
-
-    return null;
+    const homeLink = document.querySelector('header a[href="/"], [role="banner"] a[href="/"], nav a[href="/"]') as any;
+    return {
+      title: document.title?.trim() ?? '',
+      homeLink: homeLink?.innerText?.trim() ?? '',
+      logoAlt: logoImg?.alt?.trim() && logoImg.alt.length < 40 ? logoImg.alt.trim() : null,
+    };
   });
+  return found.name ?? siteNameFromTitle(found.title, page.url(), found.homeLink) ?? found.logoAlt;
 }
 
 const LOGO_MAX_BYTES = 100_000;

@@ -105,11 +105,14 @@ export async function extractBorders(page) {
       const computed = getComputedStyle(el);
 
       const borderWidth = computed.borderWidth;
-      const drawn = ['top', 'right', 'bottom', 'left']
-        .map((side) => ['width', 'style', 'color'].map((part) => computed.getPropertyValue(`border-${side}-${part}`)))
-        .find(([width, style, color]) => parseFloat(width) > 0 && style !== 'none' && style !== 'hidden' && color !== 'rgba(0, 0, 0, 0)');
+      const clear = (color: string) => color === 'transparent' || /^rgba\(.*,\s*0\)$|\/\s*0%?\)$/.test(color);
+      const sides = ['top', 'right', 'bottom', 'left']
+        .map((side) => ['width', 'style', 'color'].map((part) => computed.getPropertyValue(`border-${side}-${part}`)));
+      const drawn = sides.find(([width, style, color]) => parseFloat(width) > 0 && style !== 'none' && style !== 'hidden' && !clear(color));
+      // A box without content and with see-through sides is a CSS arrow, not a border.
+      const arrow = computed.width === '0px' && computed.height === '0px' && sides.some(([width, , color]) => parseFloat(width) > 0 && clear(color));
 
-      if (drawn) {
+      if (drawn && !arrow) {
         const [, borderStyle, normalizedColor] = drawn;
         const key = `${borderWidth}|${borderStyle}|${normalizedColor}`;
 
