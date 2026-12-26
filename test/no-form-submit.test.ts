@@ -23,6 +23,8 @@ const PAGES: Record<string, string> = {
   '/next-page': `<button id="accept-cookies" onclick="location.href='/carousel'">Accept</button>`,
   '/carousel': form('<button class="slick-next">Next</button>'),
   '/clobbered': `<nav><form action="/sent" method="post"><input name="getAttribute"><button>Send</button></form></nav>`,
+  '/closed-shadow': `<x-menu id="m" aria-expanded="false">Menu</x-menu><script>{const r=m.attachShadow({mode:'closed'});r.innerHTML=${JSON.stringify(form('<button>Go</button>') + '<slot></slot>')};m.onclick=()=>r.querySelector('button').click()}</script>`,
+  '/saved-submit': '<script>window.send=HTMLFormElement.prototype.submit</script><form id="f" action="/sent" method="post"></form><button aria-haspopup="true" onclick="send.call(f)">Menu</button>',
   '/two-buttons': `${form('<button id="accept" class="accept agree" onclick="fetch(\'/accept?\' + Math.random())">Accept</button>')}<p>cookies</p><button onclick="fetch('/other')">Continue with Google</button>`,
   '/native-dialog': `<dialog id="d"><form method="dialog"><button aria-label="Close">x</button></form></dialog><script>d.addEventListener('close',()=>fetch('/opened'));d.showModal()</script>`,
   '/plain-menu': form(`<button class="menu-toggle" onclick="fetch('/opened');event.preventDefault()">Menu</button>`),
@@ -55,6 +57,14 @@ for (const path of Object.keys(PAGES)) {
     if (path === '/next-page') assert.ok(seen.includes('/carousel'), 'the click reached the next page');
   });
 }
+
+test('a cookie notice whose form was refused is not measured as the design', { timeout: 60_000 }, async () => {
+  const notice = `<div style="position:fixed;bottom:0">${form('<p>We use cookies</p><button class="accept" style="background:#ffeb3b;padding:20px">Accept</button>')}</div>`;
+  PAGES['/notice'] = `${notice}<button style="background:#1144cc;color:#fff;padding:20px">Buy</button>`;
+  const { colors } = await extractBranding(`${origin}/notice`, spinner, browser, { navigationTimeout: 60000 });
+  const palette = colors!.palette.map((c) => c.normalized);
+  assert.ok(palette.includes('#1144cc') && !palette.includes('#ffeb3b'), palette.join(' '));
+});
 
 test('a consent form that was not sent is not reported as dismissed', { timeout: 60_000 }, async () => {
   const page = await browser.newPage();

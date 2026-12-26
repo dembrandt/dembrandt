@@ -88,6 +88,14 @@ function dismissInFrame(
     } catch { return false; }
   };
   let refusedForm = false;
+  // The banner stays open when its form is refused, so removeConsent takes it out by this mark.
+  const markBanner = (el: Element): void => {
+    let banner = el.closest('form') as Element | null;
+    for (let up = banner; up && up !== document.body; up = up.parentElement) {
+      if (up.matches('dialog, [role="dialog"], [role="alertdialog"]') || /fixed|sticky/.test(getComputedStyle(up).position)) banner = up;
+    }
+    if (banner && !banner.querySelector('main, h1') && /cookie|consent|gdpr/i.test(banner.textContent ?? '')) banner.setAttribute('data-dembrandt-consent', '');
+  };
   const safeClick = (el: Element): boolean => {
     try {
       if (leavesPage(el)) return false;
@@ -97,6 +105,7 @@ function dismissInFrame(
         const before = page[refused];
         (el as HTMLElement).click();
         refusedForm = page[refused] !== before;
+        if (refusedForm) markBanner(el);
         return !refusedForm;
       }
     } catch {}
@@ -183,7 +192,7 @@ function dismissInFrame(
 const CONSENT_CONTAINERS = [
   '#onetrust-consent-sdk', '#CybotCookiebotDialog', '#CybotCookiebotDialogBodyUnderlay', '#cmplz-cookiebanner-container',
   '#cmplz-manage-consent', '.cky-consent-container', '.cky-overlay', '.osano-cm-window', '#usercentrics-root', '#truste-consent-track',
-  '#qc-cmp2-container', '[id^="sp_message_container_"]', '#shopify-pc__banner', '#didomi-host',
+  '#qc-cmp2-container', '[id^="sp_message_container_"]', '#shopify-pc__banner', '#didomi-host', '[data-dembrandt-consent]',
 ].join(',');
 
 /** A dismissed banner stays in the DOM, hidden, and its buttons would still be read as the site's own. */

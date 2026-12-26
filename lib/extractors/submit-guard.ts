@@ -32,6 +32,17 @@ function refuseSubmits(): void {
   }
 }
 
+/** Chromium only: stops the forms the page script above cannot see, such as one in a closed shadow root. */
+async function refusePosts(page: Page): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  cdp.on('Fetch.requestPaused', ({ requestId, request }) => {
+    (request.method === 'GET'
+      ? cdp.send('Fetch.continueRequest', { requestId })
+      : cdp.send('Fetch.failRequest', { requestId, errorReason: 'Aborted' })).catch(() => {});
+  });
+  await cdp.send('Fetch.enable', { patterns: [{ resourceType: 'Document' }] });
+}
+
 const guarded = new WeakSet<BrowserContext>();
 
 /** Our clicks open menus and close banners. They must not send a form on someone else's site, on this page or the next. */
@@ -40,6 +51,7 @@ export async function blockFormSubmits(page: Page): Promise<void> {
   if (!guarded.has(context)) {
     guarded.add(context);
     await context.addInitScript(refuseSubmits);
+    await within(2500, refusePosts(page)).catch(() => {});
   }
   await Promise.all(page.frames().map((frame) => within(2500, frame.evaluate(refuseSubmits)).catch(() => {})));
 }
