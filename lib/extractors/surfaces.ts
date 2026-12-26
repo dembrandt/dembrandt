@@ -151,23 +151,34 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
       let end = box(main).to;
       const near = bars.filter((el) => { const { from, to } = box(el); if (from > end + 2) return false; end = Math.max(end, to); return true; });
       const parts = new Set<Element>();
+      const over: { from: number; to: number }[] = [];
+      const filled = (el: Element, pseudo?: string) => { const s = getComputedStyle(el, pseudo); return s.backgroundImage !== 'none' || !clear(s.backgroundColor); };
       for (const el of near) {
         for (let n: Element | null = el; n && n !== document.body && box(n).bar; n = n.parentElement) parts.add(n);
         // A panel that is lifted out of the page or cut off by its parent is not a row.
         const inside = (n: Element) => { for (let up: Element | null = n; up && up !== el; up = up.parentElement) if (lifted(up) || up !== n && getComputedStyle(up).overflow !== 'visible' && box(n).to > box(up).to + 1 || getComputedStyle(up).clipPath !== 'none') return false; return true; };
-        for (const n of [...el.querySelectorAll('*')].slice(0, 500)) if (box(n).bar && inside(n)) parts.add(n);
+        for (const n of [...el.querySelectorAll('*')].slice(0, 500)) {
+          if (!box(n).bar) continue;
+          if (inside(n)) parts.add(n); else if (shown(n) && filled(n)) over.push({ from: Math.max(box(n).from, box(el).from), to: Math.min(box(n).to, box(el).to) });
+        }
       }
       const painted = [...parts].filter((el) => box(el).bar && shown(el) && (image(el) || !clear(getComputedStyle(el).backgroundColor)))
         .sort((a, b) => a.compareDocumentPosition(b) & 4 ? -1 : 1).slice(0, 40).map((el) => ({ ...box(el), fill: image(el) ? '' : getComputedStyle(el).backgroundColor }));
+      for (const el of parts) for (const pseudo of ['::before', '::after']) {
+        const { content, position, height } = getComputedStyle(el, pseudo);
+        if (content !== 'none' && position === 'absolute' && parseFloat(height) > 2 && filled(el, pseudo)) over.push(box(el));
+      }
       const rows: { backgroundColor: string; height: number }[] = [];
       const edges = [...new Set(painted.flatMap(({ from, to }) => [Math.max(0, from), to]))].sort((a, b) => a - b);
-      edges.slice(1).forEach((to, i) => {
+      if (over.some(({ from, to }) => to - from > 2)) return rows;
+      for (const [i, to] of edges.slice(1).entries()) {
         const from = edges[i];
-        const backgroundColor = painted.filter((part) => part.from <= from && part.to >= to).pop()?.fill;
+        const backgroundColor = to - from > 2 ? painted.filter((part) => part.from <= from && part.to >= to).pop()?.fill : undefined;
         const last = rows[rows.length - 1];
-        if (!backgroundColor || to - from <= 2) return;
+        if (backgroundColor === '') return [];
+        if (!backgroundColor) continue;
         if (last?.backgroundColor === backgroundColor) last.height += to - from; else rows.push({ backgroundColor, height: to - from });
-      });
+      }
       return rows.slice(0, 6).map((row) => ({ ...row, height: Math.round(row.height) }));
     };
     const sidebar = all('aside, nav, [role="navigation"], [role="menu"]').filter((el) => {

@@ -240,6 +240,9 @@ test('a header of several bars is read row by row', { timeout: 60_000 }, async (
     'a slide that waits at the side': `<header style="background:#101820;overflow:hidden"><div style="height:40px">${menu}</div><div style="height:40px;background:green;transform:translateX(100%)">Next</div></header>`,
     'a page title': `<nav style="height:56px;background:#101820">${menu}</nav><header style="background:#0d6efd;padding:48px 0"><h1 style="margin:0">Welcome</h1></header>`,
     'a fixed menu over a hero': `<nav style="position:fixed;top:0;width:100%;height:56px;background:#101820">${menu}</nav><header style="height:300px;background:#0d6efd"><a href="/go">Start</a><div style="margin-top:60px;height:60px;background:#ff0"></div></header>`,
+    'a sticky menu bar inside': `<header style="background:#fff"><div style="height:40px;background:red"></div><div style="position:sticky;top:0;height:64px;background:#101820">${menu}</div></header>`,
+    'a layer over the header': `<header style="position:relative;height:64px;background:#fff"><div style="position:absolute;inset:0;background:#101820"></div><a href="/">Logo</a></header><nav style="height:48px;background:#0a2540">${menu}</nav>`,
+    'a layer drawn by the style sheet': `<style>#top::before{content:"";position:absolute;inset:0;background:#101820}</style><header id="top" style="position:relative;height:64px;background:#fff"><a href="/">Logo</a></header><nav style="height:48px;background:#0a2540">${menu}</nav>`,
     'a gradient above': `<header style="height:64px;background:linear-gradient(#000,#333)"><a href="/">Logo</a></header><nav style="height:48px;background:#0a2540">${menu}</nav>`,
   })) assert.equal((await header(html))?.rows, undefined, name);
 });
