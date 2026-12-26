@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { chromium } from 'playwright';
-import { isBlockPage, PageBlockedError, throwIfBlocked } from '../lib/extractors/block-page.js';
+import { isBlockPage, isErrorPage, PageBlockedError, throwIfBlocked } from '../lib/extractors/block-page.js';
 import { extractBranding } from '../lib/extractors/index.js';
 import { classifyError, EXIT } from '../lib/exit-codes.js';
 
@@ -80,3 +80,11 @@ test('a page without plain text is read when it shows a form, an image or a shad
     await browser.close();
   }
 });
+
+for (const [title, heading] of [['Page not found | Acme', ''], ['404', ''], ['Acme', 'Oops! Page not found'], ['Acme', "This page doesn't exist."], ['404: This page could not be found', ''], ['Error 404 - Acme', '']])
+  test(`an error page that answers 200 is told: ${title} ${heading}`, () => assert.equal(isErrorPage(200, title, heading), true));
+
+for (const [title, heading] of [['Acme', 'Fix "page not found" in your app'], ['How to design a 404 page', '404 page examples'], ['Not Found Records', 'New releases'], ['', '']])
+  test(`a page about errors is not one: ${title} ${heading}`, () => assert.equal(isErrorPage(200, title, heading), false));
+
+test('an error status is an error page whatever it says', () => assert.equal(isErrorPage(404, 'Acme', 'Welcome'), true));

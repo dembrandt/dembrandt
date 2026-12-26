@@ -5,7 +5,7 @@ import { extractBorders } from '../lib/extractors/spacing.js';
 import { extractBreakpoints, extractMotion } from '../lib/extractors/breakpoints.js';
 import { siteNameFromTitle } from '../lib/extractors/logo.js';
 import { extractColors } from '../lib/extractors/colors.js';
-import { extractButtonStyles } from '../lib/extractors/components.js';
+import { extractBadgeStyles, extractButtonStyles } from '../lib/extractors/components.js';
 import { measureComponentStates } from '../lib/extractors/component-states.js';
 import { familyName } from '../lib/extractors/label.js';
 
@@ -104,6 +104,7 @@ for (const csp of ['', "script-src 'self'", "script-src 'self'; require-trusted-
 for (const [what, html, color, hover] of [
   ['a slow transition on the words', '<style>button{background:#123;color:#fff;padding:9px 20px} span{transition:all .8s} button:hover{background:#f00;color:#ff0}</style><button><span>Go now</span></button>', 'rgb(255, 255, 255)', { backgroundColor: 'rgb(255, 0, 0)', color: 'rgb(255, 255, 0)' }],
   ['words with an endless animation', '<style>@keyframes a{50%{color:#00f}} button{background:#123;color:#fff;padding:9px 20px} span{animation:a .2s steps(1) infinite} button:hover{background:#f00}</style><button><span>Go now</span></button>', null, { backgroundColor: 'rgb(255, 0, 0)' }],
+  ['words that move without end', '<style>@keyframes a{50%{transform:scale(1.1)}} button{background:#123;color:#fff;padding:9px 20px} span{display:inline-block;animation:a .2s infinite} button:hover span{color:#ff0}</style><button><span>Go now</span></button>', 'rgb(255, 255, 255)', { color: 'rgb(255, 255, 0)' }],
   ['words that only show on hover', '<style>button{background:#123;color:#fff;padding:9px 20px} span{display:none;color:#ff0} button:hover span{display:inline}</style><button>Go<span> to the pricing page</span></button>', 'rgb(255, 255, 255)', null],
   ['a long badge beside short words', '<button style="background:#123;color:#fff;padding:9px 20px">Hi <span style="color:#f0f">999 new messages</span></button>', 'rgb(255, 255, 255)', null],
   ['words drawn with a gradient', '<button style="background:#123;color:#fff;padding:9px 20px"><span style="color:transparent">Go now</span></button>', 'rgb(255, 255, 255)', null],
@@ -161,4 +162,11 @@ test('the buttons of the page come before those in frames', async () => {
 
 for (const name of ['matches', 'host', 'shadowRoot', 'getRootNode']) test(`a form field or a form named ${name} does not hide the buttons`, async () => {
   assert.equal((await buttonsOf(`<form name="${name}"><input name="${name}"></form>${pill('#112233', 'Buy it now')}`)).length, 1);
+});
+
+test('a badge has its font', async () => {
+  const page = await browser.newPage();
+  await page.setContent('<span class="badge" style="background:#123;color:#fff;padding:4px 8px;font:600 12px __Inter_1ea6b4, serif">New</span>');
+  assert.equal((await extractBadgeStyles(page)).all[0].fontFamily, 'Inter');
+  await page.close();
 });

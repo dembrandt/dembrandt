@@ -405,7 +405,8 @@ export async function extractLinkStyles(page: Page): Promise<any[]> {
 }
 
 export async function extractBadgeStyles(page: Page): Promise<any> {
-  const { all, byVariant } = await remember(await page.evaluateHandle(() => {
+  const { all, byVariant } = await remember(await page.evaluateHandle((labelSource) => {
+    const { familyName } = new Function(labelSource + '\nreturn { familyName };')();
     const badges = Array.from(
       document.querySelectorAll(`
         [class*="badge"], [class*="tag"], [class*="pill"], [class*="chip"],
@@ -474,6 +475,7 @@ export async function extractBadgeStyles(page: Page): Promise<any> {
           padding: computed.padding,
           borderRadius: computed.borderRadius,
           border: computed.border,
+          fontFamily: familyName(computed.fontFamily.split(',')[0].replace(/["']/g, '').trim()),
           fontSize: computed.fontSize,
           fontWeight: computed.fontWeight,
           lineHeight: computed.lineHeight,
@@ -491,7 +493,7 @@ export async function extractBadgeStyles(page: Page): Promise<any> {
     });
 
     return { data: badgeStyles, els };
-  }), (data) => data).then((styles) => ({
+  }, LABEL), (data) => data).then((styles) => ({
     all: styles.slice(0, 20),
     byVariant: Object.fromEntries(['error', 'warning', 'success', 'info', 'neutral'].map((variant) => [variant, styles.filter((b) => b.variant === variant)])),
   }));

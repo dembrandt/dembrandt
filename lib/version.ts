@@ -36,7 +36,7 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
- *  1.46.0 — no field changes. BEHAVIOR: ten or more boxes of one size, each in a fill of
+ *  1.46.0 — meta.errorPage, and `fontFamily` on badges. BEHAVIOR: ten or more boxes of one size, each in a fill of
  *          its own, are colour samples and count for no colour, also when every box sits
  *          in a wrapper.
  *  1.45.0 — components.buttons[]: `source: "frame"` on a button seen only in a frame of

@@ -817,7 +817,8 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     }
 
     spinner.stop();
-    await throwIfBlocked(page, lastNavigationStatus);
+    const errorPage = await throwIfBlocked(page, lastNavigationStatus);
+    if (errorPage) log(color.warning('  ! This looks like an error page, so the design may not be the site\'s own'));
 
     // Determinism: drive every animation and transition to its final frame, then
     // hold it. Animated elements (cycling hero swatches, fade-ins) otherwise
@@ -1547,6 +1548,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       meta: {
         snapshotId: randomUUID(),
         httpStatus: lastNavigationStatus,
+        ...(errorPage && { errorPage }),
         dembrandtVersion: options._version || null,
         schemaVersion: SCHEMA_VERSION,
         viewport: { width: screenW, height: screenH },
