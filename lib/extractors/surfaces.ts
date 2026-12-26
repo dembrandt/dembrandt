@@ -138,24 +138,33 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
       return bar;
     }).filter((el) => {
       const b = el.getBoundingClientRect();
-      return top(el) < 200 && b.width >= innerWidth * 0.6 && b.height >= 32 && b.height <= 200 && [...el.querySelectorAll('a[href], button')].filter(inSight).length > (el.matches('header, [role="banner"]') ? 0 : 1);
+      return top(el) < 200 && b.width >= innerWidth * 0.6 && b.height >= 32 && b.height <= 200 && [...el.querySelectorAll('a[href], button')].filter(inSight).length > (el.matches('header, [role="banner"]') && !el.closest('main, article, section') ? 0 : 1);
     });
     const header = bars.sort((a, b) => linksIn(b).length - linksIn(a).length || a.getBoundingClientRect().height - b.getBoundingClientRect().height)[0];
-    // A header can be several bars on top of each other. Read down the left edge, each run of one fill is a row.
+    // A header can be several bars on top of each other. A row is what the last full-width box paints there.
     const rowsOf = (main: HTMLElement) => {
-      const bottom = (el: Element) => top(el) + el.getBoundingClientRect().height;
-      const near = [main, main.closest('header, [role="banner"]'), ...all('header, nav, [role="banner"], [role="navigation"]').sort((a, b) => top(a) - top(b))]
-        .filter((el): el is HTMLElement => !!el && el.getBoundingClientRect().height <= 320 && el.getBoundingClientRect().width >= innerWidth * 0.95);
-      const end = near.reduce((to, el) => top(el) <= to + 2 ? Math.max(to, bottom(el)) : to, bottom(main));
-      const rows: { backgroundColor: string; height: number }[] = [];
-      if (scrollY || end > Math.min(innerHeight, 480)) return rows;
-      for (let y = 0; y < Math.round(end); y++) {
-        const at = document.elementsFromPoint(4, y).find((el) => !el.closest('dialog, [role="dialog"]') && (main.contains(el) || getComputedStyle(el).position !== 'fixed'));
-        const backgroundColor = behind(at ?? document.body);
-        if (rows[rows.length - 1]?.backgroundColor === backgroundColor) rows[rows.length - 1].height++;
-        else rows.push({ backgroundColor, height: 1 });
+      const box = (el: Element) => { const b = el.getBoundingClientRect(); return { from: b.top + scrollY, to: b.bottom + scrollY, bar: b.width >= innerWidth * 0.95 && b.height > 2 && b.height <= 320 }; };
+      const bars = [main, main.closest('header, [role="banner"]'), ...all('header, nav, [role="banner"], [role="navigation"]').sort((a, b) => top(a) - top(b))]
+        .filter((el): el is HTMLElement => !!el && box(el).bar && (el === main || !el.closest('main, article')));
+      let end = box(main).to;
+      const near = bars.filter((el) => { const { from, to } = box(el); if (from > end + 2) return false; end = Math.max(end, to); return true; });
+      const parts = new Set<Element>();
+      for (const el of near) {
+        for (let n: Element | null = el; n && n !== document.body && box(n).bar; n = n.parentElement) parts.add(n);
+        for (const n of [...el.querySelectorAll('*')].slice(0, 500)) parts.add(n);
       }
-      return rows.filter(({ height }) => height > 2);
+      const painted = [...parts].filter((el) => box(el).bar && shown(el) && (image(el) || !clear(getComputedStyle(el).backgroundColor)))
+        .sort((a, b) => a.compareDocumentPosition(b) & 4 ? -1 : 1).slice(0, 40).map((el) => ({ ...box(el), fill: image(el) ? '' : getComputedStyle(el).backgroundColor }));
+      const rows: { backgroundColor: string; height: number }[] = [];
+      const edges = [...new Set(painted.flatMap(({ from, to }) => [Math.max(0, from), to]))].sort((a, b) => a - b);
+      edges.slice(1).forEach((to, i) => {
+        const from = edges[i];
+        const backgroundColor = painted.filter((part) => part.from <= from && part.to >= to).pop()?.fill;
+        const last = rows[rows.length - 1];
+        if (!backgroundColor || to - from <= 2) return;
+        if (last?.backgroundColor === backgroundColor) last.height += to - from; else rows.push({ backgroundColor, height: to - from });
+      });
+      return rows.slice(0, 6).map((row) => ({ ...row, height: Math.round(row.height) }));
     };
     const sidebar = all('aside, nav, [role="navigation"], [role="menu"]').filter((el) => {
       const b = el.getBoundingClientRect();
@@ -209,5 +218,11 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
     const found = ([['header', header], ['sidebar', sidebar], ['footer', footer]] as [string, HTMLElement | undefined][])
       .filter(([, el]) => el).map(([region, el]) => describe(region, el!)).filter(({ els, data }) => els.length || data.region === 'header');
     return { data: found.map((n) => n.data), els: found.map((n) => n.els) };
-  }, { shared: SHARED }), (data) => data, checked) as Promise<NavigationStyle[]>;
+  }, { shared: SHARED }), (data) => data, (data) => {
+    const safe = checked(data) as unknown;
+    return (Array.isArray(safe) ? safe : []).map(({ rows, ...nav }) => {
+      const bars = Array.isArray(rows) ? rows.filter((row) => row && typeof row === 'object').slice(0, 6) : [];
+      return bars.length > 1 ? { ...nav, rows: bars } : nav;
+    });
+  }) as Promise<NavigationStyle[]>;
 }

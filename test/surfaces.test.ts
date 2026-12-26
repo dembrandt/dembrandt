@@ -223,9 +223,33 @@ test('a footer keeps the fill of a floated box that overflows it', { timeout: 60
 
 test('a header of several bars is read row by row', { timeout: 60_000 }, async () => {
   const bars = '<header style="background:#182c4d;height:176px"><a href="/">Agency</a></header><nav style="background:#0a1629;height:64px;border-bottom:8px solid #f36c52"><a href="/a">Parts</a> <a href="/b">Guides</a></nav>';
-  const header = async (html: string) => (await measured(`<body style="margin:0;background:#fff">${html}<main style="height:900px;background:#eee"><a href="/c">Start</a></main>`)).navigation[0];
-  assert.deepEqual((await header(bars)).rows, [{ backgroundColor: 'rgb(24, 44, 77)', height: 176 }, { backgroundColor: 'rgb(10, 22, 41)', height: 72 }]);
-  assert.deepEqual((await header(`<div style="position:fixed;top:0;left:0;width:300px;height:100px;background:red">Chat</div>${bars}`)).rows?.length, 2);
-  assert.equal((await header('<header style="background:#182c4d;height:80px"><a href="/a">Parts</a> <a href="/b">Guides</a></header>')).rows, undefined);
-  assert.equal((await header('<div role="banner" style="background:#220051;height:78px"><a href="/">Design System</a></div>')).backgroundColor, 'rgb(34, 0, 81)');
+  const menu = '<a href="/a">Parts</a> <a href="/b">Guides</a>';
+  const header = async (html: string) => (await measured(`<body style="margin:0;background:#fff">${html}<main style="height:900px;background:#eee"><a href="/c">Start</a></main>`)).navigation.find(({ region }) => region === 'header');
+  const both = [{ backgroundColor: 'rgb(24, 44, 77)', height: 176 }, { backgroundColor: 'rgb(10, 22, 41)', height: 72 }];
+  assert.deepEqual((await header(bars))?.rows, both);
+  assert.deepEqual((await header(`<div style="position:fixed;top:0;left:0;width:100%"><div style="height:30px;background:green">We use cookies</div></div>${bars}`))?.rows, both);
+  for (const [name, html] of Object.entries({
+    'one bar': `<header style="background:#182c4d;height:80px">${menu}</header>`,
+    'beside a side menu': `<div style="float:left;width:240px;height:600px;background:#888"><div style="height:40px;background:red">Logo</div></div><header style="margin-left:240px;height:64px;background:#101820">${menu}</header>`,
+    'a filled logo at the edge': `<header style="height:64px;background:#101820"><a href="/" style="display:inline-block;height:40px;background:red">Logo</a>${menu}</header>`,
+    'space above': `<header style="margin-top:16px;height:64px;background:#101820">${menu}</header>`,
+    'breadcrumbs without a fill': `<header style="height:64px;background:#101820">${menu}</header><nav style="height:40px">${menu}</nav>`,
+    'a divider': `<header style="height:100px;background:#101820"><div style="height:50px"></div><div style="height:1px;background:#fff"></div>${menu}</header>`,
+    'a gradient above': `<header style="height:64px;background:linear-gradient(#000,#333)"><a href="/">Logo</a></header><nav style="height:48px;background:#0a2540">${menu}</nav>`,
+  })) assert.equal((await header(html))?.rows, undefined, name);
+});
+
+test('a header with one link is the site header, not the header of an article', { timeout: 60_000 }, async () => {
+  const { navigation } = await measured('<body style="margin:0"><div role="banner" style="background:#220051;height:78px"><a href="/">Design System</a></div>');
+  assert.equal(navigation[0].backgroundColor, 'rgb(34, 0, 81)');
+  const article = await measured('<body style="margin:0"><main><article><header style="height:120px;background:#fee"><h1>News</h1><a href="/ann">Ann</a></header></article></main>');
+  assert.deepEqual(article.navigation, []);
+});
+
+test('a page cannot make the rows of a header something else than rows', { timeout: 60_000 }, async () => {
+  const page = await browser.newPage();
+  await page.setContent('<body style="margin:0"><header style="height:40px;background:#111"><a href="/">Logo</a></header><nav style="height:40px;background:#222"><a href="/a">One</a> <a href="/b">Two</a></nav><script>const slice = Array.prototype.slice; Array.prototype.slice = function (...args) { return args[1] === 6 ? { map: () => "run this" } : slice.apply(this, args); }</script>');
+  const [header] = await extractNavigation(page);
+  await page.close();
+  assert.equal(header?.rows, undefined);
 });
