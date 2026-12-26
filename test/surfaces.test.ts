@@ -307,11 +307,13 @@ test('a header under a tall cookie notice is still the header', { timeout: 60_00
 test('a footer is found by its name and place, and also when it only holds icons', { timeout: 60_000 }, async () => {
   const links = '<a href="/a">About</a> <a href="/b">Press</a>';
   assert.deepEqual(await regions(`${TOP}<main></main><div class="site-footer end">${links}</div>`), ['header rgb(16, 24, 32)', 'footer rgb(89, 49, 107)']);
+  assert.deepEqual(await regions(`${TOP}<main></main><section id="footer" class="end">${links}</section>`), ['header rgb(16, 24, 32)', 'footer rgb(89, 49, 107)']);
   assert.deepEqual(await regions(`${TOP}<main></main><footer class="end"><a href="/a" aria-label="Chat"><svg width="20" height="20"></svg></a></footer>`), ['header rgb(16, 24, 32)', 'footer rgb(89, 49, 107)']);
   assert.deepEqual(await regions(`${TOP}<main></main><div class="card-footer end">${links}</div><div style="height:400px"></div>`), ['header rgb(16, 24, 32)']);
   for (const other of [
     `<main></main><blockquote>Said<footer class="end">Jane Doe, 2024</footer></blockquote>`,
     `<main></main><div class="card-footer end">${links}</div>`,
+    `<main></main><div style="position:fixed;bottom:0;width:100%"><div class="banner-footer end">${links}</div></div>`,
     `<main></main><div class="cookie-footer end" style="position:fixed;bottom:0;width:100%">${links}</div>`,
   ]) {
     assert.deepEqual(await regions(TOP + other), ['header rgb(16, 24, 32)'], other);
