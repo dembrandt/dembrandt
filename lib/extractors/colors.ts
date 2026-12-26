@@ -360,10 +360,10 @@ export async function extractColors(page) {
       const textColor = paintsText ? toLegacy(computed.color) : "";
       // Same trap on the border: an unset border-color resolves to currentColor,
       // so every element reports one whether or not a border is drawn.
-      const hasBorder = [computed.borderTopWidth, computed.borderRightWidth,
-        computed.borderBottomWidth, computed.borderLeftWidth]
-        .some((w) => parseFloat(w) > 0);
-      const borderColor = hasBorder ? toLegacy(computed.borderColor) : "";
+      const borderColor = [...new Set([
+        [computed.borderTopWidth, computed.borderTopColor], [computed.borderRightWidth, computed.borderRightColor],
+        [computed.borderBottomWidth, computed.borderBottomColor], [computed.borderLeftWidth, computed.borderLeftColor],
+      ].filter(([w]) => parseFloat(w) > 0).map(([, color]) => toLegacy(color)))].join(" ");
 
       const context = (
         (el.getAttribute('class') || '') + " " + el.id + " " +

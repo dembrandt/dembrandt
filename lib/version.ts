@@ -36,6 +36,10 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.39.0 — no field changes. BEHAVIOR: a border takes its color and style from a
+ *          side that is drawn, `breakpoints` reads em, rem, decimals, range syntax and nested
+ *          rules, an animation keeps its whole easing, and `siteName` on a subpage is the site,
+ *          not the page title.
  *  1.38.0 — the DTCG export reads every CSS color form. oklab, oklch, color(), space
  *          separated rgb and 4-digit hex were written as black. A color that cannot be read is
  *          left out and named in $extensions `skippedColors`, and a line height the page left
@@ -456,7 +460,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.38.0';
+export const SCHEMA_VERSION = '1.39.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';
