@@ -199,6 +199,8 @@ function colorName(hex: string) {
   const max = Math.max(r, g, b);
   const spread = max - Math.min(r, g, b);
   const tone = Math.round(parseFloat(/[\d.]+/.exec(convertColor(hex)?.lch ?? '')?.[0] ?? '0'));
+  if (max === 0) return 'black';
+  if (max - spread === 255) return 'white';
   if (spread < 16) return `grey-${tone}`;
   const hue = ((max === r ? (g - b) / spread : max === g ? 2 + (b - r) / spread : 4 + (r - g) / spread) * 60 + 360) % 360;
   return `${HUES.find(([end]) => hue <= end)[1]}-${tone}`;
@@ -230,12 +232,12 @@ function nameOtherColors(result, colorRoles, components) {
 }
 
 const ROLE_SIZES = {
-  headline: ['display', 'lg', 'md', 'sm', 'xs', 'xxs', 'xxxs', 'xxxxs'],
-  label: ['lg', 'md', 'sm', 'xs', 'xxs', 'xxxs', 'xxxxs'],
+  headline: ['display', 'lg', 'md', 'sm', 'xs', 'xxs'],
+  label: ['lg', 'md', 'sm', 'xs', 'xxs'],
   body: ['xxxl', 'xxl', 'xl', 'lg', 'md', 'sm', 'xs', 'xxs'],
   code: ['xl', 'lg', 'md', 'sm', 'xs'],
 };
-const ROLE_LIMITS = { headline: 6, label: 5, body: 6, code: 3 };
+const ROLE_LIMITS = { headline: 4, label: 3, body: 4, code: 2 };
 const MONOSPACE = /mono(?!t)|courier|consolas|menlo/i;
 
 /** One entry per look: the same font, size and weight in a link and a paragraph is one text style. */
@@ -277,6 +279,7 @@ function buildTypographyTokens(result) {
   const all = textStyles(result);
   const px = (look) => parseFloat(look.token.fontSize) || 0;
   const isTitle = (look) => look.role === 'headline-display' ? 1 : 0;
+  const extra = [];
   const named = Object.entries(ROLE_LIMITS).flatMap(([group, limit]) => {
     const sizes = new Map<string, any>();
     const looks = all.filter(({ role }) => role.startsWith(group)).sort((a, b) => isTitle(b) - isTitle(a) || b.count - a.count || px(b) - px(a));
@@ -285,14 +288,22 @@ function buildTypographyTokens(result) {
       if (!sizes.has(key) && !(isTitle(look) && [...sizes.values()].filter(isTitle).length > 1)) sizes.set(key, look);
     }
     const kept = [...sizes.values()].slice(0, limit);
+    extra.push(...[...sizes.values()].slice(limit, limit * 2).map((look) => ({ look, name: `${group}-${look.token.fontSize.replace(/px$/, '').replace(/\W/g, '-')}` })));
     if (!kept.length) return [];
     const step = (look) => ROLE_SIZES[group].indexOf(look.role.slice(group.length + 1));
     const bySize = [...kept].sort((a, b) => px(b) - px(a) || step(a) - step(b));
     const anchored = group === 'body' || group === 'code';
-    const first = anchored ? step(kept[0]) - bySize.indexOf(kept[0]) : Math.min(...kept.map(step));
+    const wanted = anchored ? step(kept[0]) - bySize.indexOf(kept[0]) : Math.min(...kept.map(step));
+    const first = Math.max(0, Math.min(wanted, ROLE_SIZES[group].length - kept.length));
     return bySize.map((look, i) => ({ look, name: `${group}-${ROLE_SIZES[group][first + i]}` }));
   });
-  return Object.fromEntries(named.sort((a, b) => px(b.look) - px(a.look)).map(({ name, look }) => [name, look.token]));
+  const tokens = {};
+  for (const { name, look } of [...named, ...extra].sort((a, b) => px(b.look) - px(a.look))) {
+    let key = name;
+    for (let i = 2; key in tokens; i++) key = `${name}-${i}`;
+    tokens[key] = look.token;
+  }
+  return tokens;
 }
 
 /** clamp() and em sizes compute to long fractions; a tenth of a pixel is finer than anyone can see. */
@@ -363,8 +374,8 @@ function buildComponentTokens(result, colorRoles, roundedTokens, typographyToken
     if (nav.current) add(`${nav.region}-link-current`, { look: nav.current });
   }
 
-  allInputs(result.components?.inputs).forEach((input, i) => add(numbered('input-observed', i), { look: input.states?.default ?? input, height: input.box?.height, states: input.states }));
-  visibleLinks(result).forEach((link, i) => add(numbered('link', i), { look: { color: link.color, fontWeight: link.fontWeight }, states: link.states }));
+  allInputs(result.components?.inputs).forEach(({ name, input }) => add(name, { look: input.states?.default ?? input, height: input.box?.height, states: input.states }));
+  visibleLinks(result).forEach((link, i) => add(numbered('link', i), { look: { color: link.color }, states: link.states }));
   visibleBadges(result).forEach((badge, i) => add(numbered('badge', i), { look: badge, states: badge.states }));
 
   return components;
@@ -503,7 +514,7 @@ function buildColorsSection(result, colorRoles, colors, evidence?: Record<string
   for (const [key, hex] of Object.entries(colors) as [string, string][]) {
     if (key in colorRoles) continue;
     const entry = palette.get(hex);
-    const tokens = (entry?.tokens ?? []).filter((token) => /^--[\w-]{1,60}$/.test(token)).slice(0, 2).join(', ');
+    const tokens = (Array.isArray(entry?.tokens) ? entry.tokens : []).filter((token) => /^--[\w-]{1,60}$/.test(token)).slice(0, 2).join(', ');
     lines.push(`- **${titleize(key)}** (${hex}): ${entry ? `${count(Number(entry.count) || 0, 'use')}${entry.pageCount > 1 ? ` on ${Number(entry.pageCount)} pages` : ''}${tokens ? `, declared as ${tokens}` : ''}` : 'measured on a component'}.`);
   }
   const refused = evidence?.primary?.decision === 'refused' ? evidence.primary : null;
@@ -659,16 +670,16 @@ function buildComponentsSection(result, colorRoles) {
 
   if (visible.length > MAX_BUTTONS) lines.push(`- **More buttons**: ${visible.length - MAX_BUTTONS} more measured button styles are not listed`);
 
-  allInputs(result.components?.inputs).forEach((input, i) => {
+  allInputs(result.components?.inputs).forEach(({ name, kind, input }) => {
     const inp = input.states?.default ?? input;
     const parts = [];
     if (drawnBorder(inp.border) && css(inp.border)) parts.push(`${inp.border.split(' ').slice(0, 2).join(' ')} border`);
     if (css(inp.borderRadius)) parts.push(`${css(inp.borderRadius)} radius`);
     if (!/^(none)?$/.test(shadow(inp.boxShadow))) parts.push(`shadow ${shadow(inp.boxShadow)}`);
     if (renderableHeight(input.box)) parts.push(`${renderableHeight(input.box)}px height`);
-    if (parts.length && input.types?.length > 1) parts.push(`types ${input.types.filter((type) => /^[a-z-]{1,20}$/.test(type)).join(', ')}`);
+    if (parts.length && kind === 'input-observed' && Array.isArray(input.types) && input.types.length > 1) parts.push(`types ${input.types.filter((type) => /^[a-z-]{1,20}$/.test(type)).join(', ')}`);
     if (parts.length) {
-      lines.push(`- **${i ? `Input ${i + 1}` : 'Inputs'}**: Observed sample with ${parts.join(', ')}${statesText(input.states)}`);
+      lines.push(`- **${name === 'input-observed' ? 'Inputs' : titleize(name.replace('-observed', ''))}**: Observed sample with ${parts.join(', ')}${statesText(input.states)}`);
     }
   });
 
@@ -878,8 +889,8 @@ function tokenReferenceForText(look, typographyTokens) {
   const family = normalizeFontFamily(look.fontFamily);
   const size = oneDecimal(normalizeDimension(look.fontSize));
   const weight = normalizeFontWeight(look.fontWeight);
-  if (!size) return null;
-  const match = (Object.entries(typographyTokens) as any[]).find(([, token]) => token.fontSize === size && token.fontWeight === weight && (!family || token.fontFamily === family));
+  if (!size || !family) return null;
+  const match = (Object.entries(typographyTokens) as any[]).find(([, token]) => token.fontSize === size && token.fontWeight === weight && token.fontFamily === family);
   return match ? `{typography.${match[0]}}` : null;
 }
 
@@ -913,10 +924,23 @@ function firstButton(buttons) {
   ) ?? null;
 }
 
-/** Every kind of field once: the same look measured under two types is one entry. */
-function allInputs(inputs) {
-  const all = list(Array.isArray(inputs) ? inputs : Object.values(inputs ?? {}).flat()).filter((input) => !input.disabled);
-  return [...new Map(all.map((input) => [JSON.stringify(input.states?.default ?? input), input])).values()].slice(0, 6);
+/** Every kind of field once. The same look and height measured under two types is one entry with the states of both. */
+function allInputs(inputs): { name: string; kind: string; input: any }[] {
+  const seen = new Map<string, { kind: string; input: any }>();
+  for (const [group, entries] of Object.entries(Array.isArray(inputs) ? { text: inputs } : inputs ?? {})) {
+    const kind = /^(select|checkbox|radio)$/.test(group) ? group : 'input-observed';
+    for (const input of list([entries].flat()).filter((entry) => !entry.disabled)) {
+      const key = JSON.stringify([kind, input.box?.height, input.states?.default ?? input]);
+      const same = seen.get(key);
+      if (same) same.input = { ...input, ...same.input, states: { ...input.states, ...compactObject(same.input.states ?? {}) } };
+      else seen.set(key, { kind, input });
+    }
+  }
+  const used: Record<string, number> = {};
+  return [...seen.values()].slice(0, 8).map(({ kind, input }) => {
+    used[kind] = (used[kind] ?? 0) + 1;
+    return { kind, input, name: used[kind] > 1 ? `${kind}-${used[kind]}` : kind };
+  });
 }
 
 function compactObject(object) {
