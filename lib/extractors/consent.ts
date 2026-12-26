@@ -1,4 +1,5 @@
 import type { Frame, Page } from 'playwright';
+import { within } from './within.js';
 
 /**
  * Cookie/consent dismissal.
@@ -87,8 +88,11 @@ function dismissInFrame(
     try {
       if (leavesPage(el)) return false;
       if (typeof (el as HTMLElement).click === 'function') {
+        const refused = Symbol.for('dembrandt.refusedSubmits');
+        const page = window as unknown as Record<symbol, number>;
+        const before = page[refused];
         (el as HTMLElement).click();
-        return true;
+        return page[refused] === before;
       }
     } catch {}
     return false;
@@ -166,14 +170,6 @@ export async function removeConsent(page: Page): Promise<void> {
 
 const FRAME_TIMEOUT_MS = 2500;
 const MAX_FRAMES = 12;
-
-/** A frame that never gets an execution context never answers; without a limit one embed hangs the run. */
-function within<T>(ms: number, work: Promise<T>): Promise<T | null> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => resolve(null), ms);
-    work.then((value) => { clearTimeout(timer); resolve(value); }, (error) => { clearTimeout(timer); reject(error); });
-  });
-}
 
 /**
  * Try the main document first, then every child frame. Returns a label for the

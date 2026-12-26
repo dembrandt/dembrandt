@@ -629,7 +629,6 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         // page.evaluate call itself is guarded on the Node side.
         let modalActions: string[] = [];
         try {
-          await blockFormSubmits(page);
           modalActions = await page.evaluate(async () => {
             const actions: string[] = [];
             const MAX_CANDIDATES = 60; // bound work on pathological DOMs
@@ -1330,7 +1329,6 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       // Defensive: runs on hostile third-party DOM. A click can navigate and
       // destroy the execution context, so the whole evaluate is Node-side
       // guarded and we never click real navigation anchors.
-      await blockFormSubmits(page);
       const opened = await page.evaluate(async (selector) => {
         const isVisible = (el: Element): boolean => {
           const h = el as HTMLElement;
@@ -1349,11 +1347,9 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
           if (el.tagName.toLowerCase() === "a" && href && href !== "#" && !href.startsWith("#")) return false;
           return true;
         };
-        const sendsForm = (el: Element): boolean =>
-          Boolean((el as HTMLButtonElement).form) && (el as HTMLButtonElement).type === "submit" && !el.matches("[aria-haspopup], [aria-expanded]");
         let triggers: Element[];
         try {
-          triggers = Array.from(document.querySelectorAll(selector)).filter((el) => isVisible(el) && isSafe(el) && !sendsForm(el));
+          triggers = Array.from(document.querySelectorAll(selector)).filter((el) => isVisible(el) && isSafe(el));
         } catch {
           return 0; // malformed selector or hostile DOM — never throw out of evaluate
         }

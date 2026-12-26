@@ -4,9 +4,12 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { chromium, type Browser } from 'playwright';
 import { extractBranding } from '../lib/extractors/index.js';
+import { dismissConsent } from '../lib/extractors/consent.js';
+import { blockFormSubmits } from '../lib/extractors/submit-guard.js';
 
 const spinner = { text: '', start() { return this; }, stop() { return this; }, succeed() { return this; }, fail() { return this; }, warn() { return this; }, info() { return this; } };
 const form = (button: string) => `<form action="/sent" method="post"><input name="q">${button}</form>`;
+const shadow = (html: string) => `<div id="h"></div><script>h.attachShadow({mode:'open'}).innerHTML=${JSON.stringify(html)}</script>`;
 const PAGES: Record<string, string> = {
   '/nav': `<nav>${form('<button>Subscribe</button>')}</nav>`,
   '/popup': form('<button aria-haspopup="true">Send</button>'),
@@ -15,8 +18,15 @@ const PAGES: Record<string, string> = {
   '/script': '<form id="f" action="/sent" method="post"></form><button aria-haspopup="true" onclick="f.submit()">Menu</button>',
   '/ajax': `<script>addEventListener('DOMContentLoaded',()=>document.forms[0].addEventListener('submit',(e)=>{e.preventDefault();fetch('/sent',{method:'POST'})}))</script>${form('<button aria-haspopup="true">Send</button>')}`,
   '/frame': '<iframe src="/consent" width="600" height="300"></iframe>',
+  '/shadow': shadow(form('<button class="accept-all">Accept</button>')),
+  '/shadow-script': `<x-menu id="m" aria-expanded="false">Menu</x-menu><script>m.attachShadow({mode:'open'}).innerHTML=${JSON.stringify(`${form('')}<slot></slot>`)};m.onclick=()=>m.shadowRoot.querySelector('form').requestSubmit()</script>`,
+  '/next-page': `<button class="slick-next" onclick="location.href='/carousel'">Next</button>`,
+  '/carousel': form('<button class="slick-next">Next</button>'),
+  '/native-dialog': `<dialog id="d"><form method="dialog"><button aria-label="Close">x</button></form></dialog><script>d.addEventListener('close',()=>fetch('/opened'));d.showModal()</script>`,
+  '/plain-menu': form(`<button class="menu-toggle" onclick="fetch('/opened');event.preventDefault()">Menu</button>`),
   '/menu': form(`<button aria-expanded="false" onclick="fetch('/opened');event.preventDefault()">Menu</button>`),
 };
+const OPENS = new Set(['/menu', '/plain-menu', '/native-dialog']);
 const seen: string[] = [];
 let server: Server;
 let origin: string;
@@ -39,6 +49,15 @@ for (const path of Object.keys(PAGES)) {
     seen.length = 0;
     await extractBranding(origin + path, spinner, browser, { navigationTimeout: 60000 });
     assert.ok(!seen.includes('/sent'), seen.join(' '));
-    if (path === '/menu') assert.ok(seen.includes('/opened'), 'a menu inside a form still opens');
+    if (OPENS.has(path)) assert.ok(seen.includes('/opened'), 'menus and dialogs inside a form still work');
+    if (path === '/next-page') assert.ok(seen.includes('/carousel'), 'the click reached the next page');
   });
 }
+
+test('a consent form that was not sent is not reported as dismissed', { timeout: 60_000 }, async () => {
+  const page = await browser.newPage();
+  await page.goto(`${origin}/consent`);
+  await blockFormSubmits(page);
+  assert.equal(await dismissConsent(page), null);
+  await page.context().close();
+});
