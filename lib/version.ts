@@ -40,6 +40,9 @@
  *          side that is drawn, `breakpoints` reads em, rem, decimals, range syntax and nested
  *          rules, an animation keeps its whole easing, and `siteName` on a subpage is the site,
  *          not the page title.
+ *  1.36.0 — no field changes. BEHAVIOR: our clicks no longer send a form. A cookie
+ *          notice over the page that is answered by sending a form is taken out
+ *          unanswered; other gates of that kind stay open and are measured as they are.
  *  1.35.0 — no field changes. BEHAVIOR: `wcag`, `voice`, `url` and the links a crawl
  *          follows are read before menus are clicked open. A theme button in the
  *          navigation no longer flips the measured contrast, and text or contrast

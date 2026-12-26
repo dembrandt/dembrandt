@@ -1,4 +1,5 @@
 import type { Frame, Page } from 'playwright';
+import { within } from './within.js';
 
 /**
  * Cookie/consent dismissal.
@@ -86,12 +87,27 @@ function dismissInFrame(
       return target.origin !== location.origin;
     } catch { return false; }
   };
+  let refusedForm = false;
+  // The banner stays open when its form is refused, so removeConsent takes it out by this mark.
+  const markBanner = (el: Element): void => {
+    let banner = el.parentElement;
+    while (banner && !banner.matches('dialog, [role="dialog"], [role="alertdialog"]') && !/fixed|sticky/.test(getComputedStyle(banner).position)) banner = banner.parentElement;
+    const text = banner?.textContent ?? '';
+    const holdsPage = 'header, nav, main, h1, [role="main"], [role="banner"], [role="navigation"], textarea, input:not([type="hidden"], [type="submit"], [type="button"], [type="checkbox"], [type="radio"])';
+    if (!banner || banner === document.body || banner.matches(holdsPage) || banner.querySelector(holdsPage)) return;
+    if (/cookie|consent|gdpr/i.test(text) && text.length < 1500) banner.setAttribute('data-dembrandt-consent', '');
+  };
   const safeClick = (el: Element): boolean => {
     try {
       if (leavesPage(el)) return false;
       if (typeof (el as HTMLElement).click === 'function') {
+        const refused = Symbol.for('dembrandt.refusedSubmits');
+        const page = window as unknown as Record<symbol, number>;
+        const before = page[refused];
         (el as HTMLElement).click();
-        return true;
+        refusedForm = page[refused] !== before;
+        if (refusedForm) markBanner(el);
+        return !refusedForm;
       }
     } catch {}
     return false;
@@ -117,6 +133,7 @@ function dismissInFrame(
       try {
         const el = root.querySelector(sel);
         if (el && isVisible(el) && safeClick(el)) return sel;
+        if (refusedForm) return null;
       } catch {}
     }
   }
@@ -165,6 +182,7 @@ function dismissInFrame(
         const accepts = (looksLikeConsent && accept.test(text) && !reject.test(text)) || (acceptZh.test(text) && !submitsForm(el) && inCookieNotice(el));
         if (!accepts) continue;
         if (safeClick(el)) return `text:${text}`;
+        if (refusedForm) return null;
       } catch {}
     }
   }
@@ -175,7 +193,7 @@ function dismissInFrame(
 const CONSENT_CONTAINERS = [
   '#onetrust-consent-sdk', '#CybotCookiebotDialog', '#CybotCookiebotDialogBodyUnderlay', '#cmplz-cookiebanner-container',
   '#cmplz-manage-consent', '.cky-consent-container', '.cky-overlay', '.osano-cm-window', '#usercentrics-root', '#truste-consent-track',
-  '#qc-cmp2-container', '[id^="sp_message_container_"]', '#shopify-pc__banner', '#didomi-host',
+  '#qc-cmp2-container', '[id^="sp_message_container_"]', '#shopify-pc__banner', '#didomi-host', '[data-dembrandt-consent]',
 ].join(',');
 
 /** A dismissed banner stays in the DOM, hidden, and its buttons would still be read as the site's own. */
@@ -187,14 +205,6 @@ export async function removeConsent(page: Page): Promise<void> {
 
 const FRAME_TIMEOUT_MS = 2500;
 const MAX_FRAMES = 12;
-
-/** A frame that never gets an execution context never answers; without a limit one embed hangs the run. */
-function within<T>(ms: number, work: Promise<T>): Promise<T | null> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => resolve(null), ms);
-    work.then((value) => { clearTimeout(timer); resolve(value); }, (error) => { clearTimeout(timer); reject(error); });
-  });
-}
 
 /**
  * Try the main document first, then every child frame. Returns a label for the
