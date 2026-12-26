@@ -261,3 +261,35 @@ test('a page cannot make the rows of a header something else than rows', { timeo
   await page.close();
   assert.equal(header?.rows, undefined);
 });
+
+test('a menu link looks like the words in it, not like the link around them', { timeout: 60_000 }, async () => {
+  const { navigation } = await measured(`<style>a{color:#222;font:400 16px Arial} a span{color:#3c3c43;font:500 13px Arial} a:hover span{color:#42b883} a[aria-current] span{color:#0a7}</style><body style="margin:0"><header style="height:60px;background:#fff"><a href="/a"><span>Docs</span></a> <a href="/b"><span>Team</span></a> <a href="/c" aria-current="page"><span>Blog</span></a>${'<a href="/x" ><svg width="20" height="20"></svg><i style="position:absolute;width:1px;height:1px;overflow:hidden">Code</i></a> '.repeat(4)}</header>`);
+  const { states, current } = navigation[0];
+  assert.deepEqual([states.default?.fontSize, states.default?.fontWeight, states.default?.color], ['13px', '500', 'rgb(60, 60, 67)']);
+  assert.equal(states.hover?.color, 'rgb(66, 184, 131)');
+  assert.deepEqual([current?.fontSize, current?.color], ['13px', 'rgb(0, 170, 119)']);
+});
+
+test('links to parts of the home page are menu links, not the logo', { timeout: 60_000 }, async () => {
+  for (const mark of ['#', '?page=']) {
+    const page = await browser.newPage();
+    await page.route('https://one.test/', (route) => route.fulfill({ contentType: 'text/html', body: `<body style="margin:0"><header style="height:60px;font:14px Arial"><a href="/" style="font-size:20px">One</a> <a href="${mark}a" style="color:#666">Features</a> <a href="${mark}b" style="color:#666">Pricing</a> <a href="/login" style="font:700 18px Arial;color:#000">Log in</a></header>` }));
+    await page.goto('https://one.test/');
+    const [header] = await extractNavigation(page);
+    await page.close();
+    assert.equal(header.states.default?.fontSize, '14px');
+  }
+});
+
+test('a card that is a link keeps the hover of its title, whatever its text does', { timeout: 60_000 }, async () => {
+  const box = '<a class="c" href="/x"><h3>One title</h3><p>A long paragraph with nearly all the words of the card in it, and then some more of them.</p></a>';
+  const { cards } = await measured(`<style>.c{display:block;width:300px;padding:20px;margin:20px;border:1px solid #ccc;color:#111} .c p{color:#666} .c:hover{color:#00f}</style><main>${box.repeat(3)}</main>`);
+  assert.equal(cards[0].states.hover?.color, 'rgb(0, 0, 255)');
+});
+
+test('icon names and words for screen readers are not the look of a menu link', { timeout: 60_000 }, async () => {
+  for (const extra of ['<i style="font:24px Material Icons;color:#0a0">keyboard_arrow_down</i>', '<span style="position:absolute;width:1px;overflow:hidden;font-size:10px;color:#f0f">(opens in a new window)</span>']) {
+    const { navigation } = await measured(`<body style="margin:0"><header style="height:60px;font:16px Arial">${['Docs', 'Blog', 'Team'].map((name) => `<a href="/${name}" style="color:#222">${name}${extra}</a> `).join('')}</header>`);
+    assert.deepEqual([navigation[0].states.default?.fontSize, navigation[0].states.default?.color], ['16px', 'rgb(34, 34, 34)'], extra);
+  }
+});
