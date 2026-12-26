@@ -21,9 +21,7 @@ import { mostUsed, uniformRadius } from './tailwind.js';
  * gate rather than as a user discovering our export no longer validates.
  *
  * This records conformance, which is a different decision from which version we
- * install. Verified against 0.5.0 by linting emitted output. Keep the devDependency
- * pinned to 0.4.0 until the 30-day cooldown for the December 10 release has
- * elapsed.
+ * install.
  *
  * Bump this only after the lint test passes against the new release.
  */

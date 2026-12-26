@@ -138,7 +138,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@google/design.md": "0.4.0",
+    "@google/design.md": "0.5.0",
     "@modelcontextprotocol/client": "2.4.0",
     "@tailwindcss/cli": "4.3.3",
     "@types/node": "26.6.4",
