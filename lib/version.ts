@@ -36,6 +36,9 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.37.0 — no field changes. BEHAVIOR: a mark in the header that links to another site
+ *          is a logo only when it is named as this site's own. `logo` can be null and
+ *          `logoInstances` shorter where a GitHub icon or a sponsor's mark was listed.
  *  1.35.0 — no field changes. BEHAVIOR: `wcag`, `voice`, `url` and the links a crawl
  *          follows are read before menus are clicked open. A theme button in the
  *          navigation no longer flips the measured contrast, and text or contrast
@@ -446,7 +449,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.35.0';
+export const SCHEMA_VERSION = '1.37.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';

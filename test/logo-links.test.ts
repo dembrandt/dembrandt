@@ -28,5 +28,10 @@ for (const [name, url, header, expected] of [
   ['a logo that opens the parent domain stays', 'https://www.tax.service.gov.uk/', `<a href="https://www.gov.uk/">${mark('CROWN', 'class="logo"')}</a>`, 'CROWN'],
   ['a logo that opens a one-letter domain stays', 'https://docs.x.com/', `<a href="https://x.com/">${mark('X', 'class="logo"')}</a>`, 'X'],
   ['a logo that opens the brand under another name stays', 'https://www.volkswagen.de/', `<a href="https://www.vw.com/">${mark('VW', 'class="logo"')}</a>`, 'VW'],
+  ['a logo class on the link counts', 'https://www.volkswagen.de/', `<a class="logo" href="https://www.vw.com/">${mark('VW')}</a>`, 'VW'],
+  ['a local copy keeps its logo', 'http://localhost:3000/', `<a class="logo" href="https://acme.com/" aria-label="Acme home">${mark('ACME')}</a>`, 'ACME'],
+  ['a preview address keeps its logo', 'https://web-git-main-team.vercel.app/', `<a href="https://acme.com/" aria-label="Acme home">${mark('ACME', 'class="logo"')}</a>`, 'ACME'],
+  ['a company keeps the logo of its own service', 'https://engineering.fb.com/', `<a class="logo" href="https://www.facebook.com/" aria-label="Facebook">${mark('FB')}</a>`, 'FB'],
+  ['a link inside an SVG does not stop the search', 'https://acme.dev/', `${mark('ACME', 'class="logo"')}<svg width="99" height="30"><a href="https://partner.com/"><svg class="logo" width="90" height="30"><rect width="90" height="30"/></svg></a></svg>`, 'ACME'],
   ['an unnamed sponsor mark is not the logo', 'https://acme.dev/', `<b>Acme</b><a href="https://sponsor.com/">${mark('SPONSOR')}</a>`, null],
 ] as const) test(name, { timeout: 60_000 }, async () => { assert.equal(await logoOf(url, header), expected); });
