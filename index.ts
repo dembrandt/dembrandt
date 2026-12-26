@@ -523,7 +523,7 @@ program
       // Convert to W3C format if requested
       const outputData = opts.dtcg ? toDtcgTokens(result) : result;
       const skippedColors = opts.dtcg ? outputData.$extensions['com.dembrandt'].skippedColors : null;
-      if (skippedColors) console.error(chalk.yellow(`  ⚠ Left out of the DTCG file, could not be read as colors: ${skippedColors.join(', ')}`));
+      if (skippedColors) console.error(chalk.yellow(`  ⚠ Left out of the DTCG file, could not be read as colors: ${skippedColors.join(', ').replace(/[^\x20-\x7e]/g, '')}`));
 
       // Collect "saved to" notices and print them after the results below
       const savedNotices = [];
