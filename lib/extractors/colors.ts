@@ -686,7 +686,8 @@ export async function extractColors(page) {
 
     // A pale grey fill on a light page is the quiet button, not the main one.
     const black = ctaNeutralMap.get('#000000');
-    if (primaryRule === 'cta' && black?.count >= 2 && /^#[ef].[ef].[ef].$/.test(normalizeColor(semanticColors.primary) ?? '') && chroma(normalizeColor(semanticColors.primary)) < 0.05) {
+    const lightPage = /^#[d-f].[d-f].[d-f].$/.test(normalizeColor(semanticColors.background) ?? '');
+    if (lightPage && primaryRule === 'cta' && black?.count >= 2 && /^#[ef].[ef].[ef].$/.test(normalizeColor(semanticColors.primary) ?? '') && chroma(normalizeColor(semanticColors.primary)) < 0.05) {
       semanticColors.primary = black.original;
       primaryRule = 'monochrome-cta';
     }
@@ -961,8 +962,13 @@ export async function extractWcagPairs(page, onSkipped: (texts: number) => void 
 
       // The darkest and the lightest color behind the element: one color on a flat surface, white when nothing is painted,
       // null on a picture or a gradient too wide to grade.
+      const known = new Map();
       function backgroundsOf(node) {
         if (!node || node.tagName === 'HTML') return [{ r: 255, g: 255, b: 255, a: 1 }];
+        if (!known.has(node)) known.set(node, readBackgrounds(node));
+        return known.get(node);
+      }
+      function readBackgrounds(node) {
         const fill = parseRgba(getComputedStyle(node).backgroundColor);
         const over = paintedImage(node);
         if (over && !over.stops) return over.tiled && fill?.a >= 0.999 ? [fill] : null;

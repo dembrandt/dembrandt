@@ -1,3 +1,4 @@
+import { count } from '../plural.js';
 /**
  * DESIGN.md generator
  *
@@ -66,7 +67,7 @@ export function generateDesignMd(extraction: any, options: { version?: string } 
   const sections = [
     '# Design System',
     buildOverviewSection(domain, result),
-    hasKeys(colorRoles) || result.colors?.semanticEvidence?.primary ? buildColorsSection(colorRoles, result.colors?.semanticEvidence, gradedPairs(result)) : null,
+    hasKeys(colorRoles) || result.colors?.semanticEvidence?.primary ? buildColorsSection(colorRoles, result.colors?.semanticEvidence, gradedPairs(result), Number(result.wcagUngraded) || 0) : null,
     hasKeys(typographyTokens) ? buildTypographySection(result, typographyTokens) : null,
     hasLayoutEvidence(result, spacingTokens) ? buildLayoutSection(result, spacingTokens) : null,
     hasElevationEvidence(result) ? buildElevationSection(result) : null,
@@ -427,7 +428,7 @@ function gradedPairs(result): WcagPair[] {
     .filter((pair) => isHex(pair.fg) && isHex(pair.bg) && Number.isFinite(pair.ratio) && pair.state !== 'disabled');
 }
 
-function buildColorsSection(colorRoles, evidence?: Record<string, SemanticEvidence>, pairs?: WcagPair[]) {
+function buildColorsSection(colorRoles, evidence?: Record<string, SemanticEvidence>, pairs?: WcagPair[], ungraded = 0) {
   const lines = ['## Colors'];
   for (const [role, hex] of (Object.entries(colorRoles) as any[])) {
     const ev = evidence?.[role];
@@ -444,7 +445,7 @@ function buildColorsSection(colorRoles, evidence?: Record<string, SemanticEviden
   if (pairs?.length) {
     const low = pairs.filter((pair) => !passesAA(pair));
     const shown = low.slice(0, 5).map(({ fg, bg, ratio, state }) => `${fg.toUpperCase()} on ${bg.toUpperCase()} (${ratio}:1${/^(hover|focus|active)$/.test(state ?? '') ? ` on ${state}` : ''})`);
-    lines.push(`- **Contrast**: ${pairs.length} text and background pairs measured, ${low.length ? `${low.length} below WCAG AA: ${shown.join(', ')}${low.length > 5 ? ' and more' : ''}` : 'all meet WCAG AA'}.`);
+    lines.push(`- **Contrast**: ${pairs.length} text and background pairs measured, ${low.length ? `${low.length} below WCAG AA: ${shown.join(', ')}${low.length > 5 ? ' and more' : ''}` : 'all meet WCAG AA'}.${ungraded > 0 ? ` ${count(ungraded, 'more text')} on a picture or a wide gradient could not be graded.` : ''}`);
   }
   return lines.join('\n');
 }

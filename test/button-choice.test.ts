@@ -58,4 +58,6 @@ test('filled tags do not push out buttons, and aria-current="false" is an ordina
 test('a pale grey button does not beat the black ones as primary', { timeout: 60_000 }, async () => {
   const button = (fill: string, n: number) => Array.from({ length: n }, (_, i) => `<button class="btn" style="background:${fill};height:36px;width:120px">Copy ${i}</button>`).join('');
   assert.equal((await on(button('#f5f5f5', 5) + button('#000', 3), extractColors)).semantic.primary, 'rgb(0, 0, 0)');
+  const dark = await on(`<style>body{background:#111!important}</style>${button('#eeeeee', 2)}${button('#000', 2)}`, extractColors);
+  assert.equal(dark.semantic.primary, 'rgb(238, 238, 238)');
 });

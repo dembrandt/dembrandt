@@ -627,6 +627,8 @@ export interface BrandingResult {
   iconSystem: IconSystem[];
   frameworks: Framework[];
   wcag?: WcagPair[];
+  /** Texts on a picture or a wide gradient, which have no single background to grade against. 1.40+ */
+  wcagUngraded?: number;
   /** Null rather than partial when the page yields too little text to measure. */
   voice?: Voice | null;
   voiceSkipped?: VoiceSkipReason;

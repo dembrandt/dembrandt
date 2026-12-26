@@ -149,3 +149,18 @@ test('a gradient drawn in a pseudo-element is the surface of the header', { time
   const { navigation } = await measured('<style>header{position:relative;height:60px} header::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#712cf9,#200050)}</style><body style="margin:0"><header><a href="/a">One</a> <a href="/b">Two</a></header>');
   assert.match(navigation[0].backgroundImage ?? '', /^linear-gradient/);
 });
+
+test('a pseudo-element that is not drawn does not count as the background', { timeout: 60_000 }, async () => {
+  const pairs = async (css: string) => {
+    const page = await browser.newPage();
+    let ungraded = 0;
+    await page.setContent(`<style>p{position:relative;color:#222;background:#fff} p::before{content:"";position:absolute;inset:0;background:linear-gradient(#53f,#64f);${css}}</style><p>Some text</p>`);
+    const found = await extractWcagPairs(page, (texts) => { ungraded = texts; });
+    await page.close();
+    return [...found.map(({ fg, bg }) => `${fg} ${bg}`), ungraded];
+  };
+  for (const css of ['transform:scaleX(0)', 'transform:translateX(-100%)', 'visibility:hidden', 'padding:1px;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)', 'clip-path:inset(0 100% 0 0)']) {
+    assert.deepEqual(await pairs(css), ['#222222 #ffffff', 0], css);
+  }
+  assert.deepEqual(await pairs('background:linear-gradient(#000,#fff)'), [1]);
+});

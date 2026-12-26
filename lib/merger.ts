@@ -594,6 +594,7 @@ export function mergeResults(results) {
     iconSystem: mergeByName(results, r => r.iconSystem),
     frameworks: mergeByName(results, r => r.frameworks),
     ...(results.some(r => r.wcag) ? { wcag: mergeWcag(results) } : {}),
+    ...(results.some(r => r.wcagUngraded) ? { wcagUngraded: results.reduce((sum, r) => sum + (r.wcagUngraded || 0), 0) } : {}),
     // Metrics are not merged: the variation between pages is the signal. Root
     // keeps the homepage's own, each page keeps its own, as with rawColors.
     ...(home.voice !== undefined ? { voice: home.voice } : {}),

@@ -14,7 +14,7 @@ export const PAINTED = `
     const s = getComputedStyle(el, part);
     if (s.backgroundImage === 'none') return null;
     const box = el.getBoundingClientRect();
-    if (part && (s.content === 'none' || !/absolute|fixed/.test(s.position) || parseFloat(s.opacity) < 0.5
+    if (part && (s.content === 'none' || !/absolute|fixed/.test(s.position) || parseFloat(s.opacity) < 0.5 || s.visibility !== 'visible' || s.transform !== 'none' || s.scale !== 'none' || s.translate !== 'none' || s.clipPath !== 'none' || (s.maskImage || s.webkitMaskImage) !== 'none'
       || parseFloat(s.width) * parseFloat(s.height) < box.width * box.height * 0.9)) return null;
     const [sizes, repeats, clips] = [s.backgroundSize, s.backgroundRepeat, s.backgroundClip].map(topLevel);
     for (const [i, layer] of topLevel(s.backgroundImage).entries()) {

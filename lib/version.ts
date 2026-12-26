@@ -43,7 +43,7 @@
  *          Buttons list up to 16 looks instead of 8, a link drawn as a button ranks with
  *          buttons, and the open page in a menu is not one. Text on a gradient is graded
  *          against its worst color, text on a picture or a wide gradient is left out and
- *          counted, and so is text that cannot be seen. A state pair mixes in the alpha of its
+ *          counted in `wcagUngraded`, and so is text that cannot be seen. A state pair mixes in the alpha of its
  *          text, and focus is read with the pointer away. A chart or syntax token is not elected primary.
  *  1.39.0 — no field changes. BEHAVIOR: a border takes its color and style from a
  *          side that is drawn, `breakpoints` reads em, rem, decimals, range syntax and nested

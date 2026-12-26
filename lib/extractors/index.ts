@@ -1365,6 +1365,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     }
 
     let wcag: WcagPair[] = [];
+    let ungraded = 0;
     if (options.wcag) {
       spinner.start("Analyzing WCAG contrast pairs...");
       try {
@@ -1384,7 +1385,6 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
           return graded && { fg, bg, ...graded, ...extra };
         }
 
-        let ungraded = 0;
         wcag = await extractWcagPairs(page, (texts) => { ungraded = texts; });
 
         // Deduplicate and score interactive state pairs
@@ -1591,6 +1591,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       iconSystem,
       frameworks,
       ...(options.wcag ? { wcag } : {}),
+      ...(ungraded ? { wcagUngraded: ungraded } : {}),
       ...(options.voice ? { voice: voiceResult.voice, ...(voiceResult.voiceSkipped ? { voiceSkipped: voiceResult.voiceSkipped } : {}) } : {}),
     };
 
