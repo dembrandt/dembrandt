@@ -27,7 +27,7 @@ export const PAINTED = `
       const tiled = repeats[i % repeats.length] === 'repeat';
       const whole = gradient ? tiled && size[0] === 'auto' || share(size[0], box.width) * share(size[1], box.height) >= 0.5
         : tiled || size[0] === 'cover' || size[0] === 'contain' || size[0].endsWith('%') && parseFloat(size[0]) >= 70;
-      if (whole) return { image: gradient && layer.length <= 1500 ? layer : 'image', stops: gradient ? stops : null };
+      if (whole) return { image: gradient && layer.length <= 1500 ? layer : 'image', stops: gradient ? stops : null, tiled };
     }
     return null;
   };

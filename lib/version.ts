@@ -41,9 +41,10 @@
  *          footer, with their most common link and the marked current one). Both
  *          are read before menus are opened and carry `states.hover`.
  *          Buttons list up to 16 looks instead of 8, a link drawn as a button ranks with
- *          buttons, and the open page in a menu is not one. Contrast pairs leave out text on
- *          a gradient or picture and text that cannot be seen, and a state pair mixes in the
- *          alpha of its text. A chart or syntax token is not elected primary.
+ *          buttons, and the open page in a menu is not one. Text on a gradient is graded
+ *          against its worst color, text on a picture or a wide gradient is left out and
+ *          counted, and so is text that cannot be seen. A state pair mixes in the alpha of its
+ *          text, and focus is read with the pointer away. A chart or syntax token is not elected primary.
  *  1.39.0 — no field changes. BEHAVIOR: a border takes its color and style from a
  *          side that is drawn, `breakpoints` reads em, rem, decimals, range syntax and nested
  *          rules, an animation keeps its whole easing, and `siteName` on a subpage is the site,

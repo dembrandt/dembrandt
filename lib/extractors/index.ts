@@ -1171,6 +1171,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
 
         if (['input', 'textarea', 'select', 'button', 'a'].includes(beforeState.tag)) {
           try {
+            await page.mouse.move(0, 0);
             // ElementHandle.focus() takes no options; the focus is synchronous.
             await element.focus();
             await page.waitForTimeout(100 * timeoutMultiplier);
@@ -1383,7 +1384,8 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
           return graded && { fg, bg, ...graded, ...extra };
         }
 
-        wcag = await extractWcagPairs(page);
+        let ungraded = 0;
+        wcag = await extractWcagPairs(page, (texts) => { ungraded = texts; });
 
         // Deduplicate and score interactive state pairs
         const seenState = new Set();
@@ -1400,7 +1402,8 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         const staticTotal = wcag.filter(p => !p.source).length;
         const statesFailing = wcag.filter(p => p.source === 'state' && !passesAA(p)).length;
         log(color.success(`  ✓ WCAG: ${staticPassing}/${staticTotal} pairs pass AA`) +
-          (statesFailing ? color.warning(` · ${statesFailing} state pair(s) fail`) : ''));
+          (statesFailing ? color.warning(` · ${statesFailing} state pair(s) fail`) : '') +
+          (ungraded ? color.warning(` · ${count(ungraded, 'text')} on a picture or wide gradient not graded`) : ''));
       } catch (err) {
         spinner.stop();
         extractorErrors.push({ stage: 'wcag', reason: err instanceof Error ? err.message : String(err) });

@@ -918,10 +918,10 @@ function isSameHueFamily(rgb, primaryRgb, threshold = 30) {
   return Math.min(diff, 360 - diff) < threshold;
 }
 
-export async function extractWcagPairs(page) {
+export async function extractWcagPairs(page, onSkipped: (texts: number) => void = () => {}) {
   let rawPairs = [];
   try {
-    rawPairs = await page.evaluate((painted) => {
+    const read = await page.evaluate((painted) => {
       const paintedImage = new Function(`${painted}; return paintedImage;`)();
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = 1;
@@ -955,47 +955,24 @@ export async function extractWcagPairs(page) {
         return `#${c(r)}${c(g)}${c(b)}`;
       }
 
-      // Alpha-composite background layers front-to-back over an assumed-white
-      // canvas. Pure array math, no DOM, so it's unit-testable on its own.
-      function compositeBackgroundLayers(layers) {
-        let rAcc = 0, gAcc = 0, bAcc = 0, alphaRem = 1;
-        for (const rgba of layers) {
-          if (alphaRem <= 0.001) break;
-          if (!rgba || rgba.a <= 0.001) continue;
-          rAcc += rgba.r * rgba.a * alphaRem;
-          gAcc += rgba.g * rgba.a * alphaRem;
-          bAcc += rgba.b * rgba.a * alphaRem;
-          alphaRem *= (1 - rgba.a);
-        }
-        if (alphaRem > 0.001) {
-          rAcc += 255 * alphaRem;
-          gAcc += 255 * alphaRem;
-          bAcc += 255 * alphaRem;
-        }
-        return { r: rAcc, g: gAcc, b: bAcc };
-      }
+      const blend = (over, under) => ({ r: over.r * over.a + under.r * (1 - over.a), g: over.g * over.a + under.g * (1 - over.a), b: over.b * over.a + under.b * (1 - over.a), a: 1 });
+      const light = ({ r, g, b }) => [r, g, b].reduce((sum, v, i) => sum + [0.2126, 0.7152, 0.0722][i] * (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4), 0);
+      const against = (x, y) => (Math.max(light(x), light(y)) + 0.05) / (Math.min(light(x), light(y)) + 0.05);
 
-      // Walk the ancestor chain, defaulting to white if nothing opaque is found.
-      function effectiveBackground(el) {
-        const layers = [];
-        let node = el;
-        let alphaRem = 1;
-        while (node && node.tagName !== 'HTML' && alphaRem > 0.001) {
-          try {
-            const rgba = parseRgba(getComputedStyle(node).backgroundColor);
-            const over = paintedImage(node);
-            if (over) {
-              const stops = (over.stops ?? []).map(parseRgba);
-              const spread = Math.max(...['r', 'g', 'b'].map((k) => Math.max(...stops.map((c) => c?.[k] ?? 999)) - Math.min(...stops.map((c) => c?.[k] ?? 0))));
-              if (!stops.length || spread > 24 || stops.some((c) => c.a < 0.95)) return null;
-              layers.push(stops[0]);
-              break;
-            }
-            if (rgba && rgba.a > 0.001) { layers.push(rgba); alphaRem *= (1 - rgba.a); }
-          } catch { /* skip stale node */ }
-          node = node.parentElement;
-        }
-        return compositeBackgroundLayers(layers);
+      // The darkest and the lightest color behind the element: one color on a flat surface, white when nothing is painted,
+      // null on a picture or a gradient too wide to grade.
+      function backgroundsOf(node) {
+        if (!node || node.tagName === 'HTML') return [{ r: 255, g: 255, b: 255, a: 1 }];
+        const fill = parseRgba(getComputedStyle(node).backgroundColor);
+        const over = paintedImage(node);
+        if (over && !over.stops) return over.tiled && fill?.a >= 0.999 ? [fill] : null;
+        const below = fill?.a >= 0.999 ? [fill] : backgroundsOf(node.parentElement)?.map((under) => fill?.a > 0.001 ? blend(fill, under) : under);
+        if (!over || !below) return below ?? null;
+        const mixed = below.flatMap((under) => over.stops.map(parseRgba).filter(Boolean).map((stop) => blend(stop, under)));
+        if (!mixed.length) return below;
+        if (['r', 'g', 'b'].some((k) => Math.max(...mixed.map((c) => c[k])) - Math.min(...mixed.map((c) => c[k])) > 96)) return null;
+        mixed.sort((x, y) => light(x) - light(y));
+        return [mixed[0], mixed[mixed.length - 1]];
       }
 
       // "logo" as a whole word: [class*=logo] alone also matches "logout".
@@ -1019,6 +996,7 @@ export async function extractWcagPairs(page) {
 
       const seen = new Map();
       let checked = 0;
+      let skipped = 0;
       for (const el of document.querySelectorAll('body *:not(script, style, noscript, template, option, canvas, video, audio, iframe, object, svg *)')) {
         if (!hasOwnText(el)) continue;
         if (checked++ > 1500) break;
@@ -1031,13 +1009,11 @@ export async function extractWcagPairs(page) {
           if (isExempt(el)) continue;
           const fgRgba = parseRgba(s.color);
           if (!fgRgba || fgRgba.a < 0.1) continue;
-          const bgRgb = effectiveBackground(el);
-          if (!bgRgb) continue;
-          // Text with alpha composites over the background too.
-          const effR = fgRgba.a >= 0.999 ? fgRgba.r : fgRgba.r * fgRgba.a + bgRgb.r * (1 - fgRgba.a);
-          const effG = fgRgba.a >= 0.999 ? fgRgba.g : fgRgba.g * fgRgba.a + bgRgb.g * (1 - fgRgba.a);
-          const effB = fgRgba.a >= 0.999 ? fgRgba.b : fgRgba.b * fgRgba.a + bgRgb.b * (1 - fgRgba.a);
-          const fg = toHexFromRgb(effR, effG, effB);
+          const behind = backgroundsOf(el);
+          if (!behind) { skipped++; continue; }
+          const [worst] = behind.map((under) => ({ under, text: blend(fgRgba, under) })).sort((x, y) => against(x.text, x.under) - against(y.text, y.under));
+          const bgRgb = worst.under;
+          const fg = toHexFromRgb(worst.text.r, worst.text.g, worst.text.b);
           const bg = toHexFromRgb(bgRgb.r, bgRgb.g, bgRgb.b);
           if (fg === bg) continue;
           const parsedSize = parseFloat(s.fontSize);
@@ -1053,8 +1029,10 @@ export async function extractWcagPairs(page) {
         } catch { /* skip any element that throws */ }
       }
 
-      return Array.from(seen.values()).sort((a, b) => b.count - a.count).slice(0, 200);
+      return { found: Array.from(seen.values()).sort((a, b) => b.count - a.count).slice(0, 200), skipped };
     }, PAINTED);
+    rawPairs = read.found;
+    onSkipped(Number(read.skipped) || 0);
   } catch {
     return [];
   }

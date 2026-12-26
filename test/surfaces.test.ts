@@ -112,7 +112,7 @@ test('a page cannot put text or control codes where a measurement belongs', { ti
 
 test('contrast is left out where the background or the text cannot be seen', { timeout: 60_000 }, async () => {
   const page = await browser.newPage();
-  await page.setContent(`<body style="background:#fff;color:#000"><p>Plain text</p><div style="background:linear-gradient(#303,#b0b)"><p style="color:#fcfcfc">On a gradient</p></div>
+  await page.setContent(`<body style="background:#fff;color:#000"><p>Plain text</p><div style="background:linear-gradient(#303,#f0f)"><p style="color:#fcfcfc">On a gradient</p></div>
     <div style="opacity:0"><p style="color:#e5a000">Faded out</p></div><a style="position:absolute;left:-999px;color:#e6e6e6">Skip</a>`);
   const pairs = await extractWcagPairs(page);
   await page.close();
@@ -127,7 +127,15 @@ test('a faint gradient, a corner picture and an underline do not hide the contra
     await page.close();
     return pairs.map(({ fg, bg }) => `${fg} ${bg}`);
   };
-  assert.deepEqual(await contrast('<body style="color:#000;background-image:linear-gradient(#fff,#f8f8ff)"><p>Text</p>'), ['#000000 #ffffff']);
+  assert.deepEqual(await contrast('<body style="color:#fff;background:#0a141e"><p>Text</p>'), ['#ffffff #0a141e']);
+  assert.deepEqual(await contrast('<body style="color:#000"><p style="background:rgba(0,0,0,.5)">Text</p>'), ['#000000 #808080']);
+  assert.deepEqual(await contrast('<body style="color:#000"><div style="background:rgba(0,0,255,.5)"><p style="background:rgba(255,0,0,.5)">Text</p></div>'), ['#000000 #bf4080']);
+  assert.deepEqual(await contrast('<body style="color:#fff"><div style="background:#c8c8c8"><p style="background:#0a141e">Text</p></div>'), ['#ffffff #0a141e']);
+  assert.deepEqual(await contrast('<body style="color:#000"><p style="background:rgba(1,2,3,0)">Text</p>'), ['#000000 #ffffff']);
+  assert.deepEqual(await contrast('<body style="color:#000;background-image:linear-gradient(#fff,#f8f8ff)"><p>Text</p>'), ['#000000 #f8f8ff']);
+  assert.deepEqual(await contrast('<body style="color:#aaa;background:linear-gradient(#dfeaff,#fff)"><p>Text</p>'), ['#aaaaaa #dfeaff']);
+  assert.deepEqual(await contrast('<body style="color:#fff"><a style="background:#0055ff linear-gradient(#ffffff20,transparent)">Text</a>'), ['#ffffff #206aff']);
+  assert.deepEqual(await contrast('<body style="color:#000;background:#eee url(data:,x)"><p>Text</p>'), ['#000000 #eeeeee']);
   assert.deepEqual(await contrast('<body style="color:#000"><div style="background:#fff url(data:,x) no-repeat right top"><p>Text</p></div>'), ['#000000 #ffffff']);
   assert.deepEqual(await contrast('<body><a style="color:#aaa;background:linear-gradient(#f00,#00f) 0 100%/100% 1px no-repeat">Text</a>'), ['#aaaaaa #ffffff']);
 });
