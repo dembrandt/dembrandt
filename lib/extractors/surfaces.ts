@@ -118,10 +118,14 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
     // The menu link to the page itself. A logo, a language switch and a link that only opens a menu are not one.
     const path = (address: { pathname: string }) => address.pathname.replace(/\/$/, '');
     const pageLink = (el: Element, links: HTMLElement[], region: string) => {
-      if (region === 'footer' || !path(location) || /^#!?\//.test(location.hash)) return undefined;
+      const page = path(location);
+      const locale = /^\/[a-z]{2}(-[a-z]{2})?(?=\/|$)/i;
+      if (region === 'footer' || !page.replace(locale, '') || /^#!?\//.test(location.hash)) return undefined;
+      const translated = locale.test(page) && links.some((a) => a instanceof HTMLAnchorElement && path(a) !== page && locale.test(path(a)) && path(a).replace(locale, '') === page.replace(locale, ''));
+      if (translated) return undefined;
       const same = links.filter((a): a is HTMLAnchorElement => a instanceof HTMLAnchorElement && /^[^#]+$/.test(a.getAttribute('href') ?? '') &&
-        a.origin === location.origin && path(a) === path(location) && a.search === location.search && !a.hreflang && words(a).length > 2 &&
-        !(region === 'header' && a === el.querySelector('a[href]')));
+        a.origin === location.origin && path(a) === page && a.search === location.search && !a.hreflang && words(a).length > 2 &&
+        !(region === 'header' && a === [...el.querySelectorAll('a[href]')].find(inSight)));
       return same.length === 1 ? same[0] : undefined;
     };
     const linksIn = (el: Element) => [...el.querySelectorAll('a[href], button')].filter((a) => inSight(a) && words(a) && words(a).length <= 40) as HTMLElement[];
@@ -154,7 +158,8 @@ export async function extractNavigation(page: Page): Promise<NavigationStyle[]> 
       const link = common[0] ?? links[0];
       // A header can hold two bars; the colour is the one behind its links.
       const bar = el.getBoundingClientRect();
-      const painted = [el, ...el.querySelectorAll('*')].filter((n) => shown(n) && n.getBoundingClientRect().top < bar.bottom && n.getBoundingClientRect().bottom > bar.top && (!clear(getComputedStyle(n).backgroundColor) || image(n)) && n.getBoundingClientRect().width >= el.getBoundingClientRect().width * 0.95 && (!link || n.contains(link))).pop();
+      const over = (a: DOMRect, b: DOMRect) => a.top < b.bottom && a.bottom > b.top && a.left < b.right && a.right > b.left;
+      const painted = [el, ...el.querySelectorAll('*')].filter((n) => (link || shown(n) && over(n.getBoundingClientRect(), bar)) && (!clear(getComputedStyle(n).backgroundColor) || image(n)) && n.getBoundingClientRect().width >= el.getBoundingClientRect().width * 0.95 && (!link || n.contains(link))).pop();
       const held = [el, ...(function* () { for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) yield n; })()]
         .find((n) => /sticky|fixed/.test(getComputedStyle(n).position));
       const boxes = links.map((a) => a.getBoundingClientRect());
