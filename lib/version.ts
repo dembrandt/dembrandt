@@ -36,10 +36,11 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
- *  1.50.0 — BEHAVIOR: colours inside the open shadow roots of a site's own web components count
- *          like the rest of the page. Own means three or more kinds of component under one
- *          name prefix, and none of a consent banner, chat or survey. Buttons in there choose
- *          the primary only when the page's own classes and buttons do not.
+ *  1.50.0 — BEHAVIOR: colours inside the open shadow roots of a site's own web components join
+ *          the end of colors.palette when the page itself lacks them, with `sources: ['web
+ *          component']`, and count in `detected` and `occurrences`. Own means three or more kinds of component under one name
+ *          prefix, and none of a consent banner, chat or survey. They choose the primary only
+ *          when the page itself gives none.
  *  1.48.0 — components.buttons[].aboveFold: the look is on the first screen. BEHAVIOR: the
  *          fill of the main button, first looked for there, is the primary, also in black, white or a
  *          pale colour, when the first pick is on no button, not in the logo and not named

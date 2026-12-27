@@ -1,9 +1,10 @@
 import { PAINTED } from './painted.js';
-import { contrastRatio, convertColor, relativeLuminance } from '../colors.js';
+import { contrastRatio, convertColor, deltaE, relativeLuminance } from '../colors.js';
 import type { CssVariable } from '../types.js';
 
-export async function extractColors(page) {
-  const result = await page.evaluate(() => {
+/** Reads the painted colours of the page, and with `withParts` also those inside the site's own web components. */
+function readColors(page, withParts: boolean) {
+  return page.evaluate((withParts) => {
     const _canvas = document.createElement('canvas');
     _canvas.width = _canvas.height = 1;
     const _ctx = _canvas.getContext('2d');
@@ -278,10 +279,10 @@ export async function extractColors(page) {
     const family = (el: Element) => el.localName.split('-')[0];
     const kinds = new Map<string, Set<string>>();
     for (const el of hosts.keys()) kinds.set(family(el), (kinds.get(family(el)) ?? new Set()).add(el.localName));
-    const lightElements = [...document.querySelectorAll('*')];
-    const inner = new Set<Element>();
-    for (const [el, root] of hosts) if (kinds.get(family(el))!.size >= 3) root.querySelectorAll('*').forEach((el) => inner.add(el));
-    const elements = [...lightElements, ...inner];
+    const parts = [...hosts].filter(([el]) => kinds.get(family(el))!.size >= 3).flatMap(([, root]) => [...root.querySelectorAll('*')]);
+
+    const pageElements = [...document.querySelectorAll('*')];
+    const elements = withParts ? pageElements.concat(parts) : pageElements;
     const totalElements = elements.length;
     const ctaPrimaryMap = new Map(); // normalized hex → original color for CTA backgrounds
     // Black and white CTA fills never compete with a chromatic candidate.
@@ -476,9 +477,8 @@ export async function extractColors(page) {
         // CTA background is a strong primary signal — count occurrences
         const ctaNorm = normalizeColor(ctaFill);
         if (ctaNorm) {
-          const existing = ctaPrimaryMap.get(ctaNorm) || { original: ctaFill, count: 0, pageCount: 0 };
+          const existing = ctaPrimaryMap.get(ctaNorm) || { original: ctaFill, count: 0 };
           existing.count++;
-          if (!inner.has(el)) existing.pageCount++;
           ctaPrimaryMap.set(ctaNorm, existing);
         }
       }
@@ -520,7 +520,7 @@ export async function extractColors(page) {
       allColors.forEach((color) => {
         if (color && color !== "rgba(0, 0, 0, 0)" && color !== "transparent" && colorAlpha(color) >= 0.3) {
           const normalized = normalizeColor(color);
-          const existing = colorMap.get(normalized) || { original: color, count: 0, bgCount: 0, bgArea: 0, score: 0, pageScore: 0, sources: new Set(), statusCount: 0, nonStatusCount: 0, isToken: tokenHexes.has(normalized) };
+          const existing = colorMap.get(normalized) || { original: color, count: 0, bgCount: 0, bgArea: 0, score: 0, sources: new Set(), statusCount: 0, nonStatusCount: 0, isToken: tokenHexes.has(normalized) };
           // The opaque form represents the token; alpha variants of the same
           // normalized colour are usage, not identity.
           if (colorAlpha(color) > colorAlpha(existing.original)) existing.original = color;
@@ -531,7 +531,6 @@ export async function extractColors(page) {
             existing.bgArea += rect.width * rect.height;
           }
           existing.score += score;
-          if (!inner.has(el)) existing.pageScore += score;
           if (score > 1) {
             const source = context.split(" ")[0].substring(0, 30);
             if (source && !source.includes("__")) existing.sources.add(source);
@@ -540,7 +539,6 @@ export async function extractColors(page) {
         }
       });
 
-      if (inner.has(el)) return;
       if ((context.includes("primary") || el.matches('[class*="primary"]')) && !isRoleQualified(context)) {
         const candidate = bgColor !== "rgba(0, 0, 0, 0)" && bgColor !== "transparent" ? bgColor : textColor;
         if (colorAlpha(candidate) >= 0.7 && colorLightness(candidate) <= 0.95) { semanticColors.primary = candidate; primaryRule = 'class'; }
@@ -574,22 +572,20 @@ export async function extractColors(page) {
 
     // Use most-common CTA background as primary if class-based detection missed it
     // Require at least 2 CTA occurrences to avoid single "Sign up" buttons dominating
-    // The page's own buttons choose first, and the insides of components only when those give no answer.
-    for (const [uses, rank] of [['pageCount', 'pageScore'], ['count', 'score']]) {
-      if (semanticColors.primary) break;
+    if (!semanticColors.primary && ctaPrimaryMap.size > 0) {
       let bestScore = -1;
       for (const [norm, entry] of ctaPrimaryMap) {
-        if (entry[uses] < 2) continue;
+        if (entry.count < 2) continue;
         const data = colorMap.get(norm);
-        if (data && data[rank] > bestScore) {
-          bestScore = data[rank];
+        if (data && data.score > bestScore) {
+          bestScore = data.score;
           semanticColors.primary = entry.original;
           primaryRule = 'cta';
         }
       }
     }
 
-    const threshold = Math.max(3, Math.floor(lightElements.length * 0.01));
+    const threshold = Math.max(3, Math.floor(pageElements.length * 0.01));
 
     // Mirror of classifyStructural (lib/extractors/color-heuristics.ts). Saturation
     // is computed once and reused. The high-usage branch now only fires for
@@ -826,8 +822,20 @@ export async function extractColors(page) {
       .map((o) => ({ hex: o.hex, paints: o.paints, slot: o.slot, count: o.count, area: Math.round(o.area), cssVar: tokenNames.get(o.hex)?.[0] ?? null, state: null }))
       .sort((a, b) => b.count - a.count || a.hex.localeCompare(b.hex) || a.paints.localeCompare(b.paints) || a.slot.localeCompare(b.slot));
 
-    return { semantic: semanticColors, semanticEvidence, palette: perceptuallyDeduped, cssVariables, detected, occurrences, _raw: rawColors };
-  });
+    return { semantic: semanticColors, semanticEvidence, palette: perceptuallyDeduped, cssVariables, detected, occurrences, _raw: rawColors, hasParts: parts.length > 0 };
+  }, withParts);
+}
+
+/** The page alone decides the roles. Its components add the colours it lacks, and give the primary only when it has none. */
+export async function extractColors(page) {
+  const { hasParts, ...result } = await readColors(page, false);
+  if (hasParts) {
+    const { semantic, semanticEvidence, palette, detected, occurrences } = await readColors(page, true);
+    if (!result.semantic.primary && semantic.primary) Object.assign(result, { semantic, semanticEvidence });
+    const added = palette.filter((entry) => !result.palette.some((known) => deltaE(known.normalized, entry.normalized) < 15));
+    result.palette.push(...added.map(({ tokens: _tokens, ...entry }) => ({ ...entry, sources: ['web component'] })));
+    Object.assign(result, { detected, occurrences });
+  }
 
   if (result && result.palette) {
     result.palette = result.palette.map((colorItem) => {

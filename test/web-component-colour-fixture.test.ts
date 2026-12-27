@@ -58,6 +58,15 @@ test('a class on the page outranks the same class inside a component', async () 
   assert.equal(await primary(button('#0050d0', 'class="btn-primary"').repeat(3) + player), BLUE);
 });
 
-test('the page\'s own buttons choose the primary before the insides of its components', async () => {
-  assert.equal(await primary(blue.repeat(2) + system.repeat(4)), BLUE);
+test('components move no role that the page itself gives', async () => {
+  const links = '<style>:root{--brand:#0050d0}</style>' + '<a href="/" style="color:#0050d0">Link</a>'.repeat(30);
+  const black = button('#000').repeat(4);
+  const dark = button('#2b2f36', 'class="btn-primary"').repeat(3);
+  const accented = blue.repeat(3) + '<a class="card" style="color:#0a7a3c">Text</a>'.repeat(12);
+  for (const body of [blue.repeat(2), links, links.replace('--brand', 'x'), black, dark, accented]) {
+    const [alone, both] = [await read(body), await read(body + system.repeat(4))];
+    assert.deepEqual(both.semantic, alone.semantic);
+    assert.deepEqual(both.palette.slice(0, alone.palette.length), alone.palette);
+    assert.ok(both.palette.some((c) => c.normalized === PINK));
+  }
 });
