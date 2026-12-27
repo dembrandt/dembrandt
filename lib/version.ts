@@ -36,6 +36,10 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.50.0 — BEHAVIOR: colours inside the open shadow roots of a site's own web components count
+ *          like the rest of the page, for the primary too. Own means three or more kinds of
+ *          component under one name prefix, and none of a consent banner, chat or survey. A
+ *          strong colour that fills twice as many buttons as the first pick is the primary.
  *  1.48.0 — components.buttons[].aboveFold: the look is on the first screen. BEHAVIOR: the
  *          fill of the main button, first looked for there, is the primary, also in black, white or a
  *          pale colour, when the first pick is on no button, not in the logo and not named
@@ -503,7 +507,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.48.0';
+export const SCHEMA_VERSION = '1.50.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';

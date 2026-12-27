@@ -260,7 +260,27 @@ export async function extractColors(page) {
     const tokenHexes = new Set(tokenNames.keys());
     const forData = (hex) => tokenHexes.has(hex) && tokenNames.get(hex).every((name) => /(^|-)(charts?|syntax|diff|graph|series)(-|$)/i.test(name));
 
-    const elements = document.querySelectorAll("*");
+    const rootOf = (el: Element): ShadowRoot | null => {
+      try { return el.localName.includes('-') && el.shadowRoot instanceof ShadowRoot ? el.shadowRoot : null; } catch { return null; }
+    };
+    const NOT_SITE = ['cookie', 'consent', 'gdpr', 'privacy', 'usercentrics', 'trustarc', 'truste', 'didomi', 'onetrust', 'chat', 'messenger', 'captcha', 'feedback', 'survey']
+      .flatMap((word) => [`[class*="${word}" i]:not(html, body)`, `[id*="${word}" i]:not(html, body)`]).join();
+    const notSite = (el: Element) => !!el.closest(NOT_SITE) || /cookie|consent|gdpr|privacy|usercentrics|didomi|chat|messenger|captcha|feedback|survey|^cmp-/.test(el.localName);
+    const hosts = new Map<Element, ShadowRoot>();
+    const enter = (root: Document | ShadowRoot) => root.querySelectorAll('*').forEach((el) => {
+      const inner = rootOf(el);
+      if (!inner || hosts.has(el) || notSite(el)) return;
+      hosts.set(el, inner);
+      enter(inner);
+    });
+    enter(document);
+    // A design system brings many components under one prefix. A widget from elsewhere brings one or two.
+    const family = (el: Element) => el.localName.split('-')[0];
+    const kinds = new Map<string, Set<string>>();
+    for (const el of hosts.keys()) kinds.set(family(el), (kinds.get(family(el)) ?? new Set()).add(el.localName));
+    const lightElements = [...document.querySelectorAll('*')];
+    const elements = [...lightElements];
+    for (const [el, root] of hosts) if (kinds.get(family(el))!.size >= 3) elements.push(...root.querySelectorAll('*'));
     const totalElements = elements.length;
     const ctaPrimaryMap = new Map(); // normalized hex → original color for CTA backgrounds
     // Black and white CTA fills never compete with a chromatic candidate.
@@ -552,6 +572,7 @@ export async function extractColors(page) {
     // Require at least 2 CTA occurrences to avoid single "Sign up" buttons dominating
     if (!semanticColors.primary && ctaPrimaryMap.size > 0) {
       let bestScore = -1;
+      let fills = 0;
       for (const [norm, entry] of ctaPrimaryMap) {
         if (entry.count < 2) continue;
         const data = colorMap.get(norm);
@@ -559,11 +580,16 @@ export async function extractColors(page) {
           bestScore = data.score;
           semanticColors.primary = entry.original;
           primaryRule = 'cta';
+          fills = entry.count;
         }
       }
+      // The score also counts text. A strong colour that fills twice as many buttons is the button's colour.
+      const [rival] = [...ctaPrimaryMap].filter(([norm, { original, count }]) => fills > 0 && count >= fills * 2 && chroma(norm) > 0.25 && colorLightness(original) < 0.9)
+        .sort((a, b) => b[1].count - a[1].count);
+      if (rival) semanticColors.primary = rival[1].original;
     }
 
-    const threshold = Math.max(3, Math.floor(totalElements * 0.01));
+    const threshold = Math.max(3, Math.floor(lightElements.length * 0.01));
 
     // Mirror of classifyStructural (lib/extractors/color-heuristics.ts). Saturation
     // is computed once and reused. The high-usage branch now only fires for
