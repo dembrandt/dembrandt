@@ -1307,7 +1307,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       const darkModeButtons = await extractButtonStyles(page);
       const darkModeLinks = await extractLinkStyles(page);
 
-      settlePrimary(darkModeColors, onPage(darkModeButtons));
+      settlePrimary(darkModeColors, onPage(darkModeButtons), colors.palette);
       const mergedPalette = [...colors.palette];
       darkModeColors.palette.forEach((darkColor) => {
         const isDuplicate = mergedPalette.some((c) => c.normalized === darkColor.normalized);

@@ -50,17 +50,17 @@ function normalizeHex(c: string): string | null {
   return /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : null;
 }
 
-const WEAK_RULES = ['token', 'chromatic', 'neutral-rescue-token', 'not-text', 'not-background', 'not-quiet-button'];
+const WEAK_RULES = ['token', 'chromatic', 'neutral-rescue-token', 'not-text', 'not-background', 'not-quiet-button', 'main-button'];
 
 /** The homepage's colours, with the primary that more than half of the pages elect when the homepage stands alone on weak evidence. */
 function withSharedPrimary(results) {
   const base = results[0].colors;
   const home = normalizeHex(base?.semantic?.primary ?? '');
-  // A page whose primary is only its text or background colour has no vote.
-  const elected = results.map(({ colors }) => ({ colors, hex: normalizeHex(colors?.semantic?.primary ?? '') })).filter(({ colors, hex }) =>
-    hex && ![colors.semantic.text, colors.semantic.background].some((plain) => plain && deltaE(hex, normalizeHex(plain)) < 3));
-  const agree = (hex: string) => elected.filter((other) => deltaE(hex, other.hex) < 10).length;
   const evidence = base?.semanticEvidence?.primary;
+  // A page whose primary is only its text or background colour has no vote, unless its main button has that colour and the homepage names no button of its own.
+  const elected = results.map(({ colors }) => ({ colors, hex: normalizeHex(colors?.semantic?.primary ?? '') })).filter(({ colors, hex }) =>
+    hex && (evidence?.rule !== 'main-button' && colors.semanticEvidence?.primary?.rule === 'main-button' || ![colors.semantic.text, colors.semantic.background].some((plain) => plain && deltaE(hex, normalizeHex(plain)) < 3)));
+  const agree = (hex: string) => elected.filter((other) => deltaE(hex, other.hex) < 10).length;
   if (!home || agree(home) > 1 || !WEAK_RULES.includes(evidence?.rule) || evidence.tokens?.some(isBrandName)) return base;
   const shared = elected.find(({ hex }) => agree(hex) * 2 > results.length)?.colors;
   if (!shared) return base;
@@ -257,6 +257,7 @@ function mergeComponentArray(arrays, keyOf = fingerprintComponent) {
       kept.count += (item.count || 1);
       if (item.states) kept.states = { ...item.states, ...kept.states };
       if (!item.disabled) delete kept.disabled;
+      if (item.aboveFold) kept.aboveFold = true;
       if (kept.source === 'frame' && !item.source) delete kept.source;
       if (item.types) kept.types = [...new Set([...(kept.types ?? [kept.specificType].filter(Boolean)), ...item.types])];
     }

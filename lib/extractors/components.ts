@@ -1,6 +1,7 @@
 import type { JSHandle, Page } from 'playwright-core';
 import { CONTROL_BOX_SOURCE } from './control-box.js';
 import { LABEL } from './label.js';
+import { NOT_MAIN } from './primary.js';
 
 const found = new WeakMap<object, { groups: JSHandle<Element[][]>; index: number }>();
 
@@ -18,7 +19,8 @@ export async function remember<T>(result: JSHandle<{ data: T; els: Element[][] }
 }
 
 export async function extractButtonStyles(page: Page): Promise<any[]> {
-  return remember(await page.evaluateHandle(({ controlBoxSource, labelSource }) => {
+  return remember(await page.evaluateHandle(({ controlBoxSource, labelSource, notMain }) => {
+    const aside = new RegExp(notMain, 'i');
     const controlBox = new Function(controlBoxSource + '\nreturn controlBox;')();
     const { deepest, familyName } = new Function(labelSource + '\nreturn { deepest, familyName };')();
     // Only real interactive buttons — not tabs, menus, dropdowns
@@ -182,6 +184,7 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
           el,
           framed,
           score,
+          aboveFold: !framed && rect.top + scrollY < innerHeight && rect.bottom + scrollY > 0 && rect.right + scrollX > 0 && rect.left + scrollX < innerWidth,
           own: `${computed.color}|${computed.fontSize}`,
           state: {
             backgroundColor: bg,
@@ -224,12 +227,15 @@ export async function extractButtonStyles(page: Page): Promise<any[]> {
           ...(r.framed && { source: 'frame' }),
         });
       }
+      const kept = unique[seen.get(key)];
+      if (kept && r.aboveFold && !aside.test(r.text)) kept.aboveFold = true;
+      if (kept && aside.test(kept.text) && !aside.test(r.text)) kept.text = r.text;
     }
     unique.forEach((entry, i) => { if (els[i].every((el) => el.matches(':disabled, [aria-disabled="true"]'))) entry.disabled = true; });
 
     // The pointer works in the coordinates of the page, not of a frame.
     return { data: unique, els: els.map((group) => group.filter((el) => el.ownerDocument === document)) };
-  }, { controlBoxSource: CONTROL_BOX_SOURCE, labelSource: LABEL }), (data) => data);
+  }, { controlBoxSource: CONTROL_BOX_SOURCE, labelSource: LABEL, notMain: NOT_MAIN.source }), (data) => data);
 }
 
 export async function extractInputStyles(page: Page): Promise<any> {

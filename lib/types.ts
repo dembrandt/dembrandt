@@ -276,6 +276,8 @@ export interface ButtonStyle {
   states: { default: CssState } & MeasuredStates;
   /** True when the look was found on disabled controls only. */
   disabled?: boolean;
+  /** True when the look is on the first screen, where the header and the hero are. */
+  aboveFold?: boolean;
   text?: string;
   fontWeight?: string;
   fontSize?: string;
