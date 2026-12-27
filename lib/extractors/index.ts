@@ -997,6 +997,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
           const existing = colors.palette.find(c => c.normalized === hex);
           if (existing) {
             existing.confidence = 'high';
+            if (existing.sources.includes('web component')) existing.count = 10;
             if (!existing.sources.includes('logo')) existing.sources.unshift('logo');
           } else {
             const converted = convertColor(hex);

@@ -103,6 +103,14 @@ test('mergeResults unions palette with perceptual dedup, pageCount and count', (
   assert.equal(merged.colors.semantic.secondary, '#00aa00');
 });
 
+test('the colour a page paints itself stands for its cluster before one from a web component', () => {
+  const own = page('https://example.com/', { colors: { semantic: {}, palette: [color('#0050d0', 5, 'high')], cssVariables: {} } });
+  const part = page('https://example.com/a', { colors: { semantic: {}, palette: [{ ...color('#0a5ae0', 9, 'high'), sources: ['web component'] }], cssVariables: {} } });
+  const [merged] = mergeResults([own, part]).colors.palette;
+  assert.equal(merged.normalized, '#0050d0');
+  assert.equal(merged.count, 14);
+});
+
 test('mergeResults dedupes typography by family/size/weight and sums spacing', () => {
   const style = (family, size, weight) => ({ family, size, weight });
   const home = page('https://a.test', {

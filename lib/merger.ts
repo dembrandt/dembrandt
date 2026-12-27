@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { coverageEntry, scopeOf, summarizeCoverage, type TokenScope } from './coverage.js';
 import { deltaE } from './colors.js';
 import { followPrimary, isBrandName } from './extractors/primary.js';
-import type { ColorOccurrence } from './types.js';
+import type { ColorOccurrence, PaletteColor } from './types.js';
 import { applyBudget, computeMetrics, totalWords, WORD_FLOOR } from './voice/metrics.js';
 
 /**
@@ -82,6 +82,8 @@ function mergeColors(results) {
     });
   });
 
+  const fromPart = (c: PaletteColor) => !!c.sources?.includes('web component');
+
   // Perceptual dedup across all pages
   const merged = [];
   const used = new Set();
@@ -108,7 +110,7 @@ function mergeColors(results) {
     // The elected primary stays canonical for its cluster even when a shade counts higher.
     const primaryNorm = base.semantic?.primary ? normalizeHex(base.semantic.primary) : null;
     const best = similar.find((x) => primaryNorm && x.normalized === primaryNorm)
-      ?? similar.sort((a, b) => b.count - a.count)[0];
+      ?? similar.sort((a, b) => Number(fromPart(a)) - Number(fromPart(b)) || b.count - a.count)[0];
     const totalCount = similar.reduce((s, x) => s + (x.count || 0), 0);
     const pageCount = pagesSeen.size;
 
