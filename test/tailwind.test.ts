@@ -334,3 +334,25 @@ test('theme header falls back to the renderer version only when the extraction c
 
   assert.doesNotMatch(generateTailwindTheme(bare), /dembrandt v/);
 });
+
+test('sizes, tracking, shadows and breakpoints are the most used ones, not the first ones', () => {
+  const shadow = (y: number, count: number) => ({ shadow: `rgba(0, 0, 0, 0.2) 0px ${y}px ${y}px 0px`, count, confidence: 'high' as const });
+  const css = generateTailwindTheme({
+    typography: { styles: [
+      { context: 'heading-3', family: 'Inter', size: '24px', count: 3 },
+      { context: 'body', family: 'Inter', size: '24px', spacing: '-1px', count: 2 },
+      { context: 'body', family: 'Inter', size: '16px', weight: 400, lineHeight: '1.5', count: 20 },
+      { context: 'body', family: 'Inter', size: '16px', weight: 700, lineHeight: '1.2', count: 9 },
+      { context: 'link', family: 'Inter', size: '16px', count: 5 },
+    ] },
+    shadows: [shadow(9, 30), shadow(7, 20), shadow(5, 10), shadow(3, 8), shadow(1, 1)],
+    breakpoints: [[320, 1], [360, 1], [640, 9], [767, 4], [768, 5], [1024, 8], [1280, 7], [1440, 2]].map(([px, count]) => ({ px, count })),
+  });
+
+  assert.match(css, /--text-body: 16px;.*\n\s*--text-body--line-height: 1\.5;/);
+  assert.match(css, /--text-heading-3: 24px;/);
+  assert.match(css, /--text-link: 16px;/);
+  assert.doesNotMatch(css, /--tracking-body/);
+  assert.match(css, /--shadow-sm: rgba\(0, 0, 0, 0\.2\) 0px 3px/);
+  assert.deepEqual([...css.matchAll(/--breakpoint-\S+: (\d+)px/g)].map(([, px]) => Number(px)), [640, 768, 1024, 1280, 1440]);
+});

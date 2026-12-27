@@ -9,7 +9,7 @@ import { parseCssColor } from '../color-parse.js';
 import { convertColor, deltaE, passesAA } from '../colors.js';
 import type { SemanticEvidence, WcagPair } from '../types.js';
 import { renderableHeight } from '../extractors/control-box.js';
-import { mostUsed, uniformRadius } from './tailwind.js';
+import { mostUsed, mostUsedBreakpoints, uniformRadius } from './tailwind.js';
 
 /**
  * The @google/design.md release this emitter is known to satisfy.
@@ -233,11 +233,13 @@ function nameOtherColors(result, colorRoles, components) {
 
 const ROLE_SIZES = {
   headline: ['display', 'lg', 'md', 'sm', 'xs', 'xxs'],
+  display: ['lg', 'md', 'sm'],
   label: ['lg', 'md', 'sm', 'xs', 'xxs'],
   body: ['xxxl', 'xxl', 'xl', 'lg', 'md', 'sm', 'xs', 'xxs'],
   code: ['xl', 'lg', 'md', 'sm', 'xs'],
 };
-const ROLE_LIMITS = { headline: 4, label: 3, body: 4, code: 2 };
+const ROLE_LIMITS = { headline: 4, display: 2, label: 3, body: 4, code: 2 };
+const LARGEST_BODY = 24;
 const MONOSPACE = /mono(?!t)|courier|consolas|menlo/i;
 
 /** One entry per look: the same font, size and weight in a link and a paragraph is one text style. */
@@ -256,7 +258,8 @@ function textStyles(result) {
     });
     if (!token || !token.fontFamily && !token.fontSize || parseFloat(token.fontSize) === 0) continue;
     const key = `${token.fontFamily}|${token.fontSize}|${token.fontWeight}`;
-    const named = typographyTokenName(style);
+    const plain = typographyTokenName(style);
+    const named = plain === 'body-md' && parseFloat(token.fontSize) > LARGEST_BODY ? 'display-lg' : plain;
     const role = !allMono && MONOSPACE.test(token.fontFamily) && !named.startsWith('headline') ? 'code-md' : named;
     const title = role === 'headline-display' && parseFloat(token.fontSize) >= 24;
     const count = style.count || 1;
@@ -570,7 +573,7 @@ function fontFile(value) {
 
 function buildLayoutSection(result, spacingTokens) {
   const scale = plainName(result.spacing?.scaleType, 30) ? `${plainName(result.spacing.scaleType, 30)} spacing scale` : null;
-  const breakpoints = (result.breakpoints ?? []).map(bp => css(bp.px)).filter(Boolean).slice(0, 6);
+  const breakpoints = mostUsedBreakpoints(result.breakpoints, 6).map(px => `${px}px`);
   const lines = ['## Layout'];
 
   if (scale) {

@@ -370,6 +370,7 @@ export async function extractColors(page) {
       return fills.size === siblings.length;
     }
 
+    const readingLetters = new Map<string, number>();
     elements.forEach((el) => {
       const computed = getComputedStyle(el);
       if (computed.display === "none" || computed.visibility === "hidden" || computed.opacity === "0") return;
@@ -390,6 +391,10 @@ export async function extractColors(page) {
         (n) => n.nodeType === 3 && (n.textContent || "").trim() !== ""
       );
       const textColor = paintsText ? toLegacy(computed.color) : "";
+      if (textColor && !outOfSight && !el.closest('a, button, [role="button"], h1, h2, h3, h4, h5, h6, footer, code, pre')) {
+        const letters = Array.from(el.childNodes).reduce((sum, n) => sum + (n.nodeType === 3 ? (n.textContent || '').trim().length : 0), 0);
+        readingLetters.set(textColor, (readingLetters.get(textColor) || 0) + letters);
+      }
       // Same trap on the border: an unset border-color resolves to currentColor,
       // so every element reports one whether or not a border is drawn.
       const borderColor = [...new Set([
@@ -545,7 +550,14 @@ export async function extractColors(page) {
       // an unset chain means the rendered backdrop is white.
       if (!semanticColors.background) semanticColors.background = 'rgb(255, 255, 255)';
       const txt = toLegacy(getComputedStyle(surfaceEl).color);
-      if (txt && colorAlpha(txt) >= 0.5) semanticColors.text = txt;
+      // A body colour every block overrides is the browser's black, not the page's text.
+      const surfaceLightness = colorLightness(semanticColors.background);
+      const [read] = [...readingLetters]
+        .filter(([color]) => colorAlpha(color) >= 0.5 && Math.abs(colorLightness(color) - surfaceLightness) > 0.4)
+        .sort((a, b) => b[1] - a[1]);
+      const unset = txt === 'rgb(0, 0, 0)' && read && (readingLetters.get(txt) || 0) * 10 < read[1];
+      if (unset) semanticColors.text = read[0];
+      else if (txt && colorAlpha(txt) >= 0.5) semanticColors.text = txt;
     }
 
     // Use most-common CTA background as primary if class-based detection missed it

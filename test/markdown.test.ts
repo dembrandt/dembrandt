@@ -541,3 +541,18 @@ test('a style without a readable size is left out, and a second font at one size
   assert.match(md, /\n {2}body-14:\n {4}fontFamily: "Inter"/);
   assert.match(md, /\n {2}body-14-font-2:\n {4}fontFamily: "Arial"/);
 });
+
+test('text larger than 24px is named display, never body', () => {
+  const output = generateDesignMd({
+    url: 'https://example.com',
+    colors: { semantic: {}, palette: [] },
+    typography: { styles: [
+      { context: 'text', family: 'Inter', size: '48px', weight: 300, count: 13 },
+      { context: 'text', family: 'Inter', size: '32px', weight: 300, count: 6 },
+      { context: 'body', family: 'Inter', size: '16px', weight: 400, count: 133 },
+    ] },
+  } as never);
+  assert.match(output, /\n {2}display-lg:\n {4}fontFamily: "Inter"\n {4}fontSize: "48px"/);
+  assert.match(output, /\n {2}body-md:\n {4}fontFamily: "Inter"\n {4}fontSize: "16px"/);
+  assert.equal(output.match(/\n {2}body-/g)?.length, 1);
+});

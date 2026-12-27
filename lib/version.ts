@@ -36,6 +36,9 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.49.0 — breakpoints[].count: how many media rules switch at the width. BEHAVIOR:
+ *          semantic.text is the colour most of the reading text is painted with when the
+ *          body is left black and black paints less than a tenth of that.
  *  1.48.0 — components.buttons[].aboveFold: the look is on the first screen. BEHAVIOR: the
  *          fill of the main button, first looked for there, is the primary, also in black, white or a
  *          pale colour, when the first pick is on no button, not in the logo and not named
@@ -503,7 +506,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.48.0';
+export const SCHEMA_VERSION = '1.49.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';
@@ -519,7 +522,7 @@ export const EXTENSION_KEY = 'com.dembrandt';
 
 /** Document-level provenance block embedded in DTCG `$extensions`. */
 export interface DembrandtProvenance {
-  /** Output contract version (SCHEMA_VERSION). */
+  /** Output contract version of the extraction, or of this build when it states none. */
   schemaVersion: string;
   /** dembrandt CLI release that produced this, or null if unknown. */
   toolVersion: string | null;
@@ -560,7 +563,7 @@ function domainOf(url: string | undefined | null): string {
  */
 export function buildDembrandtProvenance(result: ExtractionLike = {}): DembrandtProvenance {
   return {
-    schemaVersion: SCHEMA_VERSION,
+    schemaVersion: result?.meta?.schemaVersion ?? SCHEMA_VERSION,
     toolVersion: result?.meta?.dembrandtVersion ?? null,
     specVersion: DTCG_SPEC_VERSION,
     generator: 'dembrandt',
