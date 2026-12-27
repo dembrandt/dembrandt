@@ -1290,7 +1290,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
 
     try {
       spinner.start("Measuring component states...");
-      await measureComponentStates(page, { buttons, inputs, links, badges, cards, navigation }, { budgetMs: 10_000 * timeoutMultiplier });
+      await measureComponentStates(page, { buttons, inputs, links, badges, cards, navigation, ...controls }, { budgetMs: 10_000 * timeoutMultiplier });
       spinner.stop();
       const entries = [...buttons, ...links, ...Object.values(inputs).flat() as object[], ...badges.all];
       const changing = entries.filter((e: { states?: Record<string, unknown> }) => ['hover', 'focus', 'active'].some((s) => e.states?.[s])).length;

@@ -20,8 +20,9 @@ export async function extractSections(page: Page): Promise<SectionStyle[]> {
     });
     // The main heading ranks with the section headings below it.
     const rank = (h: Element) => Math.max(2, Number(h.tagName[1]));
-    // A page behind a notice can be locked in place, so its body does not count.
-    const floats = (el: Element) => { for (let up: Element | null = el; up && up !== document.body; up = up.parentElement) if (getComputedStyle(up).position === 'fixed') return true; return false; };
+    const main = [...document.querySelectorAll('main, [role="main"]')].find((el) => shown(el) && box(el).height > innerHeight / 2);
+    // A page behind a notice can be locked in place, so what holds the content does not count.
+    const floats = (el: Element) => { for (let up: Element | null = el; up && up !== main && up !== document.body; up = up.parentElement) if (getComputedStyle(up).position === 'fixed') return true; return false; };
     // Notices, menus and the page header and footer have headings of their own.
     const ranked = [...document.querySelectorAll(HEADINGS)].filter((h) => laid(h) && words(h) && !floats(h)
       && !h.closest('nav, footer, aside, dialog, [role="navigation"], [role="contentinfo"], [role="dialog"], [role="alertdialog"], [role="complementary"]')
@@ -34,25 +35,28 @@ export async function extractSections(page: Page): Promise<SectionStyle[]> {
       const own = parts.filter((part) => best.some((h) => part.contains(h)));
       if (own.length > 1) return parts.flatMap((part) => split(part, depth + 1));
       const only = own[0] ?? (parts.length === 1 ? parts[0] : null);
-      const inner = only && best.every((h) => only.contains(h)) ? split(only, depth + 1) : [];
-      return inner.length > 1 ? inner : [el];
+      const inner = only ? split(only, depth + 1) : [];
+      // A heading beside the parts belongs to them when they are of a lower rank, and stands apart when they are its equals.
+      return inner.filter((part) => headings(part).some((h) => rank(h) <= top)).length > 1 ? inner : [el];
     };
-    const main = [...document.querySelectorAll('main, [role="main"]')].find((el) => shown(el) && box(el).height > innerHeight / 2);
     const found = split(main ?? document.body);
     if (found.length < 2) return [];
 
     const first = found.flatMap(headings).find((h) => h.tagName === 'H1');
     const alpha = (c: string) => Number(/^(rgb|hsl)a\(|\//.test(c) ? c.match(/([\d.]+)\)$/)?.[1] ?? 1 : 1);
+    const solid = (n: Element) => { let o = 1; for (let up: Element | null = n; up; up = up.parentElement) o *= Number(getComputedStyle(up).opacity); return o; };
+    // A picture in the flow is a backdrop when a heading lies on it.
+    const under = (n: Element) => { const p = box(n); return ranked.some((h) => { const r = box(h); return r.top >= p.top && r.bottom <= p.bottom && r.left >= p.left && r.right <= p.right; }); };
     type Fill = { backgroundColor: string | null; backgroundImage?: string };
     // Layers from the back to the front. A faint one tints what is behind it and is not the fill, unless nothing else is painted.
     const fillOf = (el: Element, b: DOMRect, inFlow: (n: Element) => boolean) => [el, ...el.querySelectorAll('*')].reduce<Fill | null>((fill, n) => {
       const r = box(n);
       if (r.width < b.width * 0.95 || r.height < b.height * 0.8) return fill;
-      if (n.matches('img, video, picture, canvas')) return inFlow(n) || !shown(n) ? fill : { backgroundColor: null, backgroundImage: 'image' };
+      if (n.matches('img, video, picture, canvas')) return inFlow(n) && !under(n) || !shown(n) ? fill : { backgroundColor: null, backgroundImage: 'image' };
       const color = getComputedStyle(n).backgroundColor, painting = image(n);
       if (clear(color) && !painting || !shown(n)) return fill;
       if (painting) return fill?.backgroundImage === 'image' ? fill : { backgroundColor: clear(color) ? null : color, backgroundImage: painting };
-      return alpha(color) >= 0.5 || !fill ? { backgroundColor: color } : fill;
+      return alpha(color) * solid(n) >= (fill?.backgroundImage ? 0.95 : 0.5) || !fill ? { backgroundColor: color } : fill;
     }, null) ?? { backgroundColor: behind(el) };
     return found.slice(0, 24).map((el) => {
       const b = box(el);

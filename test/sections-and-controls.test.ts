@@ -1,6 +1,9 @@
 import { test, before, after } from 'node:test';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import assert from 'node:assert/strict';
 import { chromium, type Browser } from 'playwright';
+import { extractBranding } from '../lib/extractors/index.js';
 import { extractSections } from '../lib/extractors/sections.js';
 import { extractControls } from '../lib/extractors/controls.js';
 import { extractButtonStyles } from '../lib/extractors/components.js';
@@ -67,6 +70,28 @@ test('a notice beside the page does not hide its sections', { timeout: 60_000 },
   assert.deepEqual(sections.map((s) => s.text), ['One', 'Two']);
 });
 
+test('a heading beside the sections does not hide them', { timeout: 60_000 }, async () => {
+  const two = `<div>${band('#fff', '<h2>One</h2>')}${band('#eee', '<h2>Two</h2>')}</div>`;
+  for (const page of [`<main><h1 style="position:absolute;width:1px;height:1px;overflow:hidden">Company</h1>${two}</main>`, `<main><div style="height:80px"><h1>Pricing</h1></div>${two}</main>`,
+    `<header style="height:64px"><h1>Logo</h1></header>${two}`, `<main>${two}<div style="height:90px"><h2>Newsletter</h2></div></main>`, `<div style="position:fixed;inset:0;overflow:auto"><main>${two}</main></div>`]) {
+    assert.deepEqual((await measured(page)).sections.map((s) => s.text), ['One', 'Two'], page.slice(0, 60));
+  }
+});
+
+test('a picture stays the fill under a veil or beside the words in one cell', { timeout: 60_000 }, async () => {
+  const layer = (style: string) => `<div style="position:absolute;inset:0;${style}"></div>`, over = (inner: string, style = '') => `<section style="position:relative;height:600px;${style}">${inner}<h2 style="position:relative">Words</h2></section>`;
+  const photo = '<canvas style="position:absolute;inset:0;width:100%;height:100%"></canvas>';
+  const { sections } = await measured(`<style>body{margin:0}</style><main>${over(photo + layer('background:rgba(0,0,0,.6)'))}${over(photo + layer('background:#000;opacity:.4'))}${over(layer('background:#000;opacity:.05'), 'background:#103050')}
+    <section style="display:grid;height:600px"><canvas style="grid-area:1/1;width:100%;height:600px"></canvas><h2 style="grid-area:1/1">Stacked</h2></section></main>`);
+  assert.deepEqual(sections.map((s) => s.backgroundImage ?? s.backgroundColor), ['image', 'image', 'rgb(16, 48, 80)', 'image']);
+});
+
+test('two accordion looks stay two', { timeout: 60_000 }, async () => {
+  const row = (style: string) => `<details><summary style="${style}">Question</summary>A</details>`;
+  const { accordions } = await measured(`${row('')}${row('')}${row('background:#103050')}${row('background:#103050')}`);
+  assert.deepEqual(accordions.map((a) => a.count), [2, 2]);
+});
+
 test('a form field named children does not hide the sections', { timeout: 60_000 }, async () => {
   const { sections } = await measured(`<main>${band('#fff', '<h2>One</h2>')}<form style="height:300px"><h2>Two</h2><input name="children"></form></main>`);
   assert.deepEqual(sections.map((s) => s.text), ['One', 'Two']);
@@ -95,6 +120,16 @@ test('the new controls do not take the time of buttons and badges', { timeout: 6
   await measureComponentStates(page, { buttons, inputs: {}, links: [], badges: {}, ...controls });
   assert.ok(order.lastIndexOf('button') < order.indexOf('new'));
   await page.close();
+});
+
+test('a whole run measures the hover of the controls', { timeout: 60_000 }, async () => {
+  const server = createServer((_, res) => res.setHeader('content-type', 'text/html').end(PAGE)).listen(0, '127.0.0.1');
+  await new Promise((ready) => server.once('listening', ready));
+  const spinner = { start() { return this; }, stop() { return this; }, succeed() { return this; }, fail() { return this; }, warn() { return this; }, info() { return this; }, text: '' };
+  try {
+    const { components } = await extractBranding(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`, spinner, browser, { navigationTimeout: 60000 });
+    assert.deepEqual([components.sections.length, !!components.tabs[0].states?.hover, components.iconButtons.some((b) => b.states?.hover)], [4, true, true]);
+  } finally { server.close(); server.closeAllConnections(); }
 });
 
 test('carousel dots are not tabs', { timeout: 60_000 }, async () => {

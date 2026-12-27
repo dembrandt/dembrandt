@@ -63,9 +63,11 @@ export async function extractControls(page: Page): Promise<Controls> {
 
     const rows = all('details > summary, :is(h2, h3, h4, h5, h6, [role="heading"]) > button[aria-expanded], button[aria-expanded][aria-controls]')
       .filter((el) => !el.closest('nav, header, footer, [role="navigation"], [role="banner"], [role="menu"]') && !/^(true|menu|listbox|dialog)$/.test(el.getAttribute('aria-haspopup') ?? '') && el.getBoundingClientRect().width >= 240 && words(el).length > 2);
-    const open = (el: Element) => Number(el.getAttribute('aria-expanded') === 'true' || (el.parentElement as HTMLDetailsElement | null)?.open === true);
-    // An open row can look different, so rows are matched by their type and width.
-    const accordions = alike(rows.sort((a, b) => open(a) - open(b)), (el) => { const { fontFamily, fontSize } = textLook(deepest(el)); return [fontFamily, fontSize, size(el).width]; }).filter((els) => els.length > 1).slice(0, max).map((els) => {
+    const open = (el: Element) => el.getAttribute('aria-expanded') === 'true' || (el.parentElement as HTMLDetailsElement | null)?.open === true;
+    const type = (el: Element) => { const { fontFamily, fontSize } = textLook(deepest(el)); return JSON.stringify([fontFamily, fontSize, size(el).width]); };
+    const closed = rows.filter((el) => !open(el));
+    // An open row can look different, so it is matched with the closed rows of its type and width.
+    const accordions = alike([...closed, ...rows.filter(open)], (el) => { const row = open(el) ? closed.find((c) => type(c) === type(el)) ?? el : el; return [labelled(row), size(row).width]; }).filter((els) => els.length > 1).slice(0, max).map((els) => {
       const divider = (el: Element) => { for (let n: Element | null = el, i = 0; n && i < 4; n = n.parentElement, i++) { const s = getComputedStyle(n), drawn = line(s, 'Bottom') ?? line(s, 'Top'); if (drawn) return drawn; if (n.contains(els.find((o) => o !== el)!)) break; } return null; };
       return { els, data: { count: els.length, text: words(els[0]).slice(0, 60), box: size(els[0]), border: divider(els[0]), states: { default: labelled(els[0]) } } };
     });
@@ -76,6 +78,6 @@ export async function extractControls(page: Page): Promise<Controls> {
     };
   }, { shared: SHARED, max: MAX }), (data) => Object.values(data).flat(), (data) => {
     const { iconButtons, tabs, accordions } = checked(data) as unknown as Controls;
-    return { iconButtons: boxed(iconButtons), tabs: boxed(tabs), accordions: boxed(accordions) } as typeof data;
+    return { iconButtons: boxed(iconButtons, true), tabs: boxed(tabs, true), accordions: boxed(accordions, true) } as typeof data;
   }) as unknown as Promise<Controls>;
 }

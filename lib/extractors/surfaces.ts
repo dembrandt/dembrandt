@@ -15,8 +15,8 @@ const clean = (value: unknown, numbers = false): unknown =>
       : numbers ? Number(value) || 0 : plain(value);
 
 /** A page can also answer with something that is not a list of measured boxes. */
-export function boxed<T extends { box: { width: number; height: number } }>(entries: T[]): T[] {
-  if (!Array.isArray(entries) || !entries.every((e) => typeof e?.box?.width === 'number' && typeof e.box.height === 'number')) throw new TypeError('the page did not answer with measured boxes');
+export function boxed<T extends { box: { width: number; height: number }; states?: object }>(entries: T[], states = false): T[] {
+  if (!Array.isArray(entries) || !entries.every((e) => typeof e?.box?.width === 'number' && typeof e.box.height === 'number' && (!states || !!(e.states as { default?: object } | undefined)?.default))) throw new TypeError('the page did not answer with measured boxes');
   return entries;
 }
 
