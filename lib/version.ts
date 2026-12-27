@@ -36,6 +36,9 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.47.0 — components.sections[], iconButtons[], tabs[] and accordions[]: the bands of the
+ *          page from the top down, buttons with an icon and no words, tab lists with
+ *          the selected tab, and accordion rows.
  *  1.46.0 — meta.errorPage and pages[].errorPage, `fontFamily` on badges. BEHAVIOR: ten or more boxes of one size, each in a fill of
  *          its own, are colour samples and count for no colour, also when every box sits
  *          in a wrapper. More than twenty equal dots, 12px or smaller, weigh as one use of
@@ -496,7 +499,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.46.0';
+export const SCHEMA_VERSION = '1.47.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';

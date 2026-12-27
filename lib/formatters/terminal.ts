@@ -710,9 +710,13 @@ function displayRegions(components, colorFormat: ColorFormat = 'hex') {
       ...(nav.rows ?? []).map((row, i) => [`${nav.region} row ${i + 1}`, `${nav.box?.width}×${row.height}`, row.backgroundColor]),
     ]),
     ...(components?.cards ?? []).map((card) => [`card ×${card.count}`, `${card.box?.width}×${card.box?.height}`, card.states?.default?.backgroundColor, card.states]),
+    ...(components?.sections ?? []).slice(0, 12).map((s) => [s.hero ? 'hero section' : 'section', `${s.box?.width}×${s.box?.height}${s.space ? `, space ${s.space.top}/${s.space.bottom}` : ''}${s.content ? `, content ${s.content.width}` : ''}`, s.backgroundColor]),
+    ...(components?.tabs ?? []).map((t) => [`tabs ×${t.tabs}`, `${t.box?.width}×${t.box?.height}`, t.selected?.backgroundColor ?? t.states?.default?.backgroundColor, t.states]),
+    ...(components?.accordions ?? []).map((a) => [`accordion ×${a.count}`, `${a.box?.width}×${a.box?.height}`, a.states?.default?.backgroundColor, a.states]),
+    ...(components?.iconButtons ?? []).map((b) => [`icon button ×${b.count}`, `${b.box?.width}×${b.box?.height}, icon ${b.icon?.width}`, b.states?.default?.backgroundColor, b.states]),
   ];
   if (!rows.length) return;
-  console.log(chalk.dim('├─') + ' ' + chalk.bold('Navigation & Cards'));
+  console.log(chalk.dim('├─') + ' ' + chalk.bold('Navigation, Sections & Cards'));
   rows.forEach(([name, size, fill, states], i) => {
     const last = i === rows.length - 1;
     console.log(chalk.dim(`│  ${last ? '└─' : '├─'}`) + ' ' + color.info(name) + ' ' + chalk.dim(size) + (fill ? ' ' + colorCell(fill, colorFormat) : ''));

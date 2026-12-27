@@ -6,10 +6,12 @@ import { pointerAway, sampleInteractive, saveScroll, transitionsSettled, uncover
 import type { CssState } from '../types.js';
 
 type Entry = { states?: Record<string, CssState | null>; disabled?: boolean };
-type Components = { buttons: Entry[]; inputs: object; links: Entry[]; badges: object; cards?: object[]; navigation?: object[] };
+type Components = { buttons: Entry[]; inputs: object; links: Entry[]; badges: object; cards?: object[]; navigation?: object[]; iconButtons?: object[]; tabs?: object[]; accordions?: object[] };
 type Look = Record<string, string>;
 
 const MAX_BADGES = 8;
+/** What tabs, accordions and icon buttons may add to the run. */
+const LAST_MS = 2_500;
 /** Elements tried per entry until one answers the pointer: a logo can look like the menu links and have no hover. */
 const TRIES = 3;
 const SLOT = 'dembrandt.state';
@@ -145,7 +147,7 @@ async function measure(page: Page, cdp: CDPSession | null, el: ElementHandle<Ele
  * press: nothing more than on hover) and absent when it was not measured.
  */
 export async function measureComponentStates(page: Page, components: Components, options: { budgetMs?: number } = {}): Promise<void> {
-  const deadline = Date.now() + (options.budgetMs ?? 10_000);
+  let deadline = Date.now() + (options.budgetMs ?? 10_000), shortened = false;
   const badges = (components.badges as { all?: Entry[] }).all ?? [];
   const jobs = [
     ...components.buttons.slice(0, 8).map((entry) => ({ entry, full: true, byWords: true })),
@@ -155,6 +157,7 @@ export async function measureComponentStates(page: Page, components: Components,
     ...(components.cards ?? []).map((entry: Entry) => ({ entry, full: false })),
     ...badges.slice(0, MAX_BADGES).map((entry) => ({ entry, full: false })),
     ...components.buttons.slice(8).map((entry) => ({ entry, full: true, byWords: true })),
+    ...[components.tabs, components.accordions, components.iconButtons].flatMap((list) => (list ?? []) as Entry[]).map((entry) => ({ entry, full: false, byWords: !('icon' in entry), last: true })),
   ];
   const cdp = await page.context().newCDPSession(page).catch(() => null);
   try {
@@ -164,11 +167,12 @@ export async function measureComponentStates(page: Page, components: Components,
     // A key press makes the browser draw focus rings, as for a keyboard user. Shift moves nothing.
     await page.keyboard.press('Shift');
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    for (const { entry, full, byWords = false } of jobs as { entry: Entry; full: boolean; byWords?: boolean }[]) {
+    for (const { entry, full, byWords = false, last = false } of jobs as { entry: Entry; full: boolean; byWords?: boolean; last?: boolean }[]) {
+      if (last && !shortened) { deadline = Math.min(deadline, Date.now() + LAST_MS); shortened = true; }
       const controls = entry.disabled || Date.now() >= deadline ? null : await elementsOf(entry);
       if (!controls) continue;
       const restoreScroll = await saveScroll(controls);
-      for (const el of await sampleInteractive(controls, { limit: TRIES, scroll: true })) {
+      for (const el of await sampleInteractive(controls, { limit: last ? 1 : TRIES, scroll: true })) {
         if (entry.states?.hover || Date.now() >= deadline) break;
         const cover = await uncover(el);
         // An element the page replaced keeps the states it has.
