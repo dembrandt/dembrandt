@@ -78,6 +78,34 @@ test('an accent with no token or CTA backing does not displace a neutral primary
     `a merely chromatic accent is not a brand signal, got ${primary}`);
 });
 
+const dots = (color: string, n: number, size = 8) => Array.from({ length: n }, () =>
+  `<span style="background:${color};display:inline-block;width:${size}px;height:${size}px"></span>`).join('');
+
+for (const [what, count, size, expected] of [
+  ['a crowd of decorative dots does not outvote the brand colour', 60, 8, '255, 84, 22'],
+  ['a few dots are counted one by one', 18, 8, '118, 18, 250'],
+  ['larger boxes are counted one by one', 60, 20, '118, 18, 250'],
+] as const) {
+  test(what, async () => {
+    const accents = `<p style="color:${BRAND}">Brand</p>`.repeat(12);
+    const primary = await primaryOf(doc(neutralPrimary() + accents + dots('#7612fa', count, size), `--accent: ${BRAND}; --dot-fill: #7612fa;`));
+    assert.ok(primary.includes(expected), `expected ${expected}, got ${primary}`);
+  });
+}
+
+test('a brand colour used only on many bullets stays the primary, with its real count', async () => {
+  await page!.setContent(doc(`<h1>Features</h1>` + dots(BRAND, 24, 6)));
+  const { semantic, palette } = await extractColors(page!);
+  assert.equal(semantic.primary, 'rgb(255, 84, 22)');
+  assert.equal(palette.find((c: { normalized: string }) => c.normalized === BRAND).count, 24);
+});
+
+test('dots with "primary" in their class keep the primary', async () => {
+  const primary = await primaryOf(doc(`<button class="bg-primary" style="background:${BRAND}">Buy</button>` +
+    dots(BRAND, 24).replaceAll('<span ', '<span class="bg-primary" ') + '<div style="background:#0a9d58;height:200px">Card</div>'.repeat(5)));
+  assert.ok(primary.includes('255, 84, 22'), `got ${primary}`);
+});
+
 const entry = (normalized: string, count: number, more = {}) => ({ color: normalized, normalized, count, confidence: 'high', sources: [], ...more });
 function settled(rule: string, primary: string, rest: { text?: string; background?: string }, palette: object[], tokens: string[] = [], buttons: object[] = []) {
   const colors = { semantic: { background: '#ffffff', ...rest, primary }, palette: [entry(primary, 40), ...palette], semanticEvidence: { primary: { decision: 'elected', rule, reason: '', tokens, alternates: [] } } };
