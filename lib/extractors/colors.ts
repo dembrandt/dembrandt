@@ -1,9 +1,10 @@
 import { PAINTED } from './painted.js';
-import { contrastRatio, convertColor, relativeLuminance } from '../colors.js';
+import { contrastRatio, convertColor, deltaE, relativeLuminance } from '../colors.js';
 import type { CssVariable } from '../types.js';
 
-export async function extractColors(page) {
-  const result = await page.evaluate(() => {
+/** Reads the painted colours of the page, and with `withParts` also those inside the site's own web components. */
+export function readColors(page, withParts: boolean) {
+  return page.evaluate((withParts) => {
     const _canvas = document.createElement('canvas');
     _canvas.width = _canvas.height = 1;
     const _ctx = _canvas.getContext('2d');
@@ -260,7 +261,28 @@ export async function extractColors(page) {
     const tokenHexes = new Set(tokenNames.keys());
     const forData = (hex) => tokenHexes.has(hex) && tokenNames.get(hex).every((name) => /(^|-)(charts?|syntax|diff|graph|series)(-|$)/i.test(name));
 
-    const elements = document.querySelectorAll("*");
+    const rootOf = (el: Element): ShadowRoot | null => {
+      try { return el.localName.includes('-') && el.shadowRoot instanceof ShadowRoot ? el.shadowRoot : null; } catch { return null; }
+    };
+    const NOT_SITE = ['cookie', 'consent', 'gdpr', 'privacy', 'usercentrics', 'trustarc', 'truste', 'didomi', 'onetrust', 'chat', 'messenger', 'captcha', 'feedback', 'survey']
+      .flatMap((word) => [`[class*="${word}" i]:not(html, body)`, `[id*="${word}" i]:not(html, body)`]).join();
+    const notSite = (el: Element) => !!el.closest(NOT_SITE) || /cookie|consent|gdpr|privacy|usercentrics|didomi|chat|messenger|captcha|feedback|survey|^cmp-/.test(el.localName);
+    const hosts = new Map<Element, ShadowRoot>();
+    const enter = (root: Document | ShadowRoot) => root.querySelectorAll('*').forEach((el) => {
+      const inner = rootOf(el);
+      if (!inner || hosts.has(el) || notSite(el)) return;
+      hosts.set(el, inner);
+      enter(inner);
+    });
+    enter(document);
+    // A design system brings many components under one prefix. A widget from elsewhere brings one or two.
+    const family = (el: Element) => el.localName.split('-')[0];
+    const kinds = new Map<string, Set<string>>();
+    for (const el of hosts.keys()) kinds.set(family(el), (kinds.get(family(el)) ?? new Set()).add(el.localName));
+    const parts = [...hosts].filter(([el]) => kinds.get(family(el))!.size >= 3).flatMap(([, root]) => [...root.querySelectorAll('*')]);
+
+    const pageElements = [...document.querySelectorAll('*')];
+    const elements = withParts ? pageElements.concat(parts) : pageElements;
     const totalElements = elements.length;
     const ctaPrimaryMap = new Map(); // normalized hex → original color for CTA backgrounds
     // Black and white CTA fills never compete with a chromatic candidate.
@@ -563,7 +585,7 @@ export async function extractColors(page) {
       }
     }
 
-    const threshold = Math.max(3, Math.floor(totalElements * 0.01));
+    const threshold = Math.max(3, Math.floor(pageElements.length * 0.01));
 
     // Mirror of classifyStructural (lib/extractors/color-heuristics.ts). Saturation
     // is computed once and reused. The high-usage branch now only fires for
@@ -800,8 +822,20 @@ export async function extractColors(page) {
       .map((o) => ({ hex: o.hex, paints: o.paints, slot: o.slot, count: o.count, area: Math.round(o.area), cssVar: tokenNames.get(o.hex)?.[0] ?? null, state: null }))
       .sort((a, b) => b.count - a.count || a.hex.localeCompare(b.hex) || a.paints.localeCompare(b.paints) || a.slot.localeCompare(b.slot));
 
-    return { semantic: semanticColors, semanticEvidence, palette: perceptuallyDeduped, cssVariables, detected, occurrences, _raw: rawColors };
-  });
+    return { semantic: semanticColors, semanticEvidence, palette: perceptuallyDeduped, cssVariables, detected, occurrences, _raw: rawColors, hasParts: parts.length > 0 };
+  }, withParts);
+}
+
+/** The page alone decides the roles. Its components only add the colours it lacks. */
+export async function extractColors(page) {
+  const { hasParts, ...result } = await readColors(page, false);
+  const whole = hasParts ? await readColors(page, true).catch(() => null) : null;
+  if (whole) {
+    const added = whole.palette.filter((entry) => !result.palette.some((known) => deltaE(known.normalized, entry.normalized) < 15));
+    result.palette.push(...added.map(({ tokens: _tokens, ...entry }) => ({ ...entry, sources: ['web component'] })));
+    result.detected = whole.detected;
+    result.occurrences = whole.occurrences;
+  }
 
   if (result && result.palette) {
     result.palette = result.palette.map((colorItem) => {

@@ -36,6 +36,11 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.50.0 — BEHAVIOR: colours inside the open shadow roots of a site's own web components join
+ *          the end of colors.palette when the page itself lacks them, with `sources: ['web
+ *          component']`, and count in `detected` and `occurrences`. Own means three or more
+ *          kinds of component under one name prefix, and none of a consent banner, chat or
+ *          survey. The semantic roles still come from the page alone.
  *  1.49.0 — breakpoints[].count: how many media rules switch at the width.
  *  1.48.0 — components.buttons[].aboveFold: the look is on the first screen. BEHAVIOR: the
  *          fill of the main button, first looked for there, is the primary, also in black, white or a
@@ -504,7 +509,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.49.0';
+export const SCHEMA_VERSION = '1.50.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';
