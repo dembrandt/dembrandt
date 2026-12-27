@@ -53,8 +53,11 @@ test('elements in shadow roots do not push a colour of the page out of the palet
   assert.ok(colors.palette.some((c) => c.normalized === '#0b6e4f'));
 });
 
-test('the colour that fills most buttons beats one that is mostly text', async () => {
-  const dark = '#163300', text = `<a class="card" style="color:${dark}">Text</a>`.repeat(200);
-  assert.equal(await primary(button('#9fe870').repeat(6) + button(dark).repeat(2) + text), 'rgb(159, 232, 112)');
-  assert.equal(await primary(button('#eef6ff').repeat(6) + button(dark).repeat(2) + text), 'rgb(22, 51, 0)');
+test('a class on the page outranks the same class inside a component', async () => {
+  const player = ['bar', 'time', 'play'].map((name) => part(`media-${name}`, button('#ff6600', 'class="primary"'))).join('');
+  assert.equal(await primary(button('#0050d0', 'class="btn-primary"').repeat(3) + player), BLUE);
+});
+
+test('the page\'s own buttons choose the primary before the insides of its components', async () => {
+  assert.equal(await primary(blue.repeat(2) + system.repeat(4)), BLUE);
 });

@@ -279,8 +279,9 @@ export async function extractColors(page) {
     const kinds = new Map<string, Set<string>>();
     for (const el of hosts.keys()) kinds.set(family(el), (kinds.get(family(el)) ?? new Set()).add(el.localName));
     const lightElements = [...document.querySelectorAll('*')];
-    const elements = [...lightElements];
-    for (const [el, root] of hosts) if (kinds.get(family(el))!.size >= 3) elements.push(...root.querySelectorAll('*'));
+    const inner = new Set<Element>();
+    for (const [el, root] of hosts) if (kinds.get(family(el))!.size >= 3) root.querySelectorAll('*').forEach((el) => inner.add(el));
+    const elements = [...lightElements, ...inner];
     const totalElements = elements.length;
     const ctaPrimaryMap = new Map(); // normalized hex → original color for CTA backgrounds
     // Black and white CTA fills never compete with a chromatic candidate.
@@ -475,8 +476,9 @@ export async function extractColors(page) {
         // CTA background is a strong primary signal — count occurrences
         const ctaNorm = normalizeColor(ctaFill);
         if (ctaNorm) {
-          const existing = ctaPrimaryMap.get(ctaNorm) || { original: ctaFill, count: 0 };
+          const existing = ctaPrimaryMap.get(ctaNorm) || { original: ctaFill, count: 0, pageCount: 0 };
           existing.count++;
+          if (!inner.has(el)) existing.pageCount++;
           ctaPrimaryMap.set(ctaNorm, existing);
         }
       }
@@ -518,7 +520,7 @@ export async function extractColors(page) {
       allColors.forEach((color) => {
         if (color && color !== "rgba(0, 0, 0, 0)" && color !== "transparent" && colorAlpha(color) >= 0.3) {
           const normalized = normalizeColor(color);
-          const existing = colorMap.get(normalized) || { original: color, count: 0, bgCount: 0, bgArea: 0, score: 0, sources: new Set(), statusCount: 0, nonStatusCount: 0, isToken: tokenHexes.has(normalized) };
+          const existing = colorMap.get(normalized) || { original: color, count: 0, bgCount: 0, bgArea: 0, score: 0, pageScore: 0, sources: new Set(), statusCount: 0, nonStatusCount: 0, isToken: tokenHexes.has(normalized) };
           // The opaque form represents the token; alpha variants of the same
           // normalized colour are usage, not identity.
           if (colorAlpha(color) > colorAlpha(existing.original)) existing.original = color;
@@ -529,6 +531,7 @@ export async function extractColors(page) {
             existing.bgArea += rect.width * rect.height;
           }
           existing.score += score;
+          if (!inner.has(el)) existing.pageScore += score;
           if (score > 1) {
             const source = context.split(" ")[0].substring(0, 30);
             if (source && !source.includes("__")) existing.sources.add(source);
@@ -537,6 +540,7 @@ export async function extractColors(page) {
         }
       });
 
+      if (inner.has(el)) return;
       if ((context.includes("primary") || el.matches('[class*="primary"]')) && !isRoleQualified(context)) {
         const candidate = bgColor !== "rgba(0, 0, 0, 0)" && bgColor !== "transparent" ? bgColor : textColor;
         if (colorAlpha(candidate) >= 0.7 && colorLightness(candidate) <= 0.95) { semanticColors.primary = candidate; primaryRule = 'class'; }
@@ -570,23 +574,19 @@ export async function extractColors(page) {
 
     // Use most-common CTA background as primary if class-based detection missed it
     // Require at least 2 CTA occurrences to avoid single "Sign up" buttons dominating
-    if (!semanticColors.primary && ctaPrimaryMap.size > 0) {
+    // The page's own buttons choose first, and the insides of components only when those give no answer.
+    for (const [uses, rank] of [['pageCount', 'pageScore'], ['count', 'score']]) {
+      if (semanticColors.primary) break;
       let bestScore = -1;
-      let fills = 0;
       for (const [norm, entry] of ctaPrimaryMap) {
-        if (entry.count < 2) continue;
+        if (entry[uses] < 2) continue;
         const data = colorMap.get(norm);
-        if (data && data.score > bestScore) {
-          bestScore = data.score;
+        if (data && data[rank] > bestScore) {
+          bestScore = data[rank];
           semanticColors.primary = entry.original;
           primaryRule = 'cta';
-          fills = entry.count;
         }
       }
-      // The score also counts text. A strong colour that fills twice as many buttons is the button's colour.
-      const [rival] = [...ctaPrimaryMap].filter(([norm, { original, count }]) => fills > 0 && count >= fills * 2 && chroma(norm) > 0.25 && colorLightness(original) < 0.9)
-        .sort((a, b) => b[1].count - a[1].count);
-      if (rival) semanticColors.primary = rival[1].original;
     }
 
     const threshold = Math.max(3, Math.floor(lightElements.length * 0.01));
