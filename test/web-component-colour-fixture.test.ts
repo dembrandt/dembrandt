@@ -20,10 +20,10 @@ const BLUE = 'rgb(0, 80, 208)', blue = button('#0050d0');
 const system = part('acme-card', `<p>Card</p>${part('acme-button', pink)}`) + part('acme-button', pink) + part('acme-menu', '<p>Menu</p>');
 const primary = async (body: string, script = '') => (await read(body, script)).semantic.primary;
 
-test('buttons in the shadow roots of a component library decide the primary, nested ones too', async () => {
+test('colours in the shadow roots of a component library join the palette, nested ones too, and choose no role', async () => {
   const colors = await read(`<p>Text</p>${system}`);
-  assert.equal(colors.semantic.primary, 'rgb(213, 0, 109)');
-  assert.ok(colors.palette.some((c) => c.normalized === PINK));
+  assert.deepEqual(colors.palette.find((c) => c.normalized === PINK)?.sources, ['web component']);
+  assert.equal(colors.semantic.primary, undefined);
 });
 
 test('a widget from elsewhere does not take the primary', async () => {
@@ -69,4 +69,9 @@ test('components move no role that the page itself gives', async () => {
     assert.deepEqual(both.palette.slice(0, alone.palette.length), alone.palette);
     assert.ok(both.palette.some((c) => c.normalized === PINK));
   }
+});
+
+test('a component that breaks the reading leaves the colours of the page', async () => {
+  const form = '<form><input name="closest"></form>';
+  assert.equal(await primary(blue.repeat(3) + part('acme-form', form) + system), BLUE);
 });

@@ -3,7 +3,7 @@ import { contrastRatio, convertColor, deltaE, relativeLuminance } from '../color
 import type { CssVariable } from '../types.js';
 
 /** Reads the painted colours of the page, and with `withParts` also those inside the site's own web components. */
-function readColors(page, withParts: boolean) {
+export function readColors(page, withParts: boolean) {
   return page.evaluate((withParts) => {
     const _canvas = document.createElement('canvas');
     _canvas.width = _canvas.height = 1;
@@ -826,15 +826,15 @@ function readColors(page, withParts: boolean) {
   }, withParts);
 }
 
-/** The page alone decides the roles. Its components add the colours it lacks, and give the primary only when it has none. */
+/** The page alone decides the roles. Its components only add the colours it lacks. */
 export async function extractColors(page) {
   const { hasParts, ...result } = await readColors(page, false);
-  if (hasParts) {
-    const { semantic, semanticEvidence, palette, detected, occurrences } = await readColors(page, true);
-    if (!result.semantic.primary && semantic.primary) Object.assign(result, { semantic, semanticEvidence });
-    const added = palette.filter((entry) => !result.palette.some((known) => deltaE(known.normalized, entry.normalized) < 15));
+  const whole = hasParts ? await readColors(page, true).catch(() => null) : null;
+  if (whole) {
+    const added = whole.palette.filter((entry) => !result.palette.some((known) => deltaE(known.normalized, entry.normalized) < 15));
     result.palette.push(...added.map(({ tokens: _tokens, ...entry }) => ({ ...entry, sources: ['web component'] })));
-    Object.assign(result, { detected, occurrences });
+    result.detected = whole.detected;
+    result.occurrences = whole.occurrences;
   }
 
   if (result && result.palette) {

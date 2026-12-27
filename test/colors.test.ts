@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { hexToRgb, relativeLuminance, computeWcag, wcagVerdict, isLargeScale, convertColor, deltaE, deltaE2000 } from '../lib/colors.js';
-import { capConfidenceByUsage, bindContrastToPalette, extractColors } from '../lib/extractors/colors.js';
+import { capConfidenceByUsage, bindContrastToPalette, readColors } from '../lib/extractors/colors.js';
 
 test('hexToRgb parses 6, 3, and 8 digit hex', () => {
   assert.deepEqual(hexToRgb('#ff0000'), { r: 255, g: 0, b: 0 });
@@ -173,7 +173,7 @@ function extractFunctionSource(source: string, name: string): string {
 }
 
 test('the page-context deltaE numerically matches lib/colors.ts deltaE', () => {
-  const src = extractFunctionSource(extractColors.toString(), 'deltaE');
+  const src = extractFunctionSource(readColors.toString(), 'deltaE');
   const inlineDeltaE: (a: string, b: string) => number = new Function(`${src}\nreturn deltaE;`)();
   const pairs: [string, string][] = [
     ['#ff0000', '#00ff00'],

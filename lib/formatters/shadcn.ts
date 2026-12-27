@@ -90,7 +90,7 @@ function baseRadius(input: ShadcnInput): string | null {
 export function collectShadcnSlots(input: ShadcnInput): Partial<Record<ShadcnSlot, string>> {
   const semantic = input.colors?.semantic ?? {};
   const palette = input.colors?.palette ?? [];
-  const surfaces = palette.filter((p) => p.role === 'surface');
+  const surfaces = palette.filter((p) => p.role === 'surface' && !p.sources?.includes('web component'));
   const badges = input.components?.badges;
   const badge = Array.isArray(badges) ? undefined : badges?.all?.[0];
   const states = firstInputStates(input);
