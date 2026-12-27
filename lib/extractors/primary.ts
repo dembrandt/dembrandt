@@ -35,12 +35,12 @@ const REASONS = {
 interface Button { text?: string; disabled?: boolean; aboveFold?: boolean; states?: { default?: { backgroundColor?: string; border?: string; backgroundImage?: string } } }
 
 const CONSENT = 'accept|agree|allow|reject|decline|deny|got it|understand|akzeptieren|zustimmen|zulassen|ablehnen|accepteren|weigeren|accepter|refuser|aceptar|rechazar|aceitar|rejeitar|accetta|rifiuta|hyväksy|hylkää|salli|godkänn|acceptera|avvisa|godta';
-const CONSENT_REST = 'i|to|the|our|all|only|and|&|cookies?|necessary|non-essential|essential|selected|optional|close|continue|alles?|tout|tous|les|todas?|todos?|las|los|tudo|os|tutt[io]|kaikki|vain|evästeet|välttämättömät|alla';
+const CONSENT_REST = 'i|to|the|our|all|only|and|&|cookies?|necessary|non-essential|essential|selected|optional|required|terms|close|continue|proceed|visit|site|alles?|tout|tous|les|todas?|todos?|las|los|tudo|os|tutt[io]|kaikki|vain|evästeet|välttämättömät|alla';
 /** Skip links, answers to a notice, logins with another service, chats and labels. */
 export const NOT_MAIN = new RegExp([
   '^(skip|jump) (to|past|over|navigation|main)( |$)', '^(direkt )?(zum|zur) \\S*(inhalt|navigation)', ' (au contenu|al contenido|al contenuto|para o conteúdo)', '^(siirry|hyppää) \\S*(sisältöön|navigaatioon)', '^(hoppa|gå|spring) til\\S* \\S*(innehåll|indhold|innhold)',
-  `^(?=(.* )?(${CONSENT})([ !]|$))(${CONSENT}|${CONSENT_REST})( (${CONSENT}|${CONSENT_REST}))*!?$`, '^ok(ay)?!?$',
-  '^(?=.*(continue|sign|log|register|weiter|anmelden|jatka|kirjaudu|fortsätt|continuer|connecter|continuar|iniciar|accedi)).* (google|facebook|apple|github|microsoft|linkedin)( |$)',
+  `^(?=(.* )?(${CONSENT})([ !.]|$))(${CONSENT}|${CONSENT_REST})( (${CONSENT}|${CONSENT_REST}))*[!.]?$`, '^ok(ay)?!?$',
+  '^(?=(.* )?(continue|sign|log|login|register|weiter|anmelden|jatka|kirjaudu|fortsätt|continuer|connecter|continuar|iniciar|accedi)( |$)).* (google|facebook|apple|github|microsoft|linkedin)( |$)',
   '^(whatsapp|messenger|telegram|sale|new|beta)$',
 ].join('|'), 'i');
 
@@ -50,7 +50,7 @@ const gradientOf = (image = '') => (image.replace(/url\([^)]*\)/gi, '').match(/(
 
 /**
  * The filled button that stands out most in the header or the hero, or else on the page. Colour stands out more than
- * the same contrast in black or white. Null when that button is a gradient, which has no single colour. Black, white and pale colours are told apart by use:
+ * black or white, but a pastel does not. Null when that button is a gradient, which has no single colour. Black, white and pale colours are told apart by use:
  * on this button they are the brand's, as ground or ink they are not.
  */
 function mainButton(buttons: Button[], ground: string | null, text: string | null) {
@@ -64,8 +64,8 @@ function mainButton(buttons: Button[], ground: string | null, text: string | nul
     const candidates = stops.length ? stops.map((hex) => ({ color: hex, normalized: hex }))
       : plain && plain.alpha >= 0.7 ? [{ color: plain.legacy, normalized: plain.hex.toLowerCase() }] : [];
     for (const candidate of candidates) {
-      const chroma = spread(candidate.normalized), contrast = Math.max(Math.abs(lightness(candidate.normalized) - page), chroma * 100);
-      const weight = contrast + (aboveFold ? 1000 : 0) + (chroma >= 0.25 ? 45 : 0);
+      const chroma = spread(candidate.normalized), step = Math.abs(lightness(candidate.normalized) - page), contrast = Math.max(step, chroma * 100);
+      const weight = contrast + (aboveFold ? 1000 : 0) + (chroma >= 0.5 || (chroma >= 0.25 && step >= 30) ? 60 : 0);
       if (contrast >= 30 && weight > (best?.weight ?? 0)) best = { ...candidate, weight, gradient: new Set(stops).size > 1 };
     }
   }

@@ -736,6 +736,7 @@ test('pages whose main button has the colour of the copy have a vote', () => {
   const merged = crawl('#7c3aed', 'token');
   assert.equal(merged.colors.semantic.primary, '#111111');
   assert.equal(crawl('#0065ff', 'main-button').colors.semantic.primary, '#0065ff');
+  assert.equal(crawl('#ff5a00', 'main-button').colors.semantic.primary, '#ff5a00');
   assert.equal(merged.components.buttons[0].aboveFold, true);
 });
 
