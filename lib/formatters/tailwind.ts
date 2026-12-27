@@ -443,7 +443,7 @@ export function mostUsedBreakpoints(breakpoints: (Breakpoint | number)[] | undef
     if (Number.isFinite(px) && px > 0) counts.set(px, (counts.get(px) ?? 0) + (Number(typeof entry === 'object' && entry?.count) || 1));
   }
   // max-width: 767px and min-width: 768px are the two sides of one step, and steps are even numbers.
-  for (const [px, count] of [...counts].filter(([width]) => width % 2)) {
+  for (const [px, count] of [...counts].filter(([width]) => width % 2).sort(([a], [b]) => a - b)) {
     const uses = (width: number) => counts.get(width) ?? 0;
     const step = uses(px - 1) > uses(px + 1) ? px - 1 : px + 1;
     if (!uses(step)) continue;
