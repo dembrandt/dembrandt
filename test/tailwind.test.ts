@@ -384,5 +384,6 @@ test('the two sides of a step are one breakpoint, whatever their order and neigh
   assert.deepEqual(steps([767, 50], [900, 1], [901, 3], [1023, 2]), [767, 900, 1023]);
   assert.deepEqual(steps([766, 1], [767, 50], [768, 20]), [766, 768]);
   assert.deepEqual(steps([767.98, 3], [768, 2]), [768]);
-  assert.deepEqual(steps([990, 1], [991, 1], [992, 1], [993, 1], [994, 1]), steps([994, 1], [993, 1], [992, 1], [991, 1], [990, 1]));
+  const chain = [{ px: 991, count: 1 }, { px: 992, count: 1 }, { px: 993, count: 1 }, { px: 994, count: 1 }, { px: 1200, count: 2 }];
+  for (const input of [chain, [...chain].reverse()]) assert.deepEqual(mostUsedBreakpoints(input, 2), [992, 1200]);
 });
