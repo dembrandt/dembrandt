@@ -442,18 +442,16 @@ export function mostUsedBreakpoints(breakpoints: (Breakpoint | number)[] | undef
     const px = Math.ceil(parseFloat(String(typeof entry === 'object' ? entry?.px : entry)));
     if (Number.isFinite(px) && px > 0) counts.set(px, (counts.get(px) ?? 0) + (Number(typeof entry === 'object' && entry?.count) || 1));
   }
-  // max-width: 767px and min-width: 768px are the two sides of one step.
-  const steps = new Map<number, number>();
-  for (const [px] of [...counts].sort(([a, x], [b, y]) => y - x || a - b)) {
-    if (!counts.has(px)) continue;
+  // max-width: 767px and min-width: 768px are the two sides of one step, and steps are even numbers.
+  for (const [px, count] of [...counts].filter(([width]) => width % 2)) {
     const uses = (width: number) => counts.get(width) ?? 0;
-    const other = uses(px + 1) > uses(px - 1) ? px + 1 : px - 1;
-    steps.set(uses(other) ? Math.max(px, other) : px, uses(px) + uses(other));
+    const step = uses(px - 1) > uses(px + 1) ? px - 1 : px + 1;
+    if (!uses(step)) continue;
+    counts.set(step, uses(step) + count);
     counts.delete(px);
-    counts.delete(other);
   }
 
-  return leading(new Map([...steps].sort(([a], [b]) => a - b)), limit).sort((a, b) => a - b);
+  return leading(new Map([...counts].sort(([a], [b]) => a - b)), limit).sort((a, b) => a - b);
 }
 
 function buildBreakpoints(result: TailwindThemeInput): ThemeEntry[] {

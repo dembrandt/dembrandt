@@ -378,8 +378,10 @@ test('styles without a context share one tracking name with a context called cus
 
 test('the two sides of a step are one breakpoint, whatever their order and neighbours', () => {
   const steps = (...rows: [number, number][]) => mostUsedBreakpoints(rows.map(([px, count]) => ({ px, count })), 5);
-  assert.deepEqual(steps([767, 1], [768, 50], [769, 1]), [768, 769]);
-  assert.deepEqual(steps([769, 1], [768, 50], [767, 1]), [768, 769]);
+  assert.deepEqual(steps([767, 18], [768, 47], [769, 40]), [768]);
+  assert.deepEqual(steps([769, 1], [768, 50], [767, 1]), [768]);
+  assert.deepEqual(steps([1584, 254], [1585, 14]), [1584]);
+  assert.deepEqual(steps([767, 50], [900, 1], [901, 3], [1023, 2]), [767, 900, 1023]);
   assert.deepEqual(steps([766, 1], [767, 50], [768, 20]), [766, 768]);
   assert.deepEqual(steps([767.98, 3], [768, 2]), [768]);
 });
