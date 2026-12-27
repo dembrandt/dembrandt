@@ -11,7 +11,7 @@ npm install
 npm run install-browser
 ```
 
-Requires Node.js 20+.
+Requires Node.js 20.10+.
 
 ## Running
 

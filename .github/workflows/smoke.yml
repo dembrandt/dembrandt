@@ -46,6 +46,20 @@ jobs:
       - name: Run unit tests
         run: npm test
 
+      - name: Pack
+        run: npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 20.10.0
+
+      - name: Install and start on the oldest Node we promise
+        working-directory: ${{ runner.temp }}
+        run: |
+          npm install --engine-strict --ignore-scripts --prefix oldest ./dembrandt-*.tgz
+          oldest/node_modules/.bin/dembrandt --version
+          oldest/node_modules/.bin/dembrandt mcp < /dev/null
+
   smoke:
     runs-on: ubuntu-latest
     # The browser cache does not cover `--with-deps`, which installs ~21MB of
