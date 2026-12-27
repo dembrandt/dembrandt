@@ -36,6 +36,10 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.48.0 — components.buttons[].aboveFold: the look is on the first screen. BEHAVIOR: the
+ *          fill of the main button, first looked for there, is the primary, also in black, white or a
+ *          pale colour, when the first pick is on no button, not in the logo and not named
+ *          as the brand. `semanticEvidence.primary.rule` is then `main-button`.
  *  1.47.0 — components.sections[], iconButtons[], tabs[] and accordions[]: the bands of the
  *          page from the top down, buttons with an icon and no words, tab lists with
  *          the selected tab, and accordion rows.
@@ -499,7 +503,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.47.0';
+export const SCHEMA_VERSION = '1.48.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';

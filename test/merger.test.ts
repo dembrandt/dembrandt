@@ -728,6 +728,18 @@ test('a crawl takes the primary most pages elect when the homepage stands alone 
   assert.deepEqual(moved.palette.filter((c) => c.variantOf).map((c) => c.normalized), ['#0000bf']);
 });
 
+test('pages whose main button has the colour of the copy have a vote', () => {
+  const crawl = (home: string, first: string) => mergeResults([[home, first], ['#111111', 'main-button'], ['#111111', 'main-button']].map(([primary, rule], i) => page(`https://a.test/${i}`, {
+    colors: { palette: [], semantic: { primary, text: '#111111' }, cssVariables: {}, semanticEvidence: { primary: { decision: 'elected', rule, reason: '', tokens: [], alternates: [] } } },
+    components: { buttons: [{ states: { default: {} }, text: 'Go', ...(i && { aboveFold: true }) }] },
+  })));
+  const merged = crawl('#7c3aed', 'token');
+  assert.equal(merged.colors.semantic.primary, '#111111');
+  assert.equal(crawl('#0065ff', 'main-button').colors.semantic.primary, '#0065ff');
+  assert.equal(crawl('#ff5a00', 'main-button').colors.semantic.primary, '#ff5a00');
+  assert.equal(merged.components.buttons[0].aboveFold, true);
+});
+
 test('a button seen in a frame on one page and on another page itself is a button of the site', () => {
   const button = (source?: string) => ({ states: { default: { backgroundColor: 'rgb(1, 2, 3)' } }, text: 'Go', ...(source && { source }) });
   const merged = mergeResults([page('https://a.test/', { components: { buttons: [button('frame')] } }), page('https://a.test/x', { components: { buttons: [button()] } })]);

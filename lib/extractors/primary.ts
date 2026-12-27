@@ -13,7 +13,12 @@ const declared = (entry: PaletteColor) => Boolean(entry.tokens?.length);
 const wordsOf = (name: string) => name.replace(/([a-z\d])([A-Z])/g, '$1-$2').toLowerCase().split(/[^a-z\d]+/);
 const named = (name: string, meaning: RegExp) => wordsOf(name).some((word) => meaning.test(word));
 const STATUS = /^(errors?|danger|destructive|invalid|required|warn|warning|success|info|sale|alert|status|chart|critical|positive|negative)$/;
+const STATE = /^(hover|active|pressed|focus|link)$/;
+const SHADE = /^(light|lighter|dark|darker|secondary|tertiary)$/;
 export const isBrandName = (name: string) => named(name, /^(brand|primary)$/) && !named(name, /^(text|fg|foreground|on|ink|copy|content|font|body)$/);
+/** `--primary-light` is a shade of the brand; `--dark-primary` is the brand in a dark theme. */
+const isBrandItself = (name: string) => isBrandName(name) && !named(name, STATE)
+  && !wordsOf(name).some((word, i, words) => SHADE.test(word) && words.slice(0, i).some((before) => /^(brand|primary)$/.test(before)));
 /** The colour in a fill or a border, in any notation. Null when it is mostly see-through. */
 const solid = (value = '') => {
   const color = normalizeCssColor(/[a-z-]+\([^)]*\)|#[0-9a-f]{3,8}/i.exec(value)?.[0] ?? '');
@@ -23,16 +28,56 @@ const solid = (value = '') => {
 const REASONS = {
   'not-background': 'the first pick is the page background, replaced by a declared or logo colour',
   'not-quiet-button': 'the first pick is a pale button fill, replaced by a declared or logo colour',
+  'main-button': 'the first pick is on no button, not in the logo and not named as the brand, replaced by the fill of the main button',
   'not-text': 'the first pick is the colour of the text, replaced by a declared or logo colour',
 };
 
-interface Button { states?: { default?: { backgroundColor?: string; border?: string } } }
+interface Button { text?: string; disabled?: boolean; aboveFold?: boolean; states?: { default?: { backgroundColor?: string; border?: string; backgroundImage?: string } } }
+
+const CONSENT = 'accept|agree|allow|reject|decline|deny|got it|understand|akzeptieren|zustimmen|zulassen|ablehnen|accepteren|weigeren|accepter|refuser|aceptar|rechazar|aceitar|rejeitar|accetta|rifiuta|hyväksy|hylkää|salli|godkänn|acceptera|avvisa|godta';
+const CONSENT_REST = 'i|to|the|our|all|only|and|&|cookies?|necessary|non-essential|essential|selected|optional|required|terms|close|continue|proceed|visit|site|alles?|tout|tous|les|todas?|todos?|las|los|tudo|os|tutt[io]|kaikki|vain|evästeet|välttämättömät|alla';
+/** Skip links, answers to a notice, logins with another service, chats and labels. */
+export const NOT_MAIN = new RegExp([
+  '^(skip|jump) (to|past|over|navigation|main)( |$)', '^(direkt )?(zum|zur) \\S*(inhalt|navigation)', ' (au contenu|al contenido|al contenuto|para o conteúdo)', '^(siirry|hyppää) \\S*(sisältöön|navigaatioon)', '^(hoppa|gå|spring) til\\S* \\S*(innehåll|indhold|innhold)',
+  `^(?=(.* )?(${CONSENT})([ !.]|$))(${CONSENT}|${CONSENT_REST})( (${CONSENT}|${CONSENT_REST}))*[!.]?$`, '^ok(ay)?!?$',
+  '^(?=(.* )?(continue|sign|log|login|register|weiter|anmelden|jatka|kirjaudu|fortsätt|continuer|connecter|continuar|iniciar|accedi)( |$)).* (google|facebook|apple|github|microsoft|linkedin)( |$)',
+  '^(whatsapp|messenger|telegram|sale|new|beta)$',
+].join('|'), 'i');
+
+/** The colours of a gradient that hides the fill under it. */
+const gradientOf = (image = '') => (image.replace(/url\([^)]*\)/gi, '').match(/(?:rgba?|hsla?|oklch|oklab|lch|lab|color)\([^()]*\)|#[0-9a-f]{3,8}/gi) ?? [])
+  .map((stop) => normalizeCssColor(stop)).filter((stop) => stop && stop.alpha >= 0.7).map((stop) => stop!.hex.toLowerCase());
+
+/**
+ * The filled button that stands out most in the header or the hero, or else on the page. Colour stands out more than
+ * black or white, but a pastel does not. Null when that button is a gradient, which has no single colour. Black, white and pale colours are told apart by use:
+ * on this button they are the brand's, as ground or ink they are not.
+ */
+function mainButton(buttons: Button[], ground: string | null, text: string | null) {
+  const light = (hex: string | null, otherwise: number) => (hex ? lightness(hex) : otherwise);
+  // Light words on a light ground mean that the ground was read wrongly.
+  const page = text && Math.abs(light(text, 0) - light(ground, 100)) < 30 ? (light(text, 0) > 50 ? 0 : 100) : light(ground, 100);
+  let best: { color: string; normalized: string; weight: number; gradient: boolean } | null = null;
+  for (const { text: label = '', disabled, aboveFold, states } of buttons) {
+    if (disabled || NOT_MAIN.test(label.trim())) continue;
+    const stops = gradientOf(states?.default?.backgroundImage), plain = normalizeCssColor(states?.default?.backgroundColor ?? '');
+    const candidates = stops.length ? stops.map((hex) => ({ color: hex, normalized: hex }))
+      : plain && plain.alpha >= 0.7 ? [{ color: plain.legacy, normalized: plain.hex.toLowerCase() }] : [];
+    for (const candidate of candidates) {
+      const chroma = spread(candidate.normalized), step = Math.abs(lightness(candidate.normalized) - page), contrast = Math.max(step, chroma * 100);
+      const weight = contrast + (aboveFold ? 1000 : 0) + (chroma >= 0.5 || (chroma >= 0.25 && step >= 30) ? 60 : 0);
+      if (contrast >= 30 && weight > (best?.weight ?? 0)) best = { ...candidate, weight, gradient: new Set(stops).size > 1 };
+    }
+  }
+  return best && !best.gradient ? { color: best.color, normalized: best.normalized } : null;
+}
 
 /**
  * Second look at the primary, once the colours of the logo and the manifest are known.
  * Each rule needs a named role for the first pick (ground, ink, quiet button) and evidence for the other colour.
+ * `marks` holds the palette with the logo in it when `colors` were read without one, as in the dark theme.
  */
-export function settlePrimary(colors: Colors, buttons: Button[] = []): void {
+export function settlePrimary(colors: Colors, buttons: Button[] = [], marks: PaletteColor[] = colors.palette ?? []): void {
   const evidence = colors.semanticEvidence?.primary;
   const first = hexOf(colors.semantic?.primary);
   if (!first || evidence?.decision !== 'elected') return;
@@ -56,8 +101,17 @@ export function settlePrimary(colors: Colors, buttons: Button[] = []): void {
 
   const isGround = grey && same(first, ground);
   let rule: keyof typeof REASONS;
-  let better: PaletteColor | undefined;
-  if (!isGround && evidence.rule === 'cta' && ground && Math.min(lightness(first), lightness(ground)) > 85 && spread(first) < 0.12) {
+  let better: Pick<PaletteColor, 'color' | 'normalized' | 'tokens'> | undefined;
+  const main = mainButton(buttons, ground, text);
+  const onButton = looks.some((look) => [solid(look?.backgroundColor), ...gradientOf(look?.backgroundImage)].some((hex) => same(hex, first, 5)));
+  const outlined = looks.some((look) => parseFloat(look?.border ?? '') > 0 && same(solid(look?.border), first, 5));
+  const own = marks.some((entry) => inMark(entry) && same(entry.normalized, first, 5)) || evidence.tokens.some(isBrandItself);
+  const loose = evidence.rule === 'neutral-rescue-token' && !same(first, text);
+  const inked = evidence.rule === 'cta' && same(first, text) && spread(main?.normalized ?? '#000000') >= 0.25 && fills.filter((hex) => same(hex, main!.normalized)).length > 1;
+  if (main && !onButton && !own && ((loose && !outlined) || inked)) {
+    rule = 'main-button';
+    better = { ...main, tokens: palette.find((entry) => entry.normalized === main.normalized)?.tokens };
+  } else if (!isGround && evidence.rule === 'cta' && ground && Math.min(lightness(first), lightness(ground)) > 85 && spread(first) < 0.12) {
     rule = 'not-quiet-button';
     if (!fills.some((hex) => hex && spread(hex) < 0.1 && lightness(hex) < 50)) better = pickDeclared() ?? pick(inMark);
   } else if (isGround || (same(first, text) && ['token', 'chromatic', 'neutral-rescue-token'].includes(evidence.rule ?? '') && !owned())) {
