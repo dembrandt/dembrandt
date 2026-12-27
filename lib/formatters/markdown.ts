@@ -259,7 +259,7 @@ function textStyles(result) {
     if (!token || !token.fontFamily && !token.fontSize || parseFloat(token.fontSize) === 0) continue;
     const key = `${token.fontFamily}|${token.fontSize}|${token.fontWeight}`;
     const plain = typographyTokenName(style);
-    const named = plain === 'body-md' && parseFloat(token.fontSize) > LARGEST_BODY ? 'display-lg' : plain;
+    const named = plain.startsWith('body') && parseFloat(token.fontSize) * (/em$/.test(token.fontSize) ? 16 : 1) > LARGEST_BODY ? 'display-lg' : plain;
     const role = !allMono && MONOSPACE.test(token.fontFamily) && !named.startsWith('headline') ? 'code-md' : named;
     const title = role === 'headline-display' && parseFloat(token.fontSize) >= 24;
     const count = style.count || 1;

@@ -19,6 +19,7 @@ import type { BrandingResult as ExtractionResult, TypographyStyle, Confidence } 
 import { parseCssColor } from "./color-parse.js";
 // One Lab conversion for the whole tree; see the note on deltaE below (DEM-211).
 import { rgbToLab } from "./colors.js";
+import { LARGE_FILL } from './extractors/large-fills.js';
 
 export interface DriftConfig {
   /** ΔE at or below this: colors treated as identical. */
@@ -655,6 +656,7 @@ function paletteEntries(e: ExtractionResult): ColorEntry[] {
     if (rgb) roleByRgb.set(rgb.join(","), role);
   }
   return (e.colors?.palette ?? [])
+    .filter((c) => c.sources?.join() !== LARGE_FILL)
     .map((c): ColorEntry | null => {
       const hex = c.normalized || c.color;
       if (!hex) return null;

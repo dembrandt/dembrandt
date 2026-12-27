@@ -5,6 +5,7 @@ import {
   TAILWIND_NAMESPACES,
   TAILWIND_TARGET_MAJOR,
   type TailwindThemeInput,
+  mostUsedBreakpoints,
 } from '../lib/formatters/tailwind.js';
 
 const sample: TailwindThemeInput = {
@@ -355,4 +356,23 @@ test('sizes, tracking, shadows and breakpoints are the most used ones, not the f
   assert.doesNotMatch(css, /--tracking-body/);
   assert.match(css, /--shadow-sm: rgba\(0, 0, 0, 0\.2\) 0px 3px/);
   assert.deepEqual([...css.matchAll(/--breakpoint-\S+: (\d+)px/g)].map(([, px]) => Number(px)), [640, 768, 1024, 1280, 1440]);
+});
+
+test('text of no size, a second spelling of a context and small heading labels name no size', () => {
+  const css = generateTailwindTheme({
+    typography: { styles: [
+      { context: 'caption', size: '0px', count: 40 }, { context: 'caption', size: '12px', count: 3 },
+      { context: 'Body', size: '16px', count: 20 }, { context: 'body', size: '14px', count: 5 },
+      { context: 'heading-2', size: '12px', count: 9 }, { context: 'heading-2', size: '32px', count: 4 },
+    ] },
+  });
+  assert.deepEqual([...css.matchAll(/--text-(\S+): (\S+);/g)].map(([, name, size]) => `${name} ${size}`), ['caption 12px', 'body 16px', 'heading-2 32px']);
+});
+
+test('the two sides of a step are one breakpoint, whatever their order and neighbours', () => {
+  const steps = (...rows: [number, number][]) => mostUsedBreakpoints(rows.map(([px, count]) => ({ px, count })), 5);
+  assert.deepEqual(steps([767, 1], [768, 50], [769, 1]), [768, 769]);
+  assert.deepEqual(steps([769, 1], [768, 50], [767, 1]), [768, 769]);
+  assert.deepEqual(steps([766, 1], [767, 50], [768, 20]), [766, 768]);
+  assert.deepEqual(steps([767.98, 3], [768, 2]), [768]);
 });

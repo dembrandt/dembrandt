@@ -260,7 +260,15 @@ export async function extractColors(page) {
     const tokenHexes = new Set(tokenNames.keys());
     const forData = (hex) => tokenHexes.has(hex) && tokenNames.get(hex).every((name) => /(^|-)(charts?|syntax|diff|graph|series)(-|$)/i.test(name));
 
-    const elements = document.querySelectorAll("*");
+    const lightCount = document.querySelectorAll("*").length;
+    const elements: Element[] = [];
+    // A site builds its own parts as custom elements. Consent banners and chats hang theirs on a plain div.
+    const isSitePart = (el: Element) => el.localName.includes('-') && !/cookie|consent|gdpr|chat|messenger|captcha/i.test(`${el.localName} ${el.id} ${el.getAttribute('class')}`);
+    const collect = (root: Document | ShadowRoot) => root.querySelectorAll("*").forEach((el) => {
+      elements.push(el);
+      if (el.shadowRoot instanceof ShadowRoot && isSitePart(el)) collect(el.shadowRoot);
+    });
+    collect(document);
     const totalElements = elements.length;
     const ctaPrimaryMap = new Map(); // normalized hex → original color for CTA backgrounds
     // Black and white CTA fills never compete with a chromatic candidate.
@@ -370,7 +378,6 @@ export async function extractColors(page) {
       return fills.size === siblings.length;
     }
 
-    const readingLetters = new Map<string, number>();
     elements.forEach((el) => {
       const computed = getComputedStyle(el);
       if (computed.display === "none" || computed.visibility === "hidden" || computed.opacity === "0") return;
@@ -391,10 +398,6 @@ export async function extractColors(page) {
         (n) => n.nodeType === 3 && (n.textContent || "").trim() !== ""
       );
       const textColor = paintsText ? toLegacy(computed.color) : "";
-      if (textColor && !outOfSight && !el.closest('a, button, [role="button"], h1, h2, h3, h4, h5, h6, footer, code, pre')) {
-        const letters = Array.from(el.childNodes).reduce((sum, n) => sum + (n.nodeType === 3 ? (n.textContent || '').trim().length : 0), 0);
-        readingLetters.set(textColor, (readingLetters.get(textColor) || 0) + letters);
-      }
       // Same trap on the border: an unset border-color resolves to currentColor,
       // so every element reports one whether or not a border is drawn.
       const borderColor = [...new Set([
@@ -550,14 +553,7 @@ export async function extractColors(page) {
       // an unset chain means the rendered backdrop is white.
       if (!semanticColors.background) semanticColors.background = 'rgb(255, 255, 255)';
       const txt = toLegacy(getComputedStyle(surfaceEl).color);
-      // A body colour every block overrides is the browser's black, not the page's text.
-      const surfaceLightness = colorLightness(semanticColors.background);
-      const [read] = [...readingLetters]
-        .filter(([color]) => colorAlpha(color) >= 0.5 && Math.abs(colorLightness(color) - surfaceLightness) > 0.4)
-        .sort((a, b) => b[1] - a[1]);
-      const unset = txt === 'rgb(0, 0, 0)' && read && (readingLetters.get(txt) || 0) * 10 < read[1];
-      if (unset) semanticColors.text = read[0];
-      else if (txt && colorAlpha(txt) >= 0.5) semanticColors.text = txt;
+      if (txt && colorAlpha(txt) >= 0.5) semanticColors.text = txt;
     }
 
     // Use most-common CTA background as primary if class-based detection missed it
@@ -575,7 +571,7 @@ export async function extractColors(page) {
       }
     }
 
-    const threshold = Math.max(3, Math.floor(totalElements * 0.01));
+    const threshold = Math.max(3, Math.floor(lightCount * 0.01));
 
     // Mirror of classifyStructural (lib/extractors/color-heuristics.ts). Saturation
     // is computed once and reused. The high-usage branch now only fires for

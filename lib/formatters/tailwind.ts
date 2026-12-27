@@ -298,14 +298,15 @@ function mostUsedByContext(
 ): Map<string, TypographyStyleInput> {
   const counts = new Map<string, number>();
   const leaders = new Map<string, { style: TypographyStyleInput; key: string }>();
-  const keyOf = (style: TypographyStyleInput) => `${style.context ?? ''}|${read(style)}`;
+  const contextOf = (style: TypographyStyleInput) => style.context ? slug(style.context) : '';
+  const keyOf = (style: TypographyStyleInput) => `${contextOf(style)}|${read(style)}`;
 
   for (const style of styles) {
     const key = keyOf(style);
     counts.set(key, (counts.get(key) ?? 0) + (Number(style.count) || 1));
   }
   for (const style of styles) {
-    const context = style.context ?? '';
+    const context = contextOf(style);
     const key = keyOf(style);
     if ((counts.get(key) ?? 0) > (counts.get(leaders.get(context)?.key ?? '') ?? 0)) leaders.set(context, { style, key });
   }
@@ -322,11 +323,15 @@ function mostUsedByContext(
 function buildFontSizes(styles: TypographyStyleInput[]): ThemeEntry[] {
   const entries: ThemeEntry[] = [];
   const sizeOf = (style: TypographyStyleInput) => normalizeLength(style.size ?? style.fontSize);
-  const sized = styles.filter(sizeOf).map(style => ({ ...style, context: style.context ?? String(sizeOf(style)) }));
+  const pxOf = (style?: TypographyStyleInput) => parseFloat(style && sizeOf(style) || '0');
+  const sized = styles.filter(pxOf).map(style => ({ ...style, context: style.context ?? String(sizeOf(style)) }));
+  const body = pxOf(mostUsedByContext(sized, sizeOf).get('body'));
+  const isLabel = (style: TypographyStyleInput) => /^heading/.test(slug(style.context ?? '')) && pxOf(style) < body;
+  const leaders = new Map([...mostUsedByContext(sized, sizeOf), ...mostUsedByContext(sized.filter(style => !isLabel(style)), sizeOf)]);
 
-  for (const [context, style] of mostUsedByContext(sized, sizeOf)) {
-    const name = `--text-${slug(context)}`;
-    entries.push({ name, value: String(sizeOf(style)), note: context });
+  for (const [context, style] of leaders) {
+    const name = `--text-${context}`;
+    entries.push({ name, value: String(sizeOf(style)), note: style.context });
 
     // Tailwind v4 reads `--text-<name>--line-height` as that size's paired
     // leading, so text-<name> restores both without a second utility.
@@ -359,7 +364,7 @@ function buildTracking(styles: TypographyStyleInput[]): ThemeEntry[] {
 
   return [...mostUsedByContext(styles, trackingOf)].flatMap(([context, style]) => {
     const value = trackingOf(style);
-    return value ? [{ name: `--tracking-${slug(context || 'custom')}`, value, note: style.context }] : [];
+    return value ? [{ name: `--tracking-${context || 'custom'}`, value, note: style.context }] : [];
   });
 }
 
@@ -431,17 +436,22 @@ export function mostUsedBreakpoints(breakpoints: (Breakpoint | number)[] | undef
   const counts = new Map<number, number>();
   for (const entry of breakpoints ?? []) {
     // px is a number after normalizeExtraction() and a "576px" string before it.
-    const px = parseFloat(String(typeof entry === 'object' ? entry?.px : entry));
+    // 767.98px is written for "below 768px".
+    const px = Math.ceil(parseFloat(String(typeof entry === 'object' ? entry?.px : entry)));
     if (Number.isFinite(px) && px > 0) counts.set(px, (counts.get(px) ?? 0) + (Number(typeof entry === 'object' && entry?.count) || 1));
   }
   // max-width: 767px and min-width: 768px are the two sides of one step.
-  for (const [px, count] of counts) {
-    if (!counts.has(px + 1)) continue;
-    counts.set(px + 1, count + (counts.get(px + 1) ?? 0));
+  const steps = new Map<number, number>();
+  for (const [px] of [...counts].sort(([a, x], [b, y]) => y - x || a - b)) {
+    if (!counts.has(px)) continue;
+    const uses = (width: number) => counts.get(width) ?? 0;
+    const other = uses(px + 1) > uses(px - 1) ? px + 1 : px - 1;
+    steps.set(uses(other) ? Math.max(px, other) : px, uses(px) + uses(other));
     counts.delete(px);
+    counts.delete(other);
   }
 
-  return leading(new Map([...counts].sort(([a], [b]) => a - b)), limit).sort((a, b) => a - b);
+  return leading(new Map([...steps].sort(([a], [b]) => a - b)), limit).sort((a, b) => a - b);
 }
 
 function buildBreakpoints(result: TailwindThemeInput): ThemeEntry[] {
