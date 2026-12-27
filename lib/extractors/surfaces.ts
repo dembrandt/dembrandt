@@ -14,6 +14,12 @@ const clean = (value: unknown, numbers = false): unknown =>
     : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, v]) => [key, clean(v, /^(count|columns|links|tabs|width|height|top|bottom)$/.test(key))]))
       : numbers ? Number(value) || 0 : plain(value);
 
+/** A page can also answer with something that is not a list of measured boxes. */
+export function boxed<T extends { box: { width: number; height: number } }>(entries: T[]): T[] {
+  if (!Array.isArray(entries) || !entries.every((e) => typeof e?.box?.width === 'number' && typeof e.box.height === 'number')) throw new TypeError('the page did not answer with measured boxes');
+  return entries;
+}
+
 /** Runs in the page, so it must stay self-contained. */
 export const SHARED = `${PAINTED}${LABEL}
   const clear = (c) => !c || c === 'transparent' || /[,\\/]\\s*0(\\.0+)?\\)$/.test(c) && /^(rgba|[a-z-]+\\(.*\\/)/.test(c);

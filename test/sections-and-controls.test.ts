@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { chromium, type Browser } from 'playwright';
 import { extractSections } from '../lib/extractors/sections.js';
 import { extractControls } from '../lib/extractors/controls.js';
+import { extractButtonStyles } from '../lib/extractors/components.js';
 import { measureComponentStates } from '../lib/extractors/component-states.js';
 import { generateDesignMd } from '../lib/formatters/markdown.js';
 
@@ -48,6 +49,54 @@ test('content that has not faded in yet and words in a positioned box still have
   assert.deepEqual(sections.map((s) => [s.text, s.space?.bottom, s.content === null]), [['Late', 96, false], ['Two', 50, false], ['', undefined, true]]);
 });
 
+test('a tall section keeps its own box, heading and fill', { timeout: 60_000 }, async () => {
+  const tall = (fill: string) => `<section style="padding:96px 0;background:${fill}"><div style="width:1100px;margin:auto"><h2>Features</h2><p>Text</p><div style="height:624px"><h3>Card 0</h3></div></div></section>`;
+  const { sections } = await measured(`<style>body,h2,h3,p{margin:0}</style><main>${tall('#eee')}${tall('linear-gradient(#123456, #654321)')}</main>`);
+  assert.deepEqual(sections.map((s) => [s.text, s.box.width, s.space?.top]), [['Features', 1280, 96], ['Features', 1280, 96]]);
+  assert.match(sections[1].backgroundImage ?? '', /^linear-gradient/);
+});
+
+test('a photo behind the hero is its fill, and a faint layer is not', { timeout: 60_000 }, async () => {
+  const layer = (tag: string, style: string) => `<${tag} style="position:absolute;inset:0;width:100%;height:100%;${style}"></${tag}>`;
+  const { sections } = await measured(`<style>body{margin:0}section{position:relative;height:600px}</style><header><h1>Logo</h1></header><main><section>${layer('canvas', '')}<h1 style="position:relative">Photo</h1></section><section style="background:#103050">${layer('div', 'background:rgba(0,0,0,.05)')}<h2>Faint</h2></section></main>`);
+  assert.deepEqual(sections.map((s) => [s.hero, s.backgroundColor, s.backgroundImage]), [[true, null, 'image'], [false, 'rgb(16, 48, 80)', undefined]]);
+});
+
+test('a notice beside the page does not hide its sections', { timeout: 60_000 }, async () => {
+  const { sections } = await measured(`<style>body{position:fixed;width:100%}</style><div style="position:fixed;bottom:0"><h2>Cookies</h2></div><div>${band('#fff', '<h2>One</h2>')}${band('#eee', '<h2>Two</h2>')}</div><footer style="height:200px"><h2>Company</h2></footer>`);
+  assert.deepEqual(sections.map((s) => s.text), ['One', 'Two']);
+});
+
+test('a form field named children does not hide the sections', { timeout: 60_000 }, async () => {
+  const { sections } = await measured(`<main>${band('#fff', '<h2>One</h2>')}<form style="height:300px"><h2>Two</h2><input name="children"></form></main>`);
+  assert.deepEqual(sections.map((s) => s.text), ['One', 'Two']);
+});
+
+test('a page that answers with something else is refused', { timeout: 60_000 }, async () => {
+  const page = await browser.newPage();
+  await page.setContent(`${PAGE}<script>Array.prototype.slice = () => [null]</script>`);
+  await assert.rejects(extractSections(page));
+  await page.close();
+});
+
+test('an open accordion row that looks different still belongs to the list', { timeout: 60_000 }, async () => {
+  const { accordions } = await measured('<style>[open] summary{color:red}</style><details open><summary>How long?</summary>A</details><details><summary>How much?</summary>B</details>');
+  assert.deepEqual(accordions.map((a) => [a.count, a.text]), [[2, 'How much?']]);
+});
+
+test('the new controls do not take the time of buttons and badges', { timeout: 60_000 }, async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const button = (i: number, extra = '') => `<button ${extra} style="background:rgb(${i * 9},90,90);border:0;border-radius:${i}px;padding:10px 20px">Go ${i}</button>`;
+  await page.setContent(`<style>.b:hover{opacity:.5}</style>${Array.from({ length: 12 }, (_, i) => button(i + 1, 'class="b"')).join('')}${PAGE}`);
+  const buttons = await extractButtonStyles(page), controls = await extractControls(page);
+  const order: string[] = [];
+  const watched = (kind: string, list: { states?: object }[]) => list.forEach((entry) => { const states = { ...entry.states }; Object.defineProperty(entry, 'states', { get: () => { order.push(kind); return states; } }); });
+  watched('button', buttons); Object.values(controls).forEach((list) => watched('new', list));
+  await measureComponentStates(page, { buttons, inputs: {}, links: [], badges: {}, ...controls });
+  assert.ok(order.lastIndexOf('button') < order.indexOf('new'));
+  await page.close();
+});
+
 test('carousel dots are not tabs', { timeout: 60_000 }, async () => {
   const dot = '<button role="tab" style="width:16px;height:16px"><span style="position:absolute;width:1px;height:1px;overflow:hidden">Go to slide</span></button>';
   assert.deepEqual((await measured(`<div role="tablist">${dot}${dot}${dot}</div>`)).tabs, []);
@@ -61,7 +110,7 @@ test('a page of one part has no sections', { timeout: 60_000 }, async () => {
 test('tabs are read with the selected one apart and the hover of the others', { timeout: 60_000 }, async () => {
   const { tabs: [tabs] } = await measured(PAGE);
   assert.deepEqual([tabs.tabs, tabs.text, tabs.gap, tabs.states.default.color, tabs.states.hover?.color], [3, 'Second', '8px', 'rgb(102, 102, 102)', 'rgb(0, 85, 255)']);
-  assert.deepEqual([tabs.selected?.color, tabs.selected?.border], ['rgb(0, 0, 0)', '2px solid rgb(0, 85, 255)']);
+  assert.deepEqual([tabs.selected?.color, tabs.selected?.borderBottom], ['rgb(0, 0, 0)', '2px solid rgb(0, 85, 255)']);
 });
 
 test('accordion rows and icon buttons are read, and a button with words or no icon is not one', { timeout: 60_000 }, async () => {

@@ -1321,10 +1321,10 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       followPrimary(colors);
       cards.splice(0, cards.length, ...await extractCards(page));
       navigation.splice(0, navigation.length, ...await extractNavigation(page));
-      sections.splice(0, sections.length, ...await extractSections(page));
-      Object.assign(controls, await extractControls(page));
       buttons.push(...darkModeButtons.map((btn) => ({ ...btn, source: btn.source ?? "dark-mode" })));
       links.push(...darkModeLinks.map((link) => ({ ...link, source: "dark-mode" })));
+      sections.splice(0, sections.length, ...await guardExtractor('sections', extractSections(page), sections.slice(), extractorErrors));
+      Object.assign(controls, await guardExtractor('controls', extractControls(page), controls, extractorErrors));
 
       spinner.stop();
       log(color.success(`  ✓ Dark mode: +${count(darkModeColors.palette.length, 'color')}`));

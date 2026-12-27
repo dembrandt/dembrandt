@@ -1,6 +1,6 @@
 import type { Page } from 'playwright-core';
 import { remember } from './components.js';
-import { checked, SHARED } from './surfaces.js';
+import { boxed, checked, SHARED } from './surfaces.js';
 import type { AccordionStyle, IconButtonStyle, TabsStyle } from '../types.js';
 
 export interface Controls { iconButtons: IconButtonStyle[]; tabs: TabsStyle[]; accordions: AccordionStyle[] }
@@ -18,7 +18,7 @@ export async function extractControls(page: Page): Promise<Controls> {
     const around = (s: CSSStyleDeclaration) => { const sides = ['Top', 'Right', 'Bottom', 'Left'].map((side) => line(s, side)); return sides.every((side) => side && side === sides[0]) ? sides[0] : null; };
     const look = (el: Element) => {
       const s = getComputedStyle(el);
-      return { backgroundColor: fill(el), border: around(s) ?? line(s, 'Bottom') ?? 'none', boxShadow: drawnShadow(s) ?? 'none', borderRadius: s.borderRadius, padding: s.padding };
+      return { backgroundColor: fill(el), border: around(s) ?? 'none', ...(!around(s) && line(s, 'Bottom') && { borderBottom: line(s, 'Bottom') }), boxShadow: drawnShadow(s) ?? 'none', borderRadius: s.borderRadius, padding: s.padding };
     };
     const labelled = (el: Element) => ({ ...look(el), ...textLook(deepest(el)) });
     const alike = <T>(items: T[], key: (item: T) => unknown) => {
@@ -56,14 +56,16 @@ export async function extractControls(page: Page): Promise<Controls> {
       const bar = look(list);
       return {
         els: group.flatMap((one) => one.rest),
-        data: { count: group.length, tabs: tabs.length, text: words(rest[0]).slice(0, 60), box: size(rest[0]), gap: gap >= 0 ? `${Math.round(gap)}px` : null, backgroundColor: bar.backgroundColor, border: bar.border === 'none' ? null : bar.border,
+        data: { count: group.length, tabs: tabs.length, text: words(rest[0]).slice(0, 60), box: size(rest[0]), gap: gap >= 0 ? `${Math.round(gap)}px` : null, backgroundColor: bar.backgroundColor, border: bar.borderBottom ?? (bar.border === 'none' ? null : bar.border),
           states: { default: labelled(rest[0]) }, selected: selected ? labelled(selected) : null },
       };
     });
 
     const rows = all('details > summary, :is(h2, h3, h4, h5, h6, [role="heading"]) > button[aria-expanded], button[aria-expanded][aria-controls]')
       .filter((el) => !el.closest('nav, header, footer, [role="navigation"], [role="banner"], [role="menu"]') && !/^(true|menu|listbox|dialog)$/.test(el.getAttribute('aria-haspopup') ?? '') && el.getBoundingClientRect().width >= 240 && words(el).length > 2);
-    const accordions = alike(rows, (el) => [labelled(el), size(el).width]).filter((els) => els.length > 1).slice(0, max).map((els) => {
+    const open = (el: Element) => Number(el.getAttribute('aria-expanded') === 'true' || (el.parentElement as HTMLDetailsElement | null)?.open === true);
+    // An open row can look different, so rows are matched by their type and width.
+    const accordions = alike(rows.sort((a, b) => open(a) - open(b)), (el) => { const { fontFamily, fontSize } = textLook(deepest(el)); return [fontFamily, fontSize, size(el).width]; }).filter((els) => els.length > 1).slice(0, max).map((els) => {
       const divider = (el: Element) => { for (let n: Element | null = el, i = 0; n && i < 4; n = n.parentElement, i++) { const s = getComputedStyle(n), drawn = line(s, 'Bottom') ?? line(s, 'Top'); if (drawn) return drawn; if (n.contains(els.find((o) => o !== el)!)) break; } return null; };
       return { els, data: { count: els.length, text: words(els[0]).slice(0, 60), box: size(els[0]), border: divider(els[0]), states: { default: labelled(els[0]) } } };
     });
@@ -72,5 +74,8 @@ export async function extractControls(page: Page): Promise<Controls> {
       data: { iconButtons: iconButtons.map((x) => x.data), tabs: tabs.map((x) => x.data), accordions: accordions.map((x) => x.data) },
       els: [...iconButtons, ...tabs, ...accordions].map((x) => x.els),
     };
-  }, { shared: SHARED, max: MAX }), (data) => Object.values(data).flat(), checked) as unknown as Promise<Controls>;
+  }, { shared: SHARED, max: MAX }), (data) => Object.values(data).flat(), (data) => {
+    const { iconButtons, tabs, accordions } = checked(data) as unknown as Controls;
+    return { iconButtons: boxed(iconButtons), tabs: boxed(tabs), accordions: boxed(accordions) } as typeof data;
+  }) as unknown as Promise<Controls>;
 }

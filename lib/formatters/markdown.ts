@@ -759,7 +759,7 @@ function buildComponentsSection(result, colorRoles) {
     ['text', textLook(tab.states?.default)],
     ['gap', css(tab.gap)],
     ['bar', solidFill(tab)],
-    ['selected', tab.selected && [textLook(tab.selected), solidFill(tab.selected) && `on ${solidFill(tab.selected)}`, drawnBorder(tab.selected.border) && `line ${css(tab.selected.border)}`].filter(Boolean).join(' ')],
+    ['selected', tab.selected && [textLook(tab.selected), solidFill(tab.selected) && `on ${solidFill(tab.selected)}`, css(tab.selected.borderBottom) && `line ${css(tab.selected.borderBottom)}`, drawnBorder(tab.selected.border) && `border ${css(tab.selected.border)}`].filter(Boolean).join(' ')],
   ]));
   list(result.components?.accordions).forEach((row, i) => control(i ? `Accordion row ${i + 1}` : 'Accordion row', 'height', row, [['text', textLook(row.states?.default)], ['line between rows', css(row.border)]]));
   list(result.components?.iconButtons).forEach((button, i) => control(i ? `Icon button ${i + 1}` : 'Icon button', 'size', button, [['icon', Number.isFinite(button.icon?.width) && `${button.icon.width}px`], ['icon color', css(button.states?.default?.color)]]));

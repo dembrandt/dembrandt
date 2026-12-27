@@ -321,7 +321,7 @@ function mergeComponents(results) {
     navigation: mergeNavigation(results),
     // Bands belong to one page, so they are not mixed.
     sections: results.map(r => r.components?.sections || []).find((sections) => sections.length) ?? [],
-    ...Object.fromEntries(['iconButtons', 'tabs', 'accordions'].map((kind) => [kind, mergeComponentArray(results.map(r => r.components?.[kind] || [])).slice(0, 8)])),
+    ...Object.fromEntries(['iconButtons', 'tabs', 'accordions'].map((kind) => [kind, mergeComponentArray(results.map(r => r.components?.[kind] || []), (c) => [fingerprintComponent(c), c.states?.default?.boxShadow, kind === 'iconButtons' && `${c.box?.width}x${c.box?.height}`, JSON.stringify(c.selected)].join('|')).slice(0, 8)])),
   };
 }
 
