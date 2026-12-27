@@ -38,7 +38,7 @@ test('breakpoints are read in every unit, nested or in a layer, and heights are 
   const css = `@media (max-width: 767.98px) { p { color: red } } @media (min-width: 40.0625em) { p { color: red } }
     @layer utilities { .a { @media (width >= 64rem) { color: red } } } @media (min-height: 500px) { p { color: red } } @media (min-width: calc(899px + 1px)) { p { color: red } }`;
   assert.deepEqual(await on(`<style>@import url("data:text/css,p{color:red}") (min-width: 812px);</style><style>${css}</style><script>CSSMediaRule = undefined</script><p>Text</p>`, extractBreakpoints),
-    [{ px: '641px' }, { px: '768px' }, { px: '812px' }, { px: '900px' }, { px: '1024px' }]);
+    ['641px', '768px', '812px', '900px', '1024px'].map((px) => ({ px, count: 1 })));
 });
 
 test('the easing of an animation keeps all its numbers', async () => {

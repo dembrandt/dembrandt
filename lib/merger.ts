@@ -623,9 +623,7 @@ export function mergeResults(results) {
     motion: mergeMotion(results),
     components: mergeComponents(results),
     breakpoints: [
-      ...new Map(
-        results.flatMap(r => r.breakpoints || []).map(b => [b.px, b])
-      ).values()
+      ...results.flatMap(r => r.breakpoints || []).reduce((widths, b) => widths.set(b.px, b.count ? { ...b, count: b.count + (widths.get(b.px)?.count ?? 0) } : b), new Map()).values()
     ].sort((a: any, b: any) => parseInt(b.px) - parseInt(a.px)),
     iconSystem: mergeByName(results, r => r.iconSystem),
     frameworks: mergeByName(results, r => r.frameworks),

@@ -18,6 +18,11 @@ updates:
     ignore:
       - dependency-name: typescript
         update-types: [version-update:semver-major]
+      # chalk 6 and commander 15 need Node 22; package.json promises Node 20.
+      - dependency-name: chalk
+        update-types: [version-update:semver-major]
+      - dependency-name: commander
+        update-types: [version-update:semver-major]
     labels: [dependencies]
 
   - package-ecosystem: github-actions

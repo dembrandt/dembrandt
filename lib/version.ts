@@ -41,6 +41,7 @@
  *          component']`, and count in `detected` and `occurrences`. Own means three or more
  *          kinds of component under one name prefix, and none of a consent banner, chat or
  *          survey. The semantic roles still come from the page alone.
+ *  1.49.0 — breakpoints[].count: how many media rules switch at the width.
  *  1.48.0 — components.buttons[].aboveFold: the look is on the first screen. BEHAVIOR: the
  *          fill of the main button, first looked for there, is the primary, also in black, white or a
  *          pale colour, when the first pick is on no button, not in the logo and not named
@@ -524,7 +525,7 @@ export const EXTENSION_KEY = 'com.dembrandt';
 
 /** Document-level provenance block embedded in DTCG `$extensions`. */
 export interface DembrandtProvenance {
-  /** Output contract version (SCHEMA_VERSION). */
+  /** Output contract version of the extraction, or of this build when it states none. */
   schemaVersion: string;
   /** dembrandt CLI release that produced this, or null if unknown. */
   toolVersion: string | null;
@@ -565,7 +566,7 @@ function domainOf(url: string | undefined | null): string {
  */
 export function buildDembrandtProvenance(result: ExtractionLike = {}): DembrandtProvenance {
   return {
-    schemaVersion: SCHEMA_VERSION,
+    schemaVersion: result?.meta?.schemaVersion ?? SCHEMA_VERSION,
     toolVersion: result?.meta?.dembrandtVersion ?? null,
     specVersion: DTCG_SPEC_VERSION,
     generator: 'dembrandt',
