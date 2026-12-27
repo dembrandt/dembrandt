@@ -38,7 +38,8 @@
  *
  *  1.46.0 — meta.errorPage and pages[].errorPage, `fontFamily` on badges. BEHAVIOR: ten or more boxes of one size, each in a fill of
  *          its own, are colour samples and count for no colour, also when every box sits
- *          in a wrapper.
+ *          in a wrapper. More than twenty equal dots, 12px or smaller, weigh as one use of
+ *          their colour when the primary is chosen. Their counts stay as measured.
  *  1.45.0 — components.buttons[]: `source: "frame"` on a button seen only in a frame of
  *          the same site; it has no measured states. BEHAVIOR: buttons inside open shadow
  *          roots are found, and so are a header pushed down by a notice and a footer that

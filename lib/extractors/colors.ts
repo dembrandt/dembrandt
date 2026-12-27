@@ -327,6 +327,12 @@ export async function extractColors(page) {
     }).map(([key]) => key));
     const inColorChart = (el: Element, rect: DOMRect) => charts.size > 0 && charts.has(boxKey(el, rect)) && !pressed(el);
 
+    // A crowd of equal dots is one decoration: it weighs as one use when the primary is chosen.
+    const isCrowdDot = (el: Element, rect: DOMRect, fill: string) => rect.width <= 12 && rect.height <= 12 && !pressed(el) &&
+      (boxFills.get(boxKey(el, rect))?.get(fill) ?? 0) > 20;
+    const crowdDots = new Map<string, number>();
+    const weight = ({ normalized, count }: { normalized: string; count: number }) => count - Math.max(0, (crowdDots.get(normalized) ?? 0) - 1);
+
     // A palette being documented is not a palette being used. Swatch strips,
     // colour labels and code samples paint real pixels that carry no brand
     // intent, and any docs or style-guide page renders them.
@@ -482,6 +488,10 @@ export async function extractColors(page) {
           if (paint === 'fill') row.area += rect.width * rect.height;
           occurrenceMap.set(key, row);
         }
+      }
+      if (isOpaque(bgColor) && isCrowdDot(el, rect, computed.backgroundColor)) {
+        const dot = normalizeColor(bgColor);
+        crowdDots.set(dot, (crowdDots.get(dot) ?? 0) + 1);
       }
       const allColors = paints.flatMap(([value]) => extractColorsFromValue(value));
 
@@ -676,7 +686,7 @@ export async function extractColors(page) {
         // override: a declared token beats incidental colours, but a dominant
         // high-usage colour still wins over a barely-used token.
         .sort((a, b) =>
-          ((b.c.count + (b.isToken ? 20 : 0)) - (a.c.count + (a.isToken ? 20 : 0)))
+          ((weight(b.c) + (b.isToken ? 20 : 0)) - (weight(a.c) + (a.isToken ? 20 : 0)))
           || (b.chroma - a.chroma))[0];
       if (best) { semanticColors.primary = best.c.color; primaryRule = best.isToken ? 'token' : 'chromatic'; }
     }
@@ -702,7 +712,7 @@ export async function extractColors(page) {
           .map((c) => ({ c, ch: chroma(c.normalized), isToken: tokenHexes.has(c.normalized) && !forData(c.normalized), isCta: ctaPrimaryMap.has(c.normalized) }))
           .filter((x) => x.ch > 0.25 && (x.isToken || x.isCta))
           .sort((a, b) =>
-            ((b.c.count + (b.isToken ? 20 : 0) + (b.isCta ? 20 : 0)) - (a.c.count + (a.isToken ? 20 : 0) + (a.isCta ? 20 : 0)))
+            ((weight(b.c) + (b.isToken ? 20 : 0) + (b.isCta ? 20 : 0)) - (weight(a.c) + (a.isToken ? 20 : 0) + (a.isCta ? 20 : 0)))
             || (b.ch - a.ch))[0];
         if (chromatic) { semanticColors.primary = chromatic.c.color; primaryRule = chromatic.isToken ? 'neutral-rescue-token' : 'neutral-rescue-cta'; }
       }
