@@ -20,7 +20,6 @@ import { extractWcagPairs, bindContrastToPalette } from './colors.js';
 import { SCHEMA_VERSION } from '../version.js';
 import { hslChroma } from '../colors.js';
 import { followPrimary, settlePrimary } from './primary.js';
-import { largeFills } from './large-fills.js';
 
 const onPage = <T>(buttons: T[]): T[] => buttons.filter((button) => (button as { source?: string }).source !== 'frame');
 import { buildContextOptions, describeContext, parseCookies, parseHeader, parseScreenSize, DEFAULT_LOCALE } from './context-config.js';
@@ -1067,8 +1066,6 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         if (injected) log(color.success(`  ✓ Gradient colors: ${injected} injected`));
       }
     } catch (e) { degraded.push('gradient-colors'); console.log(color.warning('  ! Gradient color injection: failed (continuing)')); }
-
-    try { colors.palette.push(...largeFills(colors.occurrences, colors.palette, screenW * screenH)); } catch { degraded.push('large-fills'); }
 
     console.log(colors.palette.length > 0 ? color.success(`  ✓ Colors: ${colors.palette.length} found`) : color.warning(`  ! Colors: 0 found`));
     console.log(typography.styles.length > 0 ? color.success(`  ✓ Typography: ${count(typography.styles.length, 'style')}`) : color.warning(`  ! Typography: 0 styles`));

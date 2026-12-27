@@ -369,6 +369,13 @@ test('text of no size, a second spelling of a context and small heading labels n
   assert.deepEqual([...css.matchAll(/--text-(\S+): (\S+);/g)].map(([, name, size]) => `${name} ${size}`), ['caption 12px', 'body 16px', 'heading-2 32px']);
 });
 
+test('styles without a context share one tracking name with a context called custom', () => {
+  const css = generateTailwindTheme({ typography: { styles: [
+    { size: '16px', spacing: '1px', count: 1 }, { context: 'custom', size: '16px', spacing: '2px', count: 3 },
+  ] } });
+  assert.deepEqual(css.match(/--tracking-\S+: \S+/g), ['--tracking-custom: 2px;']);
+});
+
 test('the two sides of a step are one breakpoint, whatever their order and neighbours', () => {
   const steps = (...rows: [number, number][]) => mostUsedBreakpoints(rows.map(([px, count]) => ({ px, count })), 5);
   assert.deepEqual(steps([767, 1], [768, 50], [769, 1]), [768, 769]);

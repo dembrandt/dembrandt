@@ -362,9 +362,11 @@ function buildFontWeights(styles: TypographyStyleInput[]): ThemeEntry[] {
 function buildTracking(styles: TypographyStyleInput[]): ThemeEntry[] {
   const trackingOf = (style: TypographyStyleInput) => normalizeTracking(style.letterSpacing ?? style.spacing);
 
-  return [...mostUsedByContext(styles, trackingOf)].flatMap(([context, style]) => {
+  const named = styles.map(style => ({ ...style, context: style.context || 'custom' }));
+
+  return [...mostUsedByContext(named, trackingOf)].flatMap(([context, style]) => {
     const value = trackingOf(style);
-    return value ? [{ name: `--tracking-${context || 'custom'}`, value, note: style.context }] : [];
+    return value ? [{ name: `--tracking-${context}`, value, note: style.context }] : [];
   });
 }
 

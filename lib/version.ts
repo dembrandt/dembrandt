@@ -36,12 +36,7 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
- *  1.49.0 — breakpoints[].count: how many media rules switch at the width. BEHAVIOR: colours
- *          inside the open shadow roots of custom elements count like the rest of the page,
- *          for the primary too; those of consent banners and chats do not. A colour that
- *          fills a quarter of the first screen on a few elements joins colors.palette with
- *          `sources: ['large fill']`; it takes no part in the choice of the primary or the
- *          accent, nor in drift.
+ *  1.49.0 — breakpoints[].count: how many media rules switch at the width.
  *  1.48.0 — components.buttons[].aboveFold: the look is on the first screen. BEHAVIOR: the
  *          fill of the main button, first looked for there, is the primary, also in black, white or a
  *          pale colour, when the first pick is on no button, not in the logo and not named

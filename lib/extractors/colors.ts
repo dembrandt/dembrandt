@@ -260,15 +260,7 @@ export async function extractColors(page) {
     const tokenHexes = new Set(tokenNames.keys());
     const forData = (hex) => tokenHexes.has(hex) && tokenNames.get(hex).every((name) => /(^|-)(charts?|syntax|diff|graph|series)(-|$)/i.test(name));
 
-    const lightCount = document.querySelectorAll("*").length;
-    const elements: Element[] = [];
-    // A site builds its own parts as custom elements. Consent banners and chats hang theirs on a plain div.
-    const isSitePart = (el: Element) => el.localName.includes('-') && !/cookie|consent|gdpr|chat|messenger|captcha/i.test(`${el.localName} ${el.id} ${el.getAttribute('class')}`);
-    const collect = (root: Document | ShadowRoot) => root.querySelectorAll("*").forEach((el) => {
-      elements.push(el);
-      if (el.shadowRoot instanceof ShadowRoot && isSitePart(el)) collect(el.shadowRoot);
-    });
-    collect(document);
+    const elements = document.querySelectorAll("*");
     const totalElements = elements.length;
     const ctaPrimaryMap = new Map(); // normalized hex → original color for CTA backgrounds
     // Black and white CTA fills never compete with a chromatic candidate.
@@ -571,7 +563,7 @@ export async function extractColors(page) {
       }
     }
 
-    const threshold = Math.max(3, Math.floor(lightCount * 0.01));
+    const threshold = Math.max(3, Math.floor(totalElements * 0.01));
 
     // Mirror of classifyStructural (lib/extractors/color-heuristics.ts). Saturation
     // is computed once and reused. The high-usage branch now only fires for
