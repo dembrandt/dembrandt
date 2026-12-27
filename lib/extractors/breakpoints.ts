@@ -2,15 +2,17 @@ import { findControls, pointerAway, sampleInteractive, transitionsSettled } from
 
 export async function extractBreakpoints(page) {
   return await page.evaluate(() => {
-    const breakpoints = new Set<number>();
+    const breakpoints = new Map<number, number>();
 
     const addWidths = (mediaText: string) => {
+      const widths = new Set<number>();
       for (const feature of mediaText.replace(/calc\(\s*([\d.]+(?:px|r?em))\s*\)/g, '$1').match(/\([^()]*\bwidth\b[^()]*\)/g) ?? []) {
         for (const [, size, unit] of feature.matchAll(/([\d.]+)(px|r?em)\b/g)) {
           const px = Math.round(parseFloat(size) * (unit === 'px' ? 1 : 16));
-          if (px > 0) breakpoints.add(px);
+          if (px > 0) widths.add(px);
         }
       }
+      for (const px of widths) breakpoints.set(px, (breakpoints.get(px) ?? 0) + 1);
     };
     const walk = (sheet: any) => {
       try {
@@ -23,8 +25,8 @@ export async function extractBreakpoints(page) {
     for (const sheet of document.styleSheets) walk(sheet);
 
     return Array.from(breakpoints)
-      .sort((a, b) => a - b)
-      .map((px) => ({ px: px + "px" }));
+      .sort(([a], [b]) => a - b)
+      .map(([px, count]) => ({ px: px + "px", count }));
   });
 }
 

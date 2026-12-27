@@ -432,6 +432,8 @@ export interface Components {
 
 export interface Breakpoint {
   px: number | string;
+  /** Media rules that switch at this width. */
+  count?: number;
 }
 
 export interface IconSystem {

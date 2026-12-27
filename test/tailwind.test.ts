@@ -5,6 +5,7 @@ import {
   TAILWIND_NAMESPACES,
   TAILWIND_TARGET_MAJOR,
   type TailwindThemeInput,
+  mostUsedBreakpoints,
 } from '../lib/formatters/tailwind.js';
 
 const sample: TailwindThemeInput = {
@@ -333,4 +334,56 @@ test('theme header falls back to the renderer version only when the extraction c
   assert.match(extractorWins, /^ \* dembrandt v0\.0\.1$/m);
 
   assert.doesNotMatch(generateTailwindTheme(bare), /dembrandt v/);
+});
+
+test('sizes, tracking, shadows and breakpoints are the most used ones, not the first ones', () => {
+  const shadow = (y: number, count: number) => ({ shadow: `rgba(0, 0, 0, 0.2) 0px ${y}px ${y}px 0px`, count, confidence: 'high' as const });
+  const css = generateTailwindTheme({
+    typography: { styles: [
+      { context: 'heading-3', family: 'Inter', size: '24px', count: 3 },
+      { context: 'body', family: 'Inter', size: '24px', spacing: '-1px', count: 2 },
+      { context: 'body', family: 'Inter', size: '16px', weight: 400, lineHeight: '1.5', count: 20 },
+      { context: 'body', family: 'Inter', size: '16px', weight: 700, lineHeight: '1.2', count: 9 },
+      { context: 'link', family: 'Inter', size: '16px', count: 5 },
+    ] },
+    shadows: [shadow(9, 30), shadow(7, 20), shadow(5, 10), shadow(3, 8), shadow(1, 1)],
+    breakpoints: [[320, 1], [360, 1], [640, 9], [767, 4], [768, 5], [1024, 8], [1280, 7], [1440, 2]].map(([px, count]) => ({ px, count })),
+  });
+
+  assert.match(css, /--text-body: 16px;.*\n\s*--text-body--line-height: 1\.5;/);
+  assert.match(css, /--text-heading-3: 24px;/);
+  assert.match(css, /--text-link: 16px;/);
+  assert.doesNotMatch(css, /--tracking-body/);
+  assert.match(css, /--shadow-sm: rgba\(0, 0, 0, 0\.2\) 0px 3px/);
+  assert.deepEqual([...css.matchAll(/--breakpoint-\S+: (\d+)px/g)].map(([, px]) => Number(px)), [640, 768, 1024, 1280, 1440]);
+});
+
+test('text of no size, a second spelling of a context and small heading labels name no size', () => {
+  const css = generateTailwindTheme({
+    typography: { styles: [
+      { context: 'caption', size: '0px', count: 40 }, { context: 'caption', size: '12px', count: 3 },
+      { context: 'Body', size: '16px', count: 20 }, { context: 'body', size: '14px', count: 5 },
+      { context: 'heading-2', size: '12px', count: 9 }, { context: 'heading-2', size: '32px', count: 4 },
+    ] },
+  });
+  assert.deepEqual([...css.matchAll(/--text-(\S+): (\S+);/g)].map(([, name, size]) => `${name} ${size}`), ['caption 12px', 'body 16px', 'heading-2 32px']);
+});
+
+test('styles without a context share one tracking name with a context called custom', () => {
+  const css = generateTailwindTheme({ typography: { styles: [
+    { size: '16px', spacing: '1px', count: 1 }, { context: 'custom', size: '16px', spacing: '2px', count: 3 },
+  ] } });
+  assert.deepEqual(css.match(/--tracking-\S+: \S+/g), ['--tracking-custom: 2px;']);
+});
+
+test('the two sides of a step are one breakpoint, whatever their order and neighbours', () => {
+  const steps = (...rows: [number, number][]) => mostUsedBreakpoints(rows.map(([px, count]) => ({ px, count })), 5);
+  assert.deepEqual(steps([767, 18], [768, 47], [769, 40]), [768]);
+  assert.deepEqual(steps([769, 1], [768, 50], [767, 1]), [768]);
+  assert.deepEqual(steps([1584, 254], [1585, 14]), [1584]);
+  assert.deepEqual(steps([767, 50], [900, 1], [901, 3], [1023, 2]), [767, 900, 1023]);
+  assert.deepEqual(steps([766, 1], [767, 50], [768, 20]), [766, 768]);
+  assert.deepEqual(steps([767.98, 3], [768, 2]), [768]);
+  const chain = [{ px: 991, count: 1 }, { px: 992, count: 1 }, { px: 993, count: 1 }, { px: 994, count: 1 }, { px: 1200, count: 2 }];
+  for (const input of [chain, [...chain].reverse()]) assert.deepEqual(mostUsedBreakpoints(input, 2), [992, 1200]);
 });

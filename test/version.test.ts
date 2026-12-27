@@ -87,3 +87,7 @@ test('compatibility degrades legacy and unknown extractions without throwing', (
   const garbage = checkSchemaCompatibility({ meta: { schemaVersion: 'not-a-version' } });
   assert.strictEqual(garbage.compatible, false);
 });
+
+test('an export of a stored extraction states the schema the extraction was made with', () => {
+  assert.equal(buildDembrandtProvenance({ meta: { schemaVersion: '1.30.0', dembrandtVersion: '0.42.0' } }).schemaVersion, '1.30.0');
+});

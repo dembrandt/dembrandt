@@ -291,29 +291,47 @@ function buildFontFamilies(styles: TypographyStyleInput[]): ThemeEntry[] {
   return entries;
 }
 
+/** Per context, the first style with the value that context uses most. */
+function mostUsedByContext(
+  styles: TypographyStyleInput[],
+  read: (style: TypographyStyleInput) => string | null
+): Map<string, TypographyStyleInput> {
+  const counts = new Map<string, number>();
+  const leaders = new Map<string, { style: TypographyStyleInput; key: string }>();
+  const contextOf = (style: TypographyStyleInput) => style.context ? slug(style.context) : '';
+  const keyOf = (style: TypographyStyleInput) => `${contextOf(style)}|${read(style)}`;
+
+  for (const style of styles) {
+    const key = keyOf(style);
+    counts.set(key, (counts.get(key) ?? 0) + (Number(style.count) || 1));
+  }
+  for (const style of styles) {
+    const context = contextOf(style);
+    const key = keyOf(style);
+    if ((counts.get(key) ?? 0) > (counts.get(leaders.get(context)?.key ?? '') ?? 0)) leaders.set(context, { style, key });
+  }
+
+  return new Map([...leaders].map(([context, { style }]) => [context, style]));
+}
+
 /**
- * One size token per semantic context, taken from that context's first style.
- * A page yields dozens of measured sizes and the extractor reuses a context
- * across several of them; numbering the repeats (--text-body-2, -3, …) would
- * produce a scale with no meaning. First occurrence wins, the rest is the
- * human's edit.
+ * One size token per semantic context: the size that context uses most. A page
+ * yields dozens of measured sizes and the extractor reuses a context across
+ * several of them; numbering the repeats (--text-body-2, -3, …) would produce a
+ * scale with no meaning.
  */
 function buildFontSizes(styles: TypographyStyleInput[]): ThemeEntry[] {
   const entries: ThemeEntry[] = [];
-  const seenContexts = new Set<string>();
-  const seenSizes = new Set<string>();
+  const sizeOf = (style: TypographyStyleInput) => normalizeLength(style.size ?? style.fontSize);
+  const pxOf = (style?: TypographyStyleInput) => parseFloat(style && sizeOf(style) || '0');
+  const sized = styles.filter(pxOf).map(style => ({ ...style, context: style.context ?? String(sizeOf(style)) }));
+  const body = pxOf(mostUsedByContext(sized, sizeOf).get('body'));
+  const isLabel = (style: TypographyStyleInput) => /^heading/.test(slug(style.context ?? '')) && pxOf(style) < body;
+  const leaders = new Map([...mostUsedByContext(sized, sizeOf), ...mostUsedByContext(sized.filter(style => !isLabel(style)), sizeOf)]);
 
-  for (const style of styles) {
-    const size = normalizeLength(style.size ?? style.fontSize);
-    if (!size || seenSizes.has(size)) continue;
-
-    const context = slug(style.context ?? size);
-    if (seenContexts.has(context)) continue;
-    seenContexts.add(context);
-    seenSizes.add(size);
-
+  for (const [context, style] of leaders) {
     const name = `--text-${context}`;
-    entries.push({ name, value: size, note: style.context });
+    entries.push({ name, value: String(sizeOf(style)), note: style.context });
 
     // Tailwind v4 reads `--text-<name>--line-height` as that size's paired
     // leading, so text-<name> restores both without a second utility.
@@ -340,28 +358,16 @@ function buildFontWeights(styles: TypographyStyleInput[]): ThemeEntry[] {
   return entries;
 }
 
-/**
- * Letter spacing, only where the page deviates from normal, and only for the
- * first style of each context — same reasoning as the size scale.
- */
+/** Letter spacing, only for a context that mostly deviates from normal. */
 function buildTracking(styles: TypographyStyleInput[]): ThemeEntry[] {
-  const entries: ThemeEntry[] = [];
-  const seenContexts = new Set<string>();
-  const seenValues = new Set<string>();
+  const trackingOf = (style: TypographyStyleInput) => normalizeTracking(style.letterSpacing ?? style.spacing);
 
-  for (const style of styles) {
-    const tracking = normalizeTracking(style.letterSpacing ?? style.spacing);
-    if (!tracking || seenValues.has(tracking)) continue;
+  const named = styles.map(style => ({ ...style, context: style.context || 'custom' }));
 
-    const context = slug(style.context ?? 'custom');
-    if (seenContexts.has(context)) continue;
-    seenContexts.add(context);
-    seenValues.add(tracking);
-
-    entries.push({ name: `--tracking-${context}`, value: tracking, note: style.context });
-  }
-
-  return entries;
+  return [...mostUsedByContext(named, trackingOf)].flatMap(([context, style]) => {
+    const value = trackingOf(style);
+    return value ? [{ name: `--tracking-${context}`, value, note: style.context }] : [];
+  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -415,31 +421,42 @@ function buildRadius(result: TailwindThemeInput): ThemeEntry[] {
 }
 
 function buildShadows(result: TailwindThemeInput): ThemeEntry[] {
-  const values = new Set<string>();
+  const counts = new Map<string, number>();
   for (const entry of result.shadows ?? []) {
     const shadow = normalizeShadow(entry?.shadow);
-    if (shadow) values.add(shadow);
+    if (shadow) counts.set(shadow, (counts.get(shadow) ?? 0) + (Number(entry.count) || 1));
   }
 
   const names = ['sm', 'md', 'lg', 'xl'];
-  return [...values]
+  return leading(counts, names.length)
     .sort((a, b) => shadowDepth(a) - shadowDepth(b))
-    .slice(0, names.length)
     .map((value, i) => ({ name: `--shadow-${names[i]}`, value }));
 }
 
-function buildBreakpoints(result: TailwindThemeInput): ThemeEntry[] {
-  const values = new Set<number>();
-  for (const entry of result.breakpoints ?? []) {
+/** The widths most media rules switch at, from narrow to wide. */
+export function mostUsedBreakpoints(breakpoints: (Breakpoint | number)[] | undefined, limit: number): number[] {
+  const counts = new Map<number, number>();
+  for (const entry of breakpoints ?? []) {
     // px is a number after normalizeExtraction() and a "576px" string before it.
-    const px = parseFloat(String(typeof entry === 'object' ? entry?.px : entry));
-    if (Number.isFinite(px) && px > 0) values.add(px);
+    // 767.98px is written for "below 768px".
+    const px = Math.ceil(parseFloat(String(typeof entry === 'object' ? entry?.px : entry)));
+    if (Number.isFinite(px) && px > 0) counts.set(px, (counts.get(px) ?? 0) + (Number(typeof entry === 'object' && entry?.count) || 1));
+  }
+  // max-width: 767px and min-width: 768px are the two sides of one step, and steps are even numbers.
+  for (const [px, count] of [...counts].filter(([width]) => width % 2).sort(([a], [b]) => a - b)) {
+    const uses = (width: number) => counts.get(width) ?? 0;
+    const step = uses(px - 1) > uses(px + 1) ? px - 1 : px + 1;
+    if (!uses(step)) continue;
+    counts.set(step, uses(step) + count);
+    counts.delete(px);
   }
 
+  return leading(new Map([...counts].sort(([a], [b]) => a - b)), limit).sort((a, b) => a - b);
+}
+
+function buildBreakpoints(result: TailwindThemeInput): ThemeEntry[] {
   const names = ['sm', 'md', 'lg', 'xl', '2xl'];
-  return [...values]
-    .sort((a, b) => a - b)
-    .slice(0, names.length)
+  return mostUsedBreakpoints(result.breakpoints, names.length)
     .map((px, i) => ({ name: `--breakpoint-${names[i]}`, value: `${px}px` }));
 }
 
@@ -509,6 +526,11 @@ export function mostUsed<T extends CountedValue>(
     .slice(0, limit)
     .map(([value, count]) => ({ value, count }))
     .sort((a, b) => byNumericValue(a.value, b.value));
+}
+
+/** The most used keys; keys used equally often keep their order. */
+function leading<K>(counts: Map<K, number>, limit: number): K[] {
+  return [...counts].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([key]) => key);
 }
 
 /** Fallback families as a list, from either the joined string or an array. */
