@@ -319,6 +319,9 @@ function mergeComponents(results) {
     badges:  mergeComponentGroups(results.map(r => r.components?.badges).filter(Boolean)),
     cards:   mergeComponentArray(results.map(r => r.components?.cards || []), (c) => `${fingerprintComponent(c)}|${c.states?.default?.boxShadow}`).slice(0, 12),
     navigation: mergeNavigation(results),
+    // Bands belong to one page, so they are not mixed.
+    sections: results.map(r => r.components?.sections || []).find((sections) => sections.length) ?? [],
+    ...Object.fromEntries(['iconButtons', 'tabs', 'accordions'].map((kind) => [kind, mergeComponentArray(results.map(r => r.components?.[kind] || [])).slice(0, 8)])),
   };
 }
 

@@ -8,14 +8,14 @@ const MAX_CARDS = 6;
 
 const plain = (value: unknown, limit = 2000) => typeof value === 'string' ? value.replace(/[\x00-\x1f\x7f-\x9f]/g, '').slice(0, limit) : value === null || typeof value === 'boolean' ? value : Number(value) || 0;
 /** A hostile page can answer with text where a number belongs, or with control codes. */
-const checked = <T>(value: T, numbers = false): T => clean(value, numbers) as T;
+export const checked = <T>(value: T, numbers = false): T => clean(value, numbers) as T;
 const clean = (value: unknown, numbers = false): unknown =>
   Array.isArray(value) ? value.map((v) => clean(v))
-    : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, v]) => [key, clean(v, /^(count|columns|links|width|height)$/.test(key))]))
+    : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, v]) => [key, clean(v, /^(count|columns|links|tabs|width|height|top|bottom)$/.test(key))]))
       : numbers ? Number(value) || 0 : plain(value);
 
 /** Runs in the page, so it must stay self-contained. */
-const SHARED = `${PAINTED}${LABEL}
+export const SHARED = `${PAINTED}${LABEL}
   const clear = (c) => !c || c === 'transparent' || /[,\\/]\\s*0(\\.0+)?\\)$/.test(c) && /^(rgba|[a-z-]+\\(.*\\/)/.test(c);
   const textLook = (el) => {
     const s = getComputedStyle(el);

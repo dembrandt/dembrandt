@@ -42,6 +42,8 @@ import { guardExtractor } from './guard.js';
 import { throwIfBlocked } from './block-page.js';
 import { dismissConsent, removeConsent } from './consent.js';
 import { extractCards, extractNavigation } from './surfaces.js';
+import { extractSections } from './sections.js';
+import { extractControls } from './controls.js';
 import { blockFormSubmits, watchForms } from './submit-guard.js';
 import { switchToDark } from './color-scheme.js';
 import { stayOnPage } from './stay-on-page.js';
@@ -903,6 +905,8 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       badges,
       cards,
       navigation,
+      sections,
+      controls,
       breakpoints,
       iconSystem,
       frameworks,
@@ -922,6 +926,8 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       guardExtractor('badges', extractBadgeStyles(page), { all: [], byVariant: {} }, extractorErrors),
       guardExtractor('cards', extractCards(page), [], extractorErrors),
       guardExtractor('navigation', extractNavigation(page), [], extractorErrors),
+      guardExtractor('sections', extractSections(page), [], extractorErrors),
+      guardExtractor('controls', extractControls(page), { iconButtons: [], tabs: [], accordions: [] }, extractorErrors),
       guardExtractor('breakpoints', extractBreakpoints(page), [], extractorErrors),
       guardExtractor('iconSystem', detectIconSystem(page), [], extractorErrors),
       guardExtractor('frameworks', detectFrameworks(page), [], extractorErrors),
@@ -1315,6 +1321,8 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       followPrimary(colors);
       cards.splice(0, cards.length, ...await extractCards(page));
       navigation.splice(0, navigation.length, ...await extractNavigation(page));
+      sections.splice(0, sections.length, ...await extractSections(page));
+      Object.assign(controls, await extractControls(page));
       buttons.push(...darkModeButtons.map((btn) => ({ ...btn, source: btn.source ?? "dark-mode" })));
       links.push(...darkModeLinks.map((link) => ({ ...link, source: "dark-mode" })));
 
@@ -1599,7 +1607,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       shadows,
       gradients,
       motion,
-      components: { buttons, inputs, links, badges, cards, navigation },
+      components: { buttons, inputs, links, badges, cards, navigation, sections, ...controls },
       breakpoints,
       iconSystem,
       frameworks,

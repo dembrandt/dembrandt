@@ -661,20 +661,27 @@ function badgesSection(result: BrandingResult): string {
 }
 
 function regionsSection(result: BrandingResult): string {
-  const { navigation = [], cards = [] } = result.components ?? {};
+  const { navigation = [], cards = [], sections = [], tabs = [], accordions = [], iconButtons = [] } = result.components ?? {};
+  const control = (name: string, c: { box: { width: number; height: number }; states: { default: CssState } & MeasuredStates }) =>
+    ({ name, size: c.box, fill: c.states.default.backgroundColor ?? null, text: c.states.default.color, radius: c.states.default.borderRadius ?? '', states: c.states as MeasuredStates | undefined });
+  const ink = (fill: string | null) => relativeLuminance(toHexColor(fill) ?? '#ffffff') > 0.18 ? '#000' : '#fff';
   const rows = [
     ...navigation.flatMap((n) => [
       { name: n.region as string, size: n.box, fill: n.backgroundColor, text: n.states.default.color, radius: '', states: n.states as MeasuredStates | undefined },
-      ...(n.rows ?? []).map((row, i) => ({ name: `${n.region} row ${i + 1}`, size: { width: n.box.width, height: row.height }, fill: row.backgroundColor, text: relativeLuminance(toHexColor(row.backgroundColor) ?? '#ffffff') > 0.18 ? '#000' : '#fff', radius: '', states: undefined })),
+      ...(n.rows ?? []).map((row, i) => ({ name: `${n.region} row ${i + 1}`, size: { width: n.box.width, height: row.height }, fill: row.backgroundColor, text: ink(row.backgroundColor), radius: '', states: undefined })),
     ]),
     ...cards.map((c) => ({ name: `card ×${c.count}`, size: c.box, fill: c.states.default.backgroundColor, text: c.title?.color, radius: c.states.default.borderRadius, states: c.states })),
+    ...sections.slice(0, 12).map((s) => ({ name: s.hero ? 'hero' : 'section', size: s.box, fill: s.backgroundColor, text: ink(s.backgroundColor), radius: '', states: undefined })),
+    ...tabs.map((t) => control(`tab ×${t.tabs}`, t)),
+    ...accordions.map((a) => control(`accordion ×${a.count}`, a)),
+    ...iconButtons.map((b) => control(`icon button ×${b.count}`, b)),
   ];
   if (!rows.length) return "";
   const chips = rows.map(({ name, size, fill, text, radius, states }) => {
     const style = [fill ? `background:${safeCss(fill)}` : "", text ? `color:${safeCss(text)}` : "", radius ? `border-radius:${safeCss(radius)}` : ""].filter(Boolean).join(";");
     return `<span class="badgepv" style="${esc(style)}">${esc(name)} ${esc(size.width)}×${esc(size.height)}</span>${stateNote(states)}`;
   }).join(" ");
-  return section("Navigation and cards", `<div class="row">${chips}</div>`);
+  return section("Navigation, sections and cards", `<div class="row">${chips}</div>`);
 }
 
 function wcagSection(result: BrandingResult): string {

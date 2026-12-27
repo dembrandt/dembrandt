@@ -357,6 +357,58 @@ export interface NavigationStyle {
   current: (TextLook & { backgroundColor: string | null; border: string | null }) | null;
 }
 
+/** A full-width band of the page, in the order they come. */
+export interface SectionStyle {
+  /** Its heading. */
+  text: string;
+  /** True for the one that holds the main heading. */
+  hero: boolean;
+  box: { width: number; height: number };
+  backgroundColor: string | null;
+  /** The gradient, or "image". */
+  backgroundImage?: string;
+  /** Empty space between the edge of the section and its content, null when nothing was found in it. */
+  space: { top: number; bottom: number } | null;
+  /** From the leftmost to the rightmost content, at the measured viewport. */
+  content: { width: number } | null;
+  heading: TextLook | null;
+}
+
+export interface IconButtonStyle {
+  count: number;
+  /** The accessible name of the first one. */
+  text: string;
+  states: { default: CssState } & MeasuredStates;
+  box: { width: number; height: number };
+  icon: { width: number; height: number };
+}
+
+export interface TabsStyle {
+  /** Tab lists on the page with this look. */
+  count: number;
+  /** Tabs in the first one. */
+  tabs: number;
+  text: string;
+  box: { width: number; height: number };
+  gap: string | null;
+  /** The bar the tabs sit on. */
+  backgroundColor: string | null;
+  border: string | null;
+  /** A tab that is not selected. */
+  states: { default: CssState } & MeasuredStates;
+  selected: CssState | null;
+}
+
+export interface AccordionStyle {
+  /** Rows with this look. */
+  count: number;
+  text: string;
+  box: { width: number; height: number };
+  /** The line between the rows. */
+  border: string | null;
+  states: { default: CssState } & MeasuredStates;
+}
+
 export interface Components {
   buttons: ButtonStyle[];
   inputs: { text?: InputStyle[] } | InputStyle[];
@@ -366,6 +418,14 @@ export interface Components {
   cards?: CardStyle[];
   /** 1.40+ */
   navigation?: NavigationStyle[];
+  /** 1.47+ */
+  sections?: SectionStyle[];
+  /** 1.47+ */
+  iconButtons?: IconButtonStyle[];
+  /** 1.47+ */
+  tabs?: TabsStyle[];
+  /** 1.47+ */
+  accordions?: AccordionStyle[];
 }
 
 export interface Breakpoint {

@@ -366,6 +366,12 @@ function buildComponentTokens(result, colorRoles, roundedTokens, typographyToken
     if (card.title) add(`${numbered('card', i)}-title`, { look: card.title });
     if (card.body) add(`${numbered('card', i)}-text`, { look: card.body });
   });
+  list(result.components?.tabs).forEach((tab, i) => {
+    add(numbered('tab', i), { look: tab.states?.default ?? {}, height: tab.box?.height, states: tab.states });
+    if (tab.selected) add(`${numbered('tab', i)}-selected`, { look: tab.selected });
+  });
+  list(result.components?.accordions).forEach((row, i) => add(numbered('accordion-row', i), { look: row.states?.default ?? {}, states: row.states }));
+  list(result.components?.iconButtons).forEach((button, i) => add(numbered('icon-button', i), { look: button.states?.default ?? {}, height: button.box?.height, states: button.states }));
   for (const nav of list(result.components?.navigation)) {
     if (!/^(header|sidebar|footer)$/.test(nav.region)) continue;
     add(nav.region, { look: { backgroundColor: nav.backgroundImage ? null : nav.backgroundColor, color: nav.states?.default?.color }, height: nav.region === 'header' ? nav.box?.height : null });
@@ -737,7 +743,47 @@ function buildComponentsSection(result, colorRoles) {
     if (parts.length) lines.push(`- **${i ? `Card ${i + 1}` : 'Card'}**: ${card.count} on the page${label ? `, such as "${label}"` : ''}, with ${parts.join(', ')}${card.isLink ? ', the whole card is a link' : ''}${statesText(card.states)}`);
   });
 
+  lines.push(...sectionLines(list(result.components?.sections)));
+  const control = (name: string, box: string, entry, more: [string, unknown][]) => {
+    const look = entry.states?.default ?? {};
+    const parts = [
+      [box, Number.isFinite(entry.box?.height) && (box === 'size' ? `${entry.box.width}x${entry.box.height}px` : `${entry.box.height}px`)],
+      ['background', solidFill(look)],
+      ['radius', radiusText(look.borderRadius).replace(/^0px$/, '')],
+      ['border', drawnBorder(look.border) && css(look.border)],
+      ...more,
+    ].filter(([, value]) => value).map(([key, value]) => `${key} ${value}`);
+    if (parts.length) lines.push(`- **${name}**: ${parts.join(', ')}${statesText(entry.states)}`);
+  };
+  list(result.components?.tabs).forEach((tab, i) => control(i ? `Tabs ${i + 1}` : 'Tabs', 'height', tab, [
+    ['text', textLook(tab.states?.default)],
+    ['gap', css(tab.gap)],
+    ['bar', solidFill(tab)],
+    ['selected', tab.selected && [textLook(tab.selected), solidFill(tab.selected) && `on ${solidFill(tab.selected)}`, drawnBorder(tab.selected.border) && `line ${css(tab.selected.border)}`].filter(Boolean).join(' ')],
+  ]));
+  list(result.components?.accordions).forEach((row, i) => control(i ? `Accordion row ${i + 1}` : 'Accordion row', 'height', row, [['text', textLook(row.states?.default)], ['line between rows', css(row.border)]]));
+  list(result.components?.iconButtons).forEach((button, i) => control(i ? `Icon button ${i + 1}` : 'Icon button', 'size', button, [['icon', Number.isFinite(button.icon?.width) && `${button.icon.width}px`], ['icon color', css(button.states?.default?.color)]]));
+
   return lines.length > 1 ? lines.join('\n') : null;
+}
+
+/** The hero by itself, and what the other sections have in common. */
+function sectionLines(sections): string[] {
+  const usual = (values: number[]) => {
+    const counts = new Map<number, number>();
+    for (const v of values) if (Number.isFinite(v) && v > 0) counts.set(v, (counts.get(v) ?? 0) + 1);
+    return [...counts].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1])[0]?.[0];
+  };
+  const facts = (parts: [string, unknown][]) => parts.filter(([, value]) => value).map(([key, value]) => `${key} ${value}`).join(', ');
+  const px = (value) => Number.isFinite(value) && value > 0 && `${value}px`;
+  const hero = sections.find((s) => s.hero), rest = sections.filter((s) => s !== hero);
+  const fills = [...new Set(rest.map((s) => background(s)).filter(Boolean))].slice(0, 5);
+  const widest = Math.max(0, ...rest.map((s) => s.content?.width).filter((w, i) => Number.isFinite(w) && w < rest[i].box?.width * 0.95));
+  const lines = [
+    hero && `- **Hero section**: ${facts([['height', px(hero.box?.height)], ['background', background(hero)], ['heading', textLook(hero.heading)], ['space above the content', px(hero.space?.top)], ['below', px(hero.space?.bottom)]])}`,
+    rest.length > 1 && `- **Page sections**: ${rest.length}${hero ? ' after the hero' : ''}, ${facts([['backgrounds', fills.join(', ')], ['usual space above the content', px(usual(rest.map((s) => s.space?.top)))], ['below', px(usual(rest.map((s) => s.space?.bottom)))], ['widest content', px(widest)]])}`,
+  ];
+  return lines.filter(Boolean);
 }
 
 /** Each rule states the measurement it rests on, and is left out when the page does not support it. */
