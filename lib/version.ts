@@ -36,6 +36,10 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.51.0 — BEHAVIOR: a crawl takes the primary that at least two pages and a third of the crawl
+ *          share when no page agrees with the homepage, also when the homepage chose by a class
+ *          or a button and one of those pages did too. A tie keeps the homepage. A black, white
+ *          or grey still needs more than half of the pages and weak evidence at home.
  *  1.50.0 — BEHAVIOR: colours inside the open shadow roots of a site's own web components join
  *          the end of colors.palette when the page itself lacks them, with `sources: ['web
  *          component']`, and count in `detected` and `occurrences`. Own means three or more
@@ -509,7 +513,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.50.0';
+export const SCHEMA_VERSION = '1.51.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';

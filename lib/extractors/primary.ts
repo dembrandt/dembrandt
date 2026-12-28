@@ -4,7 +4,7 @@ import { markVariants } from './colors.js';
 import type { Colors, PaletteColor } from '../types.js';
 
 const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-const spread = (hex: string) => { const c = channels(hex); return (Math.max(...c) - Math.min(...c)) / 255; };
+export const spread = (hex: string) => { const c = channels(hex); return (Math.max(...c) - Math.min(...c)) / 255; };
 const lightness = (hex: string) => parseFloat(/[\d.]+/.exec(convertColor(hex)?.lch ?? '')?.[0] ?? '0');
 const hexOf = (value: unknown): string | null => (typeof value === 'string' && convertColor(value)?.hex.toLowerCase()) || null;
 
