@@ -54,20 +54,28 @@ const WEAK_RULES = ['token', 'chromatic', 'neutral-rescue-token', 'not-text', 'n
 
 /**
  * The homepage's colours, with the primary that other pages share when no page agrees with the homepage.
- * Two pages are enough for a colour. A black, white or grey needs more than half of the pages and a homepage with weak evidence.
+ * It has to be the choice of at least two pages and a third of the crawl, ahead of every other choice, and one of those pages
+ * needs evidence as strong as the homepage's. A black, white or grey needs more than half of the pages and a homepage with weak evidence.
  */
 function withSharedPrimary(results) {
   const base = results[0].colors;
   const home = normalizeHex(base?.semantic?.primary ?? '');
-  // A page whose primary is only its text or background colour has no vote, unless its main button has that colour.
-  const elected = results.map(({ colors }) => ({ colors, hex: normalizeHex(colors?.semantic?.primary ?? '') })).filter(({ colors, hex }) =>
-    hex && (colors.semanticEvidence?.primary?.rule === 'main-button' || ![colors.semantic.text, colors.semantic.background].some((plain) => plain && deltaE(hex, normalizeHex(plain)) < 3)));
-  const agree = (hex: string) => elected.filter((other) => deltaE(hex, other.hex) < 10).length;
   const evidence = base?.semanticEvidence?.primary;
-  if (!home || !evidence || agree(home) > 1 || evidence.tokens?.some(isBrandName)) return base;
-  const weak = WEAK_RULES.includes(evidence.rule);
-  const shared = elected.filter(({ hex }) => agree(hex) > 1 && (spread(hex) >= 0.25 || (weak && agree(hex) * 2 > results.length)))
-    .sort((a, b) => agree(b.hex) - agree(a.hex))[0]?.colors;
+  const pages = results.map(({ colors }) => ({ colors, hex: normalizeHex(colors?.semantic?.primary ?? '') })).filter(({ hex }) => hex);
+  const agreeing = (hex: string, among = pages) => among.filter((other) => deltaE(hex, other.hex) < 10);
+  if (!home || !evidence || agreeing(home).length > 1 || evidence.tokens?.some(isBrandName)) return base;
+  // A page whose primary is only its text or background colour has no vote, unless its main button has that colour.
+  const elected = pages.filter(({ colors, hex }) => colors.semanticEvidence?.primary?.rule === 'main-button'
+    || ![colors.semantic.text, colors.semantic.background].some((plain) => plain && deltaE(hex, normalizeHex(plain)) < 3));
+  const isWeak = (rule?: string) => !rule || WEAK_RULES.includes(rule);
+  const weak = isWeak(evidence.rule);
+  const shared = elected.find(({ hex }) => {
+    const votes = agreeing(hex, elected);
+    return votes.length > 1 && votes.length * 3 >= results.length
+      && pages.every((other) => deltaE(hex, other.hex) < 10 || agreeing(other.hex).length < votes.length)
+      && (weak || votes.some(({ colors }) => !isWeak(colors.semanticEvidence?.primary?.rule)))
+      && (spread(hex) >= 0.25 || (weak && votes.length * 2 > results.length));
+  })?.colors;
   if (!shared) return base;
   return {
     ...base,
