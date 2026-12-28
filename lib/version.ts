@@ -36,6 +36,8 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.52.0 — BEHAVIOR: a primary that fills no button, is not in the logo and is not named as the
+ *          brand gives way to the main button of the first screen when that button has a colour.
  *  1.51.0 — BEHAVIOR: a crawl takes the primary that at least two pages and a third of the crawl
  *          share when no page agrees with the homepage, also when the homepage chose by a class
  *          or a button and one of those pages did too. A tie keeps the homepage. A black, white
@@ -513,7 +515,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.51.0';
+export const SCHEMA_VERSION = '1.52.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';

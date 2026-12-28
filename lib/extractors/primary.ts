@@ -57,7 +57,7 @@ function mainButton(buttons: Button[], ground: string | null, text: string | nul
   const light = (hex: string | null, otherwise: number) => (hex ? lightness(hex) : otherwise);
   // Light words on a light ground mean that the ground was read wrongly.
   const page = text && Math.abs(light(text, 0) - light(ground, 100)) < 30 ? (light(text, 0) > 50 ? 0 : 100) : light(ground, 100);
-  let best: { color: string; normalized: string; weight: number; gradient: boolean } | null = null;
+  let best: { color: string; normalized: string; weight: number; gradient: boolean; aboveFold: boolean } | null = null;
   for (const { text: label = '', disabled, aboveFold, states } of buttons) {
     if (disabled || NOT_MAIN.test(label.trim())) continue;
     const stops = gradientOf(states?.default?.backgroundImage), plain = normalizeCssColor(states?.default?.backgroundColor ?? '');
@@ -66,10 +66,10 @@ function mainButton(buttons: Button[], ground: string | null, text: string | nul
     for (const candidate of candidates) {
       const chroma = spread(candidate.normalized), step = Math.abs(lightness(candidate.normalized) - page), contrast = Math.max(step, chroma * 100);
       const weight = contrast + (aboveFold ? 1000 : 0) + (chroma >= 0.5 || (chroma >= 0.25 && step >= 30) ? 60 : 0);
-      if (contrast >= 30 && weight > (best?.weight ?? 0)) best = { ...candidate, weight, gradient: new Set(stops).size > 1 };
+      if (contrast >= 30 && weight > (best?.weight ?? 0)) best = { ...candidate, weight, gradient: new Set(stops).size > 1, aboveFold: Boolean(aboveFold) };
     }
   }
-  return best && !best.gradient ? { color: best.color, normalized: best.normalized } : null;
+  return best && !best.gradient ? { color: best.color, normalized: best.normalized, aboveFold: best.aboveFold } : null;
 }
 
 /**
@@ -108,7 +108,8 @@ export function settlePrimary(colors: Colors, buttons: Button[] = [], marks: Pal
   const own = marks.some((entry) => inMark(entry) && same(entry.normalized, first, 5)) || evidence.tokens.some(isBrandItself);
   const loose = evidence.rule === 'neutral-rescue-token' && !same(first, text);
   const inked = evidence.rule === 'cta' && same(first, text) && spread(main?.normalized ?? '#000000') >= 0.25 && fills.filter((hex) => same(hex, main!.normalized)).length > 1;
-  if (main && !onButton && !own && ((loose && !outlined) || inked)) {
+  const prominent = Boolean(main?.aboveFold) && spread(main!.normalized) >= 0.25;
+  if (main && !onButton && !own && (prominent || (loose && !outlined) || inked)) {
     rule = 'main-button';
     better = { ...main, tokens: palette.find((entry) => entry.normalized === main.normalized)?.tokens };
   } else if (!isGround && evidence.rule === 'cta' && ground && Math.min(lightness(first), lightness(ground)) > 85 && spread(first) < 0.12) {

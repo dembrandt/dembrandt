@@ -179,6 +179,12 @@ for (const [what, got, expected] of [
   ['the copy gives way to the logo before the main button', () => settled('neutral-rescue-token', '#101820', { text: '#101820' }, [MARK], [], [{ backgroundColor: '#f77255' }]), '#42b883 not-text'],
   ['the ink the manifest names stays', () => settled('cta', '#0d2530', { text: '#0d2530' }, [], [], [{ backgroundColor: '#ff8a00' }, { backgroundColor: '#ff8a00' }], { sources: ['manifest:theme_color'] }), '#0d2530 cta'],
   ['the ink stays beside a single button in colour', () => settled('cta', '#091e42', { text: '#091e42' }, [], [], [{ backgroundColor: '#ffe500' }]), '#091e42 cta'],
+  ['a colour of the menu gives way to a button in colour in the hero', () => settled('class', '#082a4d', {}, [], [], [{ backgroundColor: '#0077b3', aboveFold: true }]), 'rgb(0, 119, 179) main-button'],
+  ['a button in colour below the fold leaves a colour of the menu', () => settled('class', '#082a4d', {}, [], [], [{ backgroundColor: '#0077b3' }]), '#082a4d class'],
+  ['a black button in the hero leaves a colour of the menu', () => settled('class', '#e20074', {}, [], [], [{ ...BLACK, aboveFold: true }]), '#e20074 class'],
+  ['a colour of the logo stays beside another button in the hero', () => settled('cta', '#052962', {}, [], [], [{ backgroundColor: '#ffe500', aboveFold: true }], { sources: ['logo'] }), '#052962 cta'],
+  ['a colour named as the brand stays beside another button in the hero', () => settled('token', '#052962', {}, [], ['--brand'], [{ backgroundColor: '#0077b3', aboveFold: true }]), '#052962 token'],
+  ['a colour that fills a button itself stays', () => settled('class', '#24578f', {}, [], [], [{ backgroundColor: '#cc0000', aboveFold: true }, { backgroundColor: '#24578f' }]), '#24578f class'],
 ] as const) test(what, () => assert.equal(got(), expected));
 
 test('a button look is above the fold when any button with it is', async () => {
