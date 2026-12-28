@@ -724,13 +724,16 @@ test('a crawl takes the primary most pages elect when the homepage stands alone 
     semanticEvidence: { primary: { decision: 'elected', rule: i ? 'token' : rule, reason: '', tokens: i ? [] : tokens, alternates: [] } },
   } }))).colors;
   assert.equal(merged('token', '#e11d48', '#0000bf', '#0000bf').semantic.primary, '#0000bf');
-  assert.equal(merged('class', '#e11d48', '#0000bf', '#0000bf').semantic.primary, '#e11d48');
-  assert.equal(merged('cta', '#e11d48', '#0000bf', '#0000bf').semantic.primary, '#e11d48');
+  assert.equal(merged('class', '#e11d48', '#0000bf', '#0000bf').semantic.primary, '#0000bf');
+  assert.equal(merged('cta', '#e11d48', '#0000bf', '#0000bf').semantic.primary, '#0000bf');
   assert.equal(merged('token', '#e11d48', '#0000bf', '#e11d49').semantic.primary, '#e11d48');
   assert.equal(merged('token', '#e11d48', '#0000bf').semantic.primary, '#e11d48');
   assert.equal(merged('token', '#e11d48', '#0000bf', '#00aa00').semantic.primary, '#e11d48');
   assert.equal(crawl('token', [], ['#2563eb', '#0f172a', '#0f172a'], '#0f172a').semantic.primary, '#2563eb');
   assert.equal(crawl('token', ['--brand-primary'], ['#e11d48', '#0000bf', '#0000bf']).semantic.primary, '#e11d48');
+  assert.equal(merged('cta', '#e11d48', '#0000bf', '#0000bf', '#00aa00').semantic.primary, '#0000bf');
+  assert.equal(merged('cta', '#e11d48', '#0000bf', '#00aa00').semantic.primary, '#e11d48');
+  assert.equal(merged('cta', '#e11d48', '#222222', '#222222').semantic.primary, '#e11d48');
   const moved = merged('token', '#e11d48', '#0000bf', '#0000bf');
   assert.equal(moved.semantic.accent, undefined);
   assert.deepEqual(moved.palette.filter((c) => c.variantOf).map((c) => c.normalized), ['#0000bf']);

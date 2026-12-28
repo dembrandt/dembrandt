@@ -10,7 +10,7 @@
 import { randomUUID } from 'node:crypto';
 import { coverageEntry, scopeOf, summarizeCoverage, type TokenScope } from './coverage.js';
 import { deltaE } from './colors.js';
-import { followPrimary, isBrandName } from './extractors/primary.js';
+import { followPrimary, isBrandName, spread } from './extractors/primary.js';
 import type { ColorOccurrence, PaletteColor } from './types.js';
 import { applyBudget, computeMetrics, totalWords, WORD_FLOOR } from './voice/metrics.js';
 
@@ -52,7 +52,10 @@ function normalizeHex(c: string): string | null {
 
 const WEAK_RULES = ['token', 'chromatic', 'neutral-rescue-token', 'not-text', 'not-background', 'not-quiet-button'];
 
-/** The homepage's colours, with the primary that more than half of the pages elect when the homepage stands alone on weak evidence. */
+/**
+ * The homepage's colours, with the primary that other pages share when no page agrees with the homepage.
+ * Two pages are enough for a colour. A black, white or grey needs more than half of the pages and a homepage with weak evidence.
+ */
 function withSharedPrimary(results) {
   const base = results[0].colors;
   const home = normalizeHex(base?.semantic?.primary ?? '');
@@ -61,8 +64,10 @@ function withSharedPrimary(results) {
     hex && (colors.semanticEvidence?.primary?.rule === 'main-button' || ![colors.semantic.text, colors.semantic.background].some((plain) => plain && deltaE(hex, normalizeHex(plain)) < 3)));
   const agree = (hex: string) => elected.filter((other) => deltaE(hex, other.hex) < 10).length;
   const evidence = base?.semanticEvidence?.primary;
-  if (!home || agree(home) > 1 || !WEAK_RULES.includes(evidence?.rule) || evidence.tokens?.some(isBrandName)) return base;
-  const shared = elected.find(({ hex }) => agree(hex) * 2 > results.length)?.colors;
+  if (!home || !evidence || agree(home) > 1 || evidence.tokens?.some(isBrandName)) return base;
+  const weak = WEAK_RULES.includes(evidence.rule);
+  const shared = elected.filter(({ hex }) => agree(hex) > 1 && (spread(hex) >= 0.25 || (weak && agree(hex) * 2 > results.length)))
+    .sort((a, b) => agree(b.hex) - agree(a.hex))[0]?.colors;
   if (!shared) return base;
   return {
     ...base,
