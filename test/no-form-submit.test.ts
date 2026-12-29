@@ -40,6 +40,23 @@ const PAGES: Record<string, string> = {
   '/click-writelns-script': `<button class="accept-all" onclick='const i=document.createElement("iframe");document.body.append(i);i.contentDocument.writeln("<form action=/sent><button id=b>Send</button></form><script>addEventListener(\\"submit\\",(e)=>e.stopImmediatePropagation(),true);b.click()<\\/script>")'>Accept</button>`,
   '/own-tag': `<form is="my-form" id="f" action="/sent"><button class="accept-all" type="button" onclick="f.submit()">Accept</button></form><script>customElements.define('my-form',class extends HTMLFormElement{get [Symbol.toStringTag](){return 'MyForm'}},{extends:'form'})</script>`,
   '/two-buttons': `${form('<button id="accept" class="accept agree" onclick="fetch(\'/accept?\' + Math.random())">Accept</button>')}<p>cookies</p><button onclick="fetch('/other')">Continue with Google</button>`,
+  '/scripted': `<div><input id="q"><button class="accept-all" onclick="location.href='/sent?q='+q.value">Accept</button></div>`,
+  '/scripted-frame': '<iframe src="/scripted-top" width="600" height="300"></iframe>',
+  '/scripted-top': `<input id="q"><button class="accept-all" onclick="top.location.href='/sent?q='+q.value">Accept</button>`,
+  '/scripted-popup': `<div class="newsletter"><h1>Join</h1><input id="q"><button class="close" onclick="location.href='/sent?email='+q.value">x</button></div>`,
+  '/scripted-blank': `<input id="q"><button class="accept-all" onclick="const w=window.open('about:blank');w.location='/sent?q='+q.value">Accept</button>`,
+  '/scripted-later': `<div><input id="q"><button class="accept-all" onclick="setTimeout(()=>location.replace('/sent?q='+q.value),50)">Accept</button></div>`,
+  '/scripted-tab': `<div><input id="q"><button class="accept-all" onclick="window.open('/sent?q='+q.value)">Accept</button></div>`,
+  '/scripted-far': `<header><input name="q"></header><button class="accept-all" onclick="location.href='/sent?q='">Accept</button>`,
+  '/scripted-shadow': shadow(`<input id="q"><button class="accept-all" onclick="location.href='/sent?q='">Accept</button>`),
+  '/scripted-closed': `<x-m class="cc-accept">Accept</x-m><script>{const m=document.querySelector('x-m'),r=m.attachShadow({mode:'closed'});r.innerHTML='<input name="q"><button>Go</button><slot></slot>';m.onclick=()=>{location.href='/sent?q='+r.querySelector('input').value}}</script>`,
+  '/scripted-close': `<div class="newsletter"><input id="q"><button class="close" onclick="location.href='/sent?q='+q.value">x</button></div>`,
+  '/next-in-form': form(`<button type="button" class="accept-all" onclick="location.href='/carousel'">Accept</button>`),
+  '/scripted-filled': `<input id="q" value="Oslo"><button class="accept-all" onclick="location.href='/sent?city='+q.value">Accept</button>`,
+  '/next-with-query': `<header><input name="q"></header><button class="accept-all" onclick="location.href='/carousel?consent=1'">Accept</button>`,
+  '/scripted-self': `<input id="q"><button class="accept-all" onclick="window.open('/sent?q='+q.value,'_self')">Accept</button>`,
+  '/next-self': `<input value="1"><button class="accept-all" onclick="window.open('/carousel?consent=1','_self')">Accept</button>`,
+  '/reload': `<form><input name="q"><button type="button" class="accept-all" onclick="if(!sessionStorage.n){sessionStorage.n=1;location.reload()}">Accept</button></form>`,
   '/native-dialog': `<dialog id="d"><form method="dialog"><button aria-label="Close">x</button></form></dialog><script>d.addEventListener('close',()=>fetch('/opened'));d.showModal()</script>`,
   '/plain-menu': form(`<button class="menu-toggle" onclick="fetch('/opened');event.preventDefault()">Menu</button>`),
   '/menu': form(`<button aria-expanded="false" onclick="fetch('/opened');event.preventDefault()">Menu</button>`),
@@ -68,6 +85,9 @@ for (const path of Object.keys(PAGES)) {
     await extractBranding(origin + path, spinner, browser, { navigationTimeout: 60000 });
     assert.ok(!seen.some((url) => url.startsWith('/sent')), seen.join(' '));
     if (OPENS.has(path)) assert.ok(seen.includes('/opened'), 'menus and dialogs inside a form still work');
+    if (path === '/next-in-form') assert.ok(seen.includes('/carousel'), 'a page in one large form can still move on');
+    if (path === '/next-with-query' || path === '/next-self') assert.ok(seen.includes('/carousel?consent=1'), 'a page can note the consent in its address');
+    if (path === '/reload') assert.equal(seen.filter((url) => url === '/reload').length, 2);
     if (path === '/next-page') assert.ok(seen.includes('/carousel'), 'the click reached the next page');
   });
 }
