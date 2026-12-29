@@ -42,6 +42,23 @@ function guardForms(active: boolean): void {
     const hearOpenRoots = (event: Event): void => {
       if (guard.on) for (const node of event.composedPath()) if (node instanceof ShadowRoot) hear(node);
     };
+    /** A script can open an address with the fields in it, and no form is involved. We type nothing, so they are empty or as the page filled them. */
+    const carriesFields = (address: string): boolean => {
+      const { search, searchParams } = new URL(address, location.href);
+      if (search === location.search) return false;
+      const filled = [...document.querySelectorAll<HTMLInputElement>('textarea, input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="tel"], input[type="url"], input[type="number"]')]
+        .map((field) => field.value).filter((value) => value.length > 2);
+      return /[?&][^=&]+=(&|$)/.test(search) || [...searchParams.values()].some((value) => filled.includes(value));
+    };
+    window.open = new Proxy(window.open, {
+      apply(original, view, args) {
+        if (!guard.on) return Reflect.apply(original, view, args);
+        let refuses = false;
+        try { refuses = Boolean(args[0]) && carriesFields(String(args[0])); } catch {}
+        if (refuses) count();
+        return !refuses && /^_(self|top|parent)$/i.test(String(args[1])) ? Reflect.apply(original, view, args) : null;
+      },
+    });
     // A proxy keeps the name, the arguments and the errors of the original.
     Element.prototype.attachShadow = new Proxy(Element.prototype.attachShadow, {
       apply(original, host, args) {
@@ -84,9 +101,12 @@ function guardForms(active: boolean): void {
     }
     // The browser names the element behind a navigation, also from inside a closed root.
     const refuseNavigation = (event: Event): void => {
-      const source = (event as unknown as { sourceElement?: { form?: unknown } }).sourceElement;
-      if (!guard.on || !isForm(source) && !isForm(source?.form)) return;
+      if (!guard.on) return;
+      const { sourceElement: source, destination, navigationType } = event as unknown as { sourceElement?: { form?: unknown }; destination: { url: string; sameDocument: boolean }; navigationType: string };
+      const loads = !destination.sameDocument && navigationType !== 'reload' && navigationType !== 'traverse';
+      if (!isForm(source) && !isForm(source?.form) && !(loads && carriesFields(destination.url))) return;
       event.preventDefault();
+      event.stopImmediatePropagation();
       count();
     };
     return guard;
