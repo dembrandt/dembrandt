@@ -37,7 +37,8 @@
  * dembrandt output contract version. Bump per the policy documented above.
  *
  *  1.51.1 — no field changes. BEHAVIOR: once we click banners, a script that opens an address with
- *          empty or prefilled text fields in its query is often refused, and no new window opens.
+ *          empty or prefilled text fields in its query is often refused, and
+ *          `window.open` opens no new window.
  *  1.51.0 — BEHAVIOR: a crawl takes the primary that at least two pages and a third of the crawl
  *          share when no page agrees with the homepage, also when the homepage chose by a class
  *          or a button and one of those pages did too. A tie keeps the homepage. A black, white
