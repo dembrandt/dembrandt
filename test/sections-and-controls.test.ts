@@ -38,6 +38,12 @@ async function measured(html: string) {
   return { sections, ...controls };
 }
 
+test('bands after main are read when main holds only the hero', { timeout: 60_000 }, async () => {
+  const { sections } = await measured(`<style>body,h1,h2,p{margin:0}</style><nav style="height:64px"><a href="/">Home</a></nav><main style="height:900px"><h1>Hero</h1><p>Intro</p></main>
+    <section style="height:400px"><h2>Features</h2></section><section style="height:400px"><h2>Questions</h2></section><footer><h2>Footer</h2></footer>`);
+  assert.deepEqual(sections.map((s) => [s.text, s.hero]), [['Hero', true], ['Features', false], ['Questions', false]]);
+});
+
 test('the page is read as its bands, and a heading keeps the grid below it', { timeout: 60_000 }, async () => {
   const { sections } = await measured(PAGE);
   assert.deepEqual(sections.map((s) => [s.text, s.hero, s.backgroundColor]), [
