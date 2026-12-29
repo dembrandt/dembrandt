@@ -39,9 +39,9 @@ export async function extractSections(page: Page): Promise<SectionStyle[]> {
       // A heading beside the parts belongs to them when they are of a lower rank, and stands apart when they are its equals.
       return inner.filter((part) => headings(part).some((h) => rank(h) <= top)).length > 1 ? inner : [el];
     };
+    const inMain = main ? split(main) : [];
     // Some pages put only their hero in main and the rest of the bands after it.
-    const beside = main && ranked.some((h) => !main.contains(h) && rank(h) === 2);
-    const found = split(beside ? document.body : main ?? document.body);
+    const found = inMain.length > 1 ? inMain : split(document.body);
     if (found.length < 2) return [];
 
     const first = found.flatMap(headings).find((h) => h.tagName === 'H1');

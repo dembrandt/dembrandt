@@ -44,6 +44,17 @@ test('bands after main are read when main holds only the hero', { timeout: 60_00
   assert.deepEqual(sections.map((s) => [s.text, s.hero]), [['Hero', true], ['Features', false], ['Questions', false]]);
 });
 
+test('a list found in main stays as it is, whatever headings lie outside it', { timeout: 60_000 }, async () => {
+  const bands = (tag: string) => ['A', 'B', 'C'].map((t) => `<section style="height:400px"><${tag}>${t}</${tag}></section>`).join('');
+  for (const page of [
+    `<h2 style="position:absolute;width:1px;height:1px;overflow:hidden">Site menu</h2><main>${bands('h3')}</main>`,
+    `<header><h1>Brand</h1></header><main>${bands('h3')}</main>`,
+    `<main>${bands('h3')}</main><div style="height:400px"><h2>Newsletter</h2></div>`,
+    `<div><h2>Projects</h2></div><main style="position:absolute;top:0;left:0;right:0">${bands('h2')}</main>`,
+    `<div style="height:400px"><h2>We use cookies</h2></div><main>${bands('h2')}</main>`,
+  ]) assert.deepEqual((await measured(`<style>body{margin:0}</style>${page}`)).sections.map((s) => s.text), ['A', 'B', 'C'], page);
+});
+
 test('the page is read as its bands, and a heading keeps the grid below it', { timeout: 60_000 }, async () => {
   const { sections } = await measured(PAGE);
   assert.deepEqual(sections.map((s) => [s.text, s.hero, s.backgroundColor]), [
