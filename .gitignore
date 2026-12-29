@@ -35,3 +35,5 @@ npm-debug.log*
 
 # scratch projects from test/tailwind-compile.test.ts
 .tailwind-compile-*
+# scratch projects from test/terrazzo-build.test.ts
+.terrazzo-build-*
