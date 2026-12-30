@@ -7,6 +7,7 @@
  * pageCount on palette entries) added.
  */
 
+import { collectShadcnSlots } from './formatters/shadcn.js';
 import { randomUUID } from 'node:crypto';
 import { coverageEntry, scopeOf, summarizeCoverage, type TokenScope } from './coverage.js';
 import { deltaE } from './colors.js';
@@ -608,6 +609,14 @@ function attachCoverage(merged, totalPages: number) {
   return coverage ? { coverage } : {};
 }
 
+/** The homepage's themes, with the primary the crawl elected in place of the homepage's own. */
+function mergeThemes({ themes, colors: own }, colors) {
+  const elected = colors.semantic?.primary;
+  if (!themes?.dark || !elected || elected === own?.semantic?.primary) return themes;
+  const { primary, 'primary-foreground': onPrimary } = collectShadcnSlots({ colors });
+  return { ...themes, dark: { ...themes.dark, primary, 'primary-foreground': onPrimary } };
+}
+
 export function mergeResults(results) {
   if (results.length === 0) throw new Error('No results to merge');
   if (results.length === 1) return results[0];
@@ -640,6 +649,7 @@ export function mergeResults(results) {
     ].sort((a: any, b: any) => parseInt(b.px) - parseInt(a.px)),
     iconSystem: mergeByName(results, r => r.iconSystem),
     frameworks: mergeByName(results, r => r.frameworks),
+    ...(home.themes ? { themes: mergeThemes(home, merged.colors) } : {}),
     ...(results.some(r => r.wcag) ? { wcag: mergeWcag(results) } : {}),
     ...(results.some(r => r.wcagUngraded) ? { wcagUngraded: results.reduce((sum, r) => sum + (r.wcagUngraded || 0), 0) } : {}),
     // Metrics are not merged: the variation between pages is the signal. Root

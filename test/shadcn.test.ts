@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SHADCN_SLOTS, collectShadcnSlots, generateShadcnTheme, type ShadcnInput } from '../lib/formatters/shadcn.js';
+import { SHADCN_SLOTS, collectShadcnSlots, generateShadcnRegistryItem, generateShadcnTheme, type ShadcnInput } from '../lib/formatters/shadcn.js';
 import type { ExtractionMeta } from '../lib/types.js';
 
 const DARK_PAGE = {
@@ -142,4 +142,59 @@ test('every slot the collector can emit is a name shadcn knows', () => {
   for (const name of Object.keys(slots)) {
     assert.ok((SHADCN_SLOTS as readonly string[]).includes(name), `${name} is not a shadcn slot`);
   }
+});
+
+const FONTS = { typography: { styles: [
+  { context: 'display', family: 'Fancy Display' },
+  { context: 'body', family: 'Inter', fallbacks: 'Inter Fallback, system-ui' },
+  { context: 'mono', family: 'JetBrains Mono' },
+] } };
+
+test('the fonts are the text font and the code font, not the headline font', () => {
+  const css = generateShadcnTheme({ ...(DARK_PAGE as ShadcnInput), ...FONTS });
+  assert.match(css, /--font-sans: Inter, "Inter Fallback", system-ui, sans-serif;/);
+  assert.match(css, /--font-mono: "JetBrains Mono", monospace;/);
+  assert.doesNotMatch(css, /Fancy/);
+  assert.doesNotMatch(generateShadcnTheme(DARK_PAGE), /--font-/);
+});
+
+test('the registry item carries the same values as the css', () => {
+  const page = { ...(DARK_PAGE as ShadcnInput), ...FONTS };
+  const css = generateShadcnTheme(page);
+  const item = JSON.parse(generateShadcnRegistryItem(page));
+  assert.equal(item.type, 'registry:theme');
+  assert.equal(item.name, 'example-test-theme');
+  assert.equal(item.cssVars.light.radius, '8px');
+  assert.equal(item.cssVars.light.popover, undefined);
+  for (const [name, value] of Object.entries({ ...item.cssVars.light, ...item.cssVars.theme })) {
+    assert.ok(css.includes(`--${name}: ${value};`), `${name} differs from the css`);
+  }
+});
+
+test('a dark run installs under dark and leaves the light theme alone', () => {
+  const { cssVars } = JSON.parse(generateShadcnRegistryItem(DARK_PAGE, { dark: true }));
+  assert.deepEqual(Object.keys(cssVars), ['dark']);
+});
+
+const THEMES = { light: { background: '#ffffff', foreground: '#111111', primary: '#ea580c' }, dark: { background: '#06090f', foreground: '#e2ecef', border: '#242424' } };
+
+test('a run that measured both themes writes both blocks, each with its own values', () => {
+  const page = { ...(DARK_PAGE as ShadcnInput), ...FONTS, themes: THEMES };
+  const css = generateShadcnTheme(page, { format: 'hex' });
+  const [root, dark] = [':root', '.dark'].map((at) => css.split(`\n${at} {`)[1].split('}')[0]);
+  assert.match(root, /--background: #ffffff;[^]*--font-sans:[^]*/);
+  assert.match(root, /--radius: 8px;/);
+  assert.doesNotMatch(root, /--border/);
+  assert.match(dark, /--background: #06090f;[^]*--border: #242424;/);
+  assert.doesNotMatch(dark, /--radius|--font|--primary/);
+  assert.match(css, /--color-primary: var\(--primary\);[^]*--color-border: var\(--border\);/);
+  const { cssVars } = JSON.parse(generateShadcnRegistryItem(page, { format: 'hex' }));
+  assert.equal(cssVars.light.background, '#ffffff');
+  assert.equal(cssVars.dark.background, '#06090f');
+});
+
+test('a page without a dark theme gets no .dark block, and the file says so', () => {
+  const css = generateShadcnTheme({ themes: { light: THEMES.light }, meta: { flags: { darkMode: true } } });
+  assert.doesNotMatch(css, /^\.dark/m);
+  assert.match(css, /looks the same in dark mode/);
 });

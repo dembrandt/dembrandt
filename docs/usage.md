@@ -167,7 +167,15 @@ A scheduled `Tailwind Watch` workflow runs weekly. It checks for a new major, wh
 ```bash
 dembrandt dembrandt.com --shadcn
 # Saves to: output/dembrandt.com/shadcn.css
+
+dembrandt dembrandt.com --shadcn ./theme.json
+npx shadcn add ./theme.json
+# Installs the theme into your project's CSS file
 ```
+
+`shadcn add` replaces the values the page supplied and keeps your own for the
+rest. The theme names the page's text font and code font as `--font-sans` and
+`--font-mono`; load the font files in your project yourself.
 
 Writes the `:root` block and the `@theme inline` mapping shadcn needs under
 Tailwind v4. Values are oklch, which is what shadcn's own theme uses; a
@@ -182,8 +190,9 @@ padded out with plausible values that read as measured. Across the corpus,
 background, foreground, primary, border and radius land on almost every site;
 popover and destructive land on none.
 
-One run renders one colour scheme, so one run writes one block. `--dark-mode`
-produces the `.dark` block.
+Add `--dark-mode` to get both themes in one file, `:root` and `.dark`, each
+measured while that theme was on. When the page looks the same in dark mode, the
+file has no `.dark` block and says so.
 
 ## WCAG Contrast Analysis
 

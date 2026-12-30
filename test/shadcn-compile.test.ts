@@ -83,3 +83,10 @@ test('a theme from an empty extraction is still valid CSS', () => {
   const css = compile(empty, ['text-foreground']);
   assert.ok(css.length > 0);
 });
+
+test('font-sans and font-mono compile to the fonts measured on the page', () => {
+  const styles = [{ context: 'body', family: 'Red Hat Display' }, { context: 'mono', family: 'JetBrains Mono' }];
+  const css = compile('@import "tailwindcss";\n' + generateShadcnTheme({ typography: { styles } }), ['font-sans', 'font-mono']);
+  assert.equal(ruleFor(css, 'font-sans'), '.font-sans { font-family: var(--font-sans); }');
+  assert.match(css, /:root\s*\{\s*--font-sans: "Red Hat Display", sans-serif;/);
+});

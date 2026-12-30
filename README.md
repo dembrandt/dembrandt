@@ -67,7 +67,7 @@ reference is **[docs/usage.md](docs/usage.md)**.
 | `--design-md` | DESIGN.md for AI agents |
 | `--dom` | Page structure as YAML for agents to rebuild from |
 | `--tailwind [path]` | Tailwind v4 `@theme` CSS |
-| `--shadcn [path]` | shadcn/ui theme, observed slots only |
+| `--shadcn [path]` | shadcn/ui theme, observed slots only. A `.json` path writes a file for `npx shadcn add` |
 | `--html [path]` | Self-contained HTML report |
 | `--brand-guide` | Brand guide PDF |
 | `--json-only` | Raw JSON to stdout |

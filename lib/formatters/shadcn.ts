@@ -6,6 +6,7 @@
 import { parseCssColor } from '../color-parse.js';
 import { contrastRatio, convertColor, relativeLuminance } from '../colors.js';
 import type { Colors, CssState, PaletteColor } from '../types.js';
+import { fontStack, type TypographyStyleInput } from './tailwind.js';
 
 export const SHADCN_SLOTS = [
   'background',
@@ -30,11 +31,19 @@ export const SHADCN_SLOTS = [
 
 export type ShadcnSlot = (typeof SHADCN_SLOTS)[number];
 
+export type ThemeSlots = Partial<Record<ShadcnSlot, string>>;
+export interface Themes {
+  light: ThemeSlots;
+  dark?: ThemeSlots;
+}
+
 type InputLook = { states?: { default?: CssState; focus?: CssState } };
 
 export interface ShadcnInput {
+  themes?: Themes;
   url?: string;
   colors?: Colors;
+  typography?: { styles?: TypographyStyleInput[] };
   borders?: { combinations?: { color?: string; count?: number }[] };
   borderRadius?: { values?: { value?: string; confidence?: string; count?: number }[] };
   components?: {
@@ -157,14 +166,17 @@ function borderColorOf(shorthand?: string): string | null {
   return /(rgba?\([^)]*\)|#[0-9a-f]{3,8})/i.exec(shorthand)?.[1] ?? null;
 }
 
-export function generateShadcnTheme(input: ShadcnInput, options: ShadcnOptions = {}): string {
-  const darkMeasured = Boolean(input.meta?.flags?.darkMode) && !input.meta?.degraded?.includes('dark-mode');
-  const dark = options.dark ?? darkMeasured;
-  const selector = dark ? '.dark' : ':root';
-  const format = options.format ?? 'oklch';
-  const slots = collectShadcnSlots(input);
-  const radius = baseRadius(input);
+/** The extractor names the page's main text 'body' and its code font 'mono'. */
+function fontsOf(input: ShadcnInput): [string, string][] {
+  const styles = input.typography?.styles ?? [];
+  return ([['font-sans', 'body', 'sans-serif'], ['font-mono', 'mono', 'monospace']] as const).flatMap(([slot, context, generic]) => {
+    const style = styles.find((s) => s.context === context);
+    const stack = style && fontStack(style);
+    return stack ? [[slot, `${stack}, ${generic}`] as [string, string]] : [];
+  });
+}
 
+function measureBlock(slots: ThemeSlots, format: string) {
   const hidden = unreadable(slots);
   const page = hidden ? undefined : slots.background;
 
@@ -178,28 +190,73 @@ export function generateShadcnTheme(input: ShadcnInput, options: ShadcnOptions =
   };
 
   const observed = SHADCN_SLOTS.filter((slot) => slots[slot]);
-  const written = observed.filter((slot) => !hidden || (slot !== 'background' && slot !== 'foreground'));
   const missing = SHADCN_SLOTS.filter((slot) => !slots[slot]);
+  const vars = observed
+    .filter((slot) => !hidden || (slot !== 'background' && slot !== 'foreground'))
+    .map((slot): [string, string] => [slot, render(slots[slot] as string)]);
+  const notes = [`${observed.length} of ${SHADCN_SLOTS.length} slots were observed on the page.`];
+  if (missing.length) notes.push(`Not observed, so left to shadcn defaults: ${missing.join(', ')}.`);
+  if (hidden) notes.push('Left out, because the text cannot be read on it: background, foreground.');
+  return { vars, notes };
+}
+
+function measureTheme(input: ShadcnInput, options: ShadcnOptions) {
+  const darkMeasured = Boolean(input.meta?.flags?.darkMode) && !input.meta?.degraded?.includes('dark-mode');
+  const themes: Partial<Themes> = (options.dark === undefined && input.themes)
+    || { [(options.dark ?? darkMeasured) ? 'dark' : 'light']: collectShadcnSlots(input) };
+  const blocks = (['light', 'dark'] as const).flatMap((name) => {
+    const slots = themes[name];
+    return slots ? [{ name, ...measureBlock(slots, options.format ?? 'oklch') }] : [];
+  });
+  const slots = [...new Set(blocks.flatMap(({ vars }) => vars.map(([slot]) => slot)))];
+  const fonts = fontsOf(input);
+  const radius = baseRadius(input);
+  if (radius) blocks[0].vars.push(['radius', radius]);
+
+  const notes = [
+    `shadcn/ui theme, measured from ${input.url ?? 'the page'}.`,
+    `Written by dembrandt${options.version ? ' ' + options.version : ''}.`,
+    ...blocks.flatMap((block) => block.notes.map((note) => (blocks.length > 1 ? `${block.name}: ${note}` : note))),
+  ];
+  if (themes === input.themes && !themes.dark) notes.push('The page looks the same in dark mode, so there is no .dark block.');
+  if (fonts.length) notes.push('Fonts are named here, not loaded. Load them in your project.');
+
+  return { blocks, slots, fonts, radius, notes };
+}
+
+/** The same theme as a registry item, which `npx shadcn add ./theme.json` installs. */
+export function generateShadcnRegistryItem(input: ShadcnInput, options: ShadcnOptions = {}): string {
+  const { blocks, fonts, notes } = measureTheme(input, options);
+  const host = URL.canParse(input.url ?? '') ? new URL(input.url as string).hostname : 'measured';
+  return JSON.stringify({
+    $schema: 'https://ui.shadcn.com/schema/registry-item.json',
+    name: `${host.replace(/[^a-z0-9]+/gi, '-')}-theme`,
+    type: 'registry:theme',
+    description: notes.join(' '),
+    cssVars: Object.fromEntries([['theme', fonts], ...blocks.map(({ name, vars }) => [name, vars] as const)]
+      .filter(([, vars]) => vars.length)
+      .map(([name, vars]) => [name, Object.fromEntries(vars as [string, string][])])),
+  }, null, 2) + '\n';
+}
+
+export function generateShadcnTheme(input: ShadcnInput, options: ShadcnOptions = {}): string {
+  const { blocks, slots, fonts, radius, notes } = measureTheme(input, options);
 
   const lines: string[] = [];
-  lines.push('/* shadcn/ui theme, measured from ' + (input.url ?? 'the page') + '.');
-  lines.push(' * Written by dembrandt' + (options.version ? ' ' + options.version : '') + '.');
-  lines.push(' * ' + observed.length + ' of ' + SHADCN_SLOTS.length + ' slots were observed on the page.');
-  if (missing.length) {
-    lines.push(' * Not observed, so left to shadcn defaults: ' + missing.join(', ') + '.');
-  }
-  if (hidden) lines.push(' * Left out, because the text cannot be read on it: background, foreground.');
+  lines.push('/* ' + notes.join('\n * '));
   lines.push(' */');
   lines.push('');
-  lines.push(selector + ' {');
-  for (const slot of written) lines.push('  --' + slot + ': ' + render(slots[slot] as string) + ';');
-  if (radius) lines.push('  --radius: ' + radius + ';');
-  lines.push('}');
-  lines.push('');
+  blocks.forEach(({ name, vars }, i) => {
+    lines.push((name === 'dark' ? '.dark' : ':root') + ' {');
+    for (const [slot, value] of [...vars, ...(i === 0 ? fonts : [])]) lines.push(`  --${slot}: ${value};`);
+    lines.push('}');
+    lines.push('');
+  });
 
   // Required under Tailwind v4: without it the file looks complete and does nothing.
   lines.push('@theme inline {');
-  for (const slot of written) lines.push('  --color-' + slot + ': var(--' + slot + ');');
+  for (const slot of slots) lines.push('  --color-' + slot + ': var(--' + slot + ');');
+  for (const [name] of fonts) lines.push(`  --${name}: var(--${name});`);
   if (radius) {
     // max() keeps the ladder valid on a small base: calc(1px - 4px) is a
     // negative radius, which the browser drops.

@@ -36,6 +36,9 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.52.0 — themes.light and themes.dark, only with --dark-mode: the colours of each theme by
+ *          shadcn/ui slot name, each read while that theme was on. No themes.dark when the
+ *          page looks the same in both. The other fields are unchanged.
  *  1.51.1 — no field changes. BEHAVIOR: once we click banners, a script that opens an address with
  *          empty or prefilled text fields in its query is often refused, and
  *          `window.open` opens no new window.
@@ -516,7 +519,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.51.1';
+export const SCHEMA_VERSION = '1.52.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';

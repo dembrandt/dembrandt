@@ -280,15 +280,19 @@ function buildFontFamilies(styles: TypographyStyleInput[]): ThemeEntry[] {
     if (!family || seen.has(family)) continue;
     seen.add(family);
 
-    const stack = [family, ...fallbackList(style.fallbacks)].map(quoteFamily).join(', ');
     entries.push({
       name: uniqueName(`--font-${slug(family)}`, usedNames),
-      value: stack,
+      value: fontStack(style),
       note: style.context,
     });
   }
 
   return entries;
+}
+
+export function fontStack(style: TypographyStyleInput): string {
+  const family = String(style.family ?? style.fontFamily ?? '').trim();
+  return family ? [family, ...fallbackList(style.fallbacks)].map(quoteFamily).join(', ') : '';
 }
 
 /** Per context, the first style with the value that context uses most. */
