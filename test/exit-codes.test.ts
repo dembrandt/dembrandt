@@ -34,6 +34,7 @@ test('a failed sync is distinguishable from a failed extraction', () => {
 const TIMEOUT_CASES: Array<[string, string]> = [
   ['Playwright timeout', 'Timeout 30000ms exceeded'],
   ['Chromium net error', 'page.goto: net::ERR_CONNECTION_REFUSED at https://x'],
+  ['Firefox net error', 'page.goto: NS_ERROR_CONNECTION_REFUSED'],
   ['connection refused', 'connect ECONNREFUSED 127.0.0.1:443'],
   ['socket timeout', 'request failed, reason: ETIMEDOUT'],
 ];
@@ -46,7 +47,7 @@ for (const [label, message] of TIMEOUT_CASES) {
   });
 }
 
-for (const message of ['getaddrinfo ENOTFOUND nope.invalid', 'page.goto: net::ERR_NAME_NOT_RESOLVED at https://nope.invalid/']) {
+for (const message of ['getaddrinfo ENOTFOUND nope.invalid', 'page.goto: net::ERR_NAME_NOT_RESOLVED at https://nope.invalid/', 'page.goto: NS_ERROR_UNKNOWN_HOST']) {
   test(`classifyError → a host that does not resolve is not retryable: ${message}`, () => {
     assert.deepEqual(classifyError(new Error(message)), { code: 'HOST_NOT_FOUND', exit: EXIT.RUNTIME });
   });
