@@ -140,8 +140,9 @@ export function readThemes(light: ShadcnInput, dark: ShadcnInput, lightCanvas: C
   if (day?.background && day.background === night?.background && (lightCanvas || darkCanvas)) {
     // A wrapper can have a fill in one theme only. In the other, body shows through.
     const body = (semantic: typeof day) => ({ background: semantic?.background ?? '', text: semantic?.text ?? '', ownText: false, words: semantic?.text ?? '' });
-    lightCanvas ??= body(day);
-    darkCanvas ??= body(night);
+    const [lit, dim] = [lightCanvas ?? body(day), darkCanvas ?? body(night)];
+    // Content added between the reads can also hide a wrapper, which would turn the themes around.
+    if ((luminance(dim.background) ?? 0) < (luminance(lit.background) ?? 1)) [lightCanvas, darkCanvas] = [lit, dim];
   }
   if (day?.background === night?.background && lightCanvas && darkCanvas && lightCanvas.background !== darkCanvas.background) {
     // The text colour that follows the theme: one the canvas sets itself, else of body, else the one most of its text has.
@@ -153,7 +154,7 @@ export function readThemes(light: ShadcnInput, dark: ShadcnInput, lightCanvas: C
   const themes = { light: collectShadcnSlots(light), dark: collectShadcnSlots(dark) };
   const changed = (slots: ShadcnSlot[]) => slots.filter((slot) => themes.light[slot] !== themes.dark[slot]).length;
   // One detail can change by itself between the two reads, as in a carousel.
-  const switched = changed(['background', 'foreground', 'primary']) > 0 || changed(['card', 'border', 'input', 'muted']) > 1;
+  const switched = changed(['background', 'foreground']) > 0 || changed(['card', 'border', 'input', 'muted']) > 1;
   return switched ? themes : { light: themes.light };
 }
 
@@ -173,7 +174,7 @@ function luminance(value: string): number | null {
   return hex ? relativeLuminance(hex) : null;
 }
 
-function unreadable({ background, foreground }: Partial<Record<ShadcnSlot, string>>): boolean {
+export function unreadable({ background, foreground }: Partial<Record<ShadcnSlot, string>>): boolean {
   const [text, page] = [foreground && overPage(foreground, background), background].map((value) => convertColor(value)?.hex);
   return (contrastRatio(text ?? '', page ?? '') ?? READABLE) < READABLE;
 }
