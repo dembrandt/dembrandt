@@ -271,7 +271,7 @@ function textStyles(result) {
       fontFamily: normalizeFontFamily(style.fontFamily ?? style.family),
       fontSize: oneDecimal(normalizeDimension(style.fontSize ?? style.size)),
       fontWeight: normalizeFontWeight(style.fontWeight ?? style.weight),
-      lineHeight: normalizeLineHeight(style.lineHeight),
+      lineHeight: normalizeLineHeight(style.lineHeight, style.size),
       letterSpacing: normalizeDimension(style.letterSpacing ?? style.spacing),
       fontFeature: normalizeFontFeature(style.fontFeatures ?? style.fontFeature),
     });
@@ -652,6 +652,7 @@ function buildMotionSection(result) {
   const lines = ['## Motion', `- **State change**: ${duration}${easing ? ` ${easing}` : ''}`];
   const all = list(result.motion?.durations).map(({ value }) => milliseconds(value)).filter(Boolean);
   if (all.length > 1) lines.push(`- **Durations on the page**: ${[...new Set(all)].sort((a, b) => parseInt(a) - parseInt(b)).slice(0, 6).join(', ')}`);
+  lines.push('- **Reduced motion**: not measured. Honor `prefers-reduced-motion` in what you build.');
   return lines.join('\n');
 }
 
@@ -897,11 +898,16 @@ function normalizeFontWeight(value) {
   return Number.isNaN(parsed) ? null : parsed;
 }
 
-function normalizeLineHeight(value) {
+function normalizeLineHeight(value, size) {
   if (value == null) return null;
   const raw = String(value).trim();
   const dimension = normalizeDimension(raw);
-  if (dimension) return dimension;
+  if (dimension) {
+    const inPx = (length) => parseFloat(length) * (length.endsWith('rem') ? 16 : 1);
+    const font = normalizeDimension(size);
+    if (dimension.endsWith('px') || dimension.endsWith('rem')) return font && !/\dem$/.test(font) && inPx(font) > 0 ? Math.round((inPx(dimension) / inPx(font)) * 100) / 100 : dimension;
+    return parseFloat(dimension);
+  }
   const parsed = parseFloat(raw);
   return Number.isNaN(parsed) ? null : parsed;
 }

@@ -556,3 +556,10 @@ test('text larger than 24px is named display, never body', () => {
   assert.match(output, /\n {2}body-md:\n {4}fontFamily: "Inter"\n {4}fontSize: "16px"/);
   assert.equal(output.match(/\n {2}body-/g)?.length, 1);
 });
+
+test('line height is a multiple of the font size, whatever unit it was read in', () => {
+  const styles = [['h1', '2rem', '40px'], ['p', '16px', '1.5rem'], ['button', '10px', '1.2em'], ['caption', '12px', '1.4']]
+    .map(([context, size, lineHeight]) => ({ context, family: 'Inter', size, lineHeight, weight: 400, count: 3 }));
+  const md = generateDesignMd({ url: 'https://example.test', typography: { styles } });
+  assert.deepEqual([...md.matchAll(/lineHeight: (.+)/g)].map(([, value]) => Number(value)).sort(), [1.2, 1.25, 1.4, 1.5]);
+});
