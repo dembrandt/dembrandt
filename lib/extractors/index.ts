@@ -20,7 +20,7 @@ import { extractWcagPairs, bindContrastToPalette } from './colors.js';
 import { SCHEMA_VERSION } from '../version.js';
 import { hslChroma } from '../colors.js';
 import { followPrimary, settlePrimary } from './primary.js';
-import { collectShadcnSlots, type Themes } from '../formatters/shadcn.js';
+import { readThemes, type Themes } from '../formatters/shadcn.js';
 
 const onPage = <T>(buttons: T[]): T[] => buttons.filter((button) => (button as { source?: string }).source !== 'frame');
 import { buildContextOptions, describeContext, parseCookies, parseHeader, parseScreenSize, DEFAULT_LOCALE } from './context-config.js';
@@ -46,7 +46,7 @@ import { extractCards, extractNavigation } from './surfaces.js';
 import { extractSections } from './sections.js';
 import { extractControls } from './controls.js';
 import { blockFormSubmits, watchForms } from './submit-guard.js';
-import { switchToDark } from './color-scheme.js';
+import { readCanvas, switchToDark } from './color-scheme.js';
 import { stayOnPage } from './stay-on-page.js';
 import type { Browser, Page } from 'playwright';
 import type { ExtractOptions, BrandingResult, Spinner, ExtractorError, WcagPair } from '../types.js';
@@ -1303,7 +1303,8 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     let themes: Themes | undefined;
     if (options.darkMode) {
       try {
-      const light = collectShadcnSlots({ colors, borders, components: { badges, inputs } });
+      const lightLook = { colors: { ...colors, semantic: { ...colors.semantic } }, borders, components: { badges, inputs } };
+      const lightCanvas = await readCanvas(page);
       spinner.start("Extracting dark mode colors...");
       await switchToDark(page, 3000 * timeoutMultiplier, 500 * timeoutMultiplier).finally(takeScreenshot);
 
@@ -1312,15 +1313,6 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       const darkModeLinks = await extractLinkStyles(page);
 
       settlePrimary(darkModeColors, onPage(darkModeButtons), colors.palette);
-      const dark = collectShadcnSlots({
-        colors: darkModeColors,
-        borders: await guardExtractor('borders', extractBorders(page), { combinations: [] }, extractorErrors),
-        components: {
-          badges: await guardExtractor('badges', extractBadgeStyles(page), { all: [], byVariant: {} }, extractorErrors),
-          inputs: await guardExtractor('inputs', extractInputStyles(page), [], extractorErrors),
-        },
-      });
-      const switched = (['background', 'foreground'] as const).some((slot) => light[slot] !== dark[slot]);
       const mergedPalette = [...colors.palette];
       darkModeColors.palette.forEach((darkColor) => {
         const isDuplicate = mergedPalette.some((c) => c.normalized === darkColor.normalized);
@@ -1339,7 +1331,17 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       sections.splice(0, sections.length, ...await guardExtractor('sections', extractSections(page), sections.slice(), extractorErrors));
       Object.assign(controls, await guardExtractor('controls', extractControls(page), controls, extractorErrors));
 
-      themes = switched ? { light, dark } : { light };
+      const darkCanvas = await readCanvas(page);
+      const darkLook = {
+        colors: darkModeColors,
+        borders: await guardExtractor('borders', extractBorders(page), { combinations: [] }, extractorErrors),
+        components: {
+          badges: await guardExtractor('badges', extractBadgeStyles(page), { all: [], byVariant: {} }, extractorErrors),
+          // Reading a field focuses it, which can open a menu over the rest.
+          inputs: await guardExtractor('inputs', extractInputStyles(page), [], extractorErrors),
+        },
+      };
+      themes = readThemes(lightLook, darkLook, lightCanvas, darkCanvas);
 
       spinner.stop();
       log(color.success(`  ✓ Dark mode: +${count(darkModeColors.palette.length, 'color')}`));

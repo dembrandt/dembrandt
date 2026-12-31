@@ -132,6 +132,19 @@ export function collectShadcnSlots(input: ShadcnInput): Partial<Record<ShadcnSlo
   return slots;
 }
 
+type Canvas = { background: string; text: string } | null;
+
+/** Both themes, or only light when the page looks the same in both. The canvas counts when only it changes its fill. */
+export function readThemes(light: ShadcnInput, dark: ShadcnInput, lightCanvas: Canvas, darkCanvas: Canvas): Themes {
+  const [day, night] = [light.colors?.semantic, dark.colors?.semantic];
+  if (day?.background === night?.background && lightCanvas && darkCanvas && lightCanvas.background !== darkCanvas.background) {
+    const on = (look: ShadcnInput, canvas: object) => collectShadcnSlots({ ...look, colors: { ...look.colors, semantic: { ...look.colors?.semantic, ...canvas } } as Colors });
+    return { light: on(light, lightCanvas), dark: on(dark, darkCanvas) };
+  }
+  const switched = day?.background !== night?.background || day?.text !== night?.text;
+  return { light: collectShadcnSlots(light), ...(switched ? { dark: collectShadcnSlots(dark) } : {}) };
+}
+
 /** A raised surface sits near the page in lightness; anything else puts white cards on a dark page. */
 function cardOf(surfaces: PaletteColor[], background?: string | null): PaletteColor | null {
   const candidates = surfaces.filter((s) => s.color && s.color !== background);
@@ -170,7 +183,11 @@ function borderColorOf(shorthand?: string): string | null {
 function fontsOf(input: ShadcnInput): [string, string][] {
   const styles = input.typography?.styles ?? [];
   return ([['font-sans', 'body', 'sans-serif'], ['font-mono', 'mono', 'monospace']] as const).flatMap(([slot, context, generic]) => {
-    const style = styles.find((s) => s.context === context);
+    // Styles arrive sorted by size, so the first is the largest, not the one the page uses most.
+    const uses = new Map<string, number>();
+    const own = styles.filter((s) => s.context === context && fontStack(s));
+    for (const s of own) uses.set(fontStack(s), (uses.get(fontStack(s)) ?? 0) + (Number(s.count) || 1));
+    const style = own.sort((a, b) => (uses.get(fontStack(b)) ?? 0) - (uses.get(fontStack(a)) ?? 0))[0];
     const stack = style && fontStack(style);
     return stack ? [[slot, `${stack}, ${generic}`] as [string, string]] : [];
   });
@@ -246,9 +263,11 @@ export function generateShadcnTheme(input: ShadcnInput, options: ShadcnOptions =
   lines.push('/* ' + notes.join('\n * '));
   lines.push(' */');
   lines.push('');
-  blocks.forEach(({ name, vars }, i) => {
+  // Fonts are the same in both themes, so a file with only .dark still names them for the whole page.
+  const written = fonts.length && blocks[0].name === 'dark' ? [{ name: 'light', vars: [] }, ...blocks] : blocks;
+  written.forEach(({ name, vars }) => {
     lines.push((name === 'dark' ? '.dark' : ':root') + ' {');
-    for (const [slot, value] of [...vars, ...(i === 0 ? fonts : [])]) lines.push(`  --${slot}: ${value};`);
+    for (const [slot, value] of [...vars, ...(name === 'light' ? fonts : [])]) lines.push(`  --${slot}: ${value};`);
     lines.push('}');
     lines.push('');
   });

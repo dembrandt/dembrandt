@@ -6,6 +6,7 @@ import { chromium, type Browser } from 'playwright';
 import { extractBranding } from '../lib/extractors/index.js';
 import { mergeResults } from '../lib/merger.js';
 import { convertColor } from '../lib/colors.js';
+import type { Themes } from '../lib/formatters/shadcn.js';
 
 const spinner = { text: '', start() { return this; }, stop() { return this; }, succeed() { return this; }, fail() { return this; }, warn() { return this; }, info() { return this; } };
 const page = (dark: string) => `<!doctype html><title>x</title>
@@ -14,11 +15,17 @@ body{margin:0;background:var(--bg);color:var(--ink)}
 section,input{border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:20px}</style>
 <main>${'<section><p>Enough text to count as content on this page.</p></section>'.repeat(6)}<input type="text" placeholder="Name"></main>`;
 const DARK = '@media (prefers-color-scheme:dark){:root{--bg:#101010;--ink:#eeeeee;--line:#444444}}';
+const WRAPPER = `<!doctype html><title>x</title><style>body{margin:0} #app{min-height:100vh;background:#ffffff;color:#111111} @media (prefers-color-scheme:dark){#app{background:#101010;color:#eeeeee}}</style>
+<div id="app"><main>${'<section style="padding:40px"><p>Enough text to count as content on this page.</p></section>'.repeat(6)}</main></div>`;
+const INHERITED = WRAPPER.replace('body{margin:0}', ':root{color-scheme:light dark} body{margin:0}').replace(/;color:#(111111|eeeeee)/g, '');
+const FOCUS = `<!doctype html><title>x</title><style>body{margin:0;background:#ffffff;color:#111111} section{height:500px} input{border:1px solid #cccccc}
+@media (prefers-color-scheme:dark){body{background:#101010;color:#eeeeee} input{border-color:#444444}}</style>
+<main><section><h1>First</h1><p>Enough text to count as content on this page.</p><input type="text" placeholder="Name" onfocus="if (matchMedia('(prefers-color-scheme:dark)').matches) document.querySelectorAll('section').forEach((s) => { s.style.backgroundColor = '#ff00ff'; })"></section><section><h2>Second</h2><p>More text on this page.</p></section></main>`;
 let server: Server;
 let browser: Browser;
 
 before(async () => {
-  server = createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }).end(page(req.url === '/plain' ? '' : DARK)); });
+  server = createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }).end({ '/wrapper': WRAPPER, '/inherited': INHERITED, '/focus': FOCUS }[req.url ?? ''] ?? page(req.url === '/plain' ? '' : DARK)); });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   browser = await chromium.launch();
 });
@@ -37,17 +44,43 @@ test('a page that ignores dark mode has no dark theme', { timeout: 180_000 }, as
   assert.deepEqual(Object.keys((await run('/plain')).themes), ['light']);
 });
 
-test('a crawl keeps both themes, and the dark one takes the primary the crawl elects', () => {
-  const themes = { light: { primary: '#aa0000' }, dark: { primary: '#aa0000', border: '#444444' } };
-  const site = (primary: string, rule: string) => ({
-    url: 'https://example.test/', components: {}, colors: {
-      semantic: { primary }, semanticEvidence: { primary: { rule } }, cssVariables: {},
-      palette: [{ color: primary, normalized: primary, count: 9, onColor: '#ffffff', confidence: 'high' }],
-    },
-  });
-  const merged = mergeResults([{ ...site('#aa0000', 'palette-fallback'), themes }, site('#0044cc', 'main-button'), site('#0044cc', 'main-button'), site('#0044cc', 'main-button')]);
-  assert.equal(merged.colors.semantic.primary, '#0044cc');
-  assert.equal(merged.themes.dark.primary, '#0044cc');
-  assert.equal(merged.themes.dark.border, '#444444');
-  assert.equal(merged.themes.light.primary, '#aa0000');
+test('a dark theme painted on a wrapper is found, although body stays white', { timeout: 180_000 }, async () => {
+  const { themes } = await run('/wrapper');
+  assert.deepEqual([themes.light.background, themes.light.foreground, themes.dark?.background, themes.dark?.foreground].map(hex), ['#ffffff', '#111111', '#101010', '#eeeeee']);
+});
+
+test('a see-through body takes its fill from the wrapper, also when the text colour of body follows the theme', { timeout: 180_000 }, async () => {
+  const { themes } = await run('/inherited');
+  assert.deepEqual([themes.light.background, themes.dark?.background, themes.dark?.foreground].map(hex), ['#ffffff', '#101010', '#ffffff']);
+});
+
+test('the dark run reads the page before it focuses a field', { timeout: 180_000 }, async () => {
+  const { components, themes } = await run('/focus');
+  assert.deepEqual(components.sections.map((s) => hex(s.backgroundColor)), ['#101010', '#101010']);
+  assert.equal(hex(themes.dark?.input), '#444444');
+});
+
+const crawled = (primary: string, themes?: Themes, rule = 'main-button') => ({
+  url: 'https://example.test/', components: {}, ...(themes ? { themes } : {}), colors: {
+    semantic: { primary }, semanticEvidence: { primary: { rule } }, cssVariables: {},
+    palette: [{ color: primary, normalized: primary, count: 9, onColor: '#ffffff', confidence: 'high' }],
+  },
+});
+
+test('a crawl gives both themes the primary of one page that has the elected colour', () => {
+  const inner = () => crawled('#66aaff', { light: { primary: '#0044cc' }, dark: { primary: '#66aaff' } });
+  const merged = mergeResults([crawled('#aa0000', { light: { primary: '#aa0000' }, dark: { primary: '#ff5555', border: '#444444' } }, 'palette-fallback'), inner(), inner(), inner()]);
+  assert.equal(merged.colors.semantic.primary, '#66aaff');
+  assert.deepEqual(merged.themes, { light: { primary: '#0044cc' }, dark: { primary: '#66aaff', border: '#444444' } });
+});
+
+test('a crawl of a site without a dark theme writes the elected primary, not the homepage one', () => {
+  const inner = () => crawled('#0044cc', { light: { primary: '#0044cc', 'primary-foreground': '#ffffff' } });
+  const merged = mergeResults([crawled('#aa0000', { light: { primary: '#aa0000', background: '#ffffff' } }, 'palette-fallback'), inner(), inner(), inner()]);
+  assert.deepEqual(merged.themes, { light: { background: '#ffffff', primary: '#0044cc', 'primary-foreground': '#ffffff' } });
+});
+
+test('a slot found only on an inner page is kept with the text colour measured on it', () => {
+  const home = { light: { primary: '#0044cc', card: '#fafafa' } }, inner = { light: { primary: '#0044cc', card: '#eeeeee', 'card-foreground': '#222222', input: '#cccccc', muted: '#f0f0f0', 'muted-foreground': '#666666' } };
+  assert.deepEqual(mergeResults([crawled('#0044cc', home), crawled('#0044cc', inner)]).themes?.light, { card: '#fafafa', primary: '#0044cc', muted: '#f0f0f0', 'muted-foreground': '#666666', input: '#cccccc' });
 });

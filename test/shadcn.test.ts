@@ -158,6 +158,18 @@ test('the fonts are the text font and the code font, not the headline font', () 
   assert.doesNotMatch(generateShadcnTheme(DARK_PAGE), /--font-/);
 });
 
+test('the text font is the one most text uses, not the largest', () => {
+  const styles = [{ context: 'body', family: 'Quote Serif', size: '32px', count: 2 }, { context: 'body', family: 'Inter', size: '18px', count: 5 }, { context: 'body', family: 'Inter', size: '14px', count: 40 }];
+  assert.match(generateShadcnTheme({ typography: { styles } } as never), /--font-sans: Inter, sans-serif;/);
+});
+
+test('a dark-only file names the fonts for the whole page', () => {
+  const css = generateShadcnTheme({ ...(DARK_PAGE as ShadcnInput), ...FONTS }, { dark: true });
+  const [root, dark] = [':root', '.dark'].map((at) => css.split(`\n${at} {`)[1].split('}')[0]);
+  assert.match(root, /^\s*--font-sans: [^\n]*\n\s*--font-mono: [^\n]*\n$/);
+  assert.doesNotMatch(dark, /--font/);
+});
+
 test('the registry item carries the same values as the css', () => {
   const page = { ...(DARK_PAGE as ShadcnInput), ...FONTS };
   const css = generateShadcnTheme(page);
