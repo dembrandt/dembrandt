@@ -26,10 +26,10 @@ export type ErrorCode = "NAVIGATION_TIMEOUT" | "HOST_NOT_FOUND" | "PAGE_BLOCKED"
 export function classifyError(err: unknown): { code: ErrorCode; exit: number } {
   if ((err as { code?: unknown })?.code === "PAGE_BLOCKED") return { code: "PAGE_BLOCKED", exit: EXIT.RUNTIME };
   const m = String((err as { message?: unknown })?.message ?? "");
-  if (/ENOTFOUND|ERR_NAME_NOT_RESOLVED/i.test(m)) {
+  if (/ENOTFOUND|ERR_NAME_NOT_RESOLVED|NS_ERROR_UNKNOWN_HOST/i.test(m)) {
     return { code: "HOST_NOT_FOUND", exit: EXIT.RUNTIME };
   }
-  if (/Timeout|net::ERR_|ECONNREFUSED|ETIMEDOUT/i.test(m)) {
+  if (/Timeout|net::ERR_|NS_ERROR_|ECONNREFUSED|ETIMEDOUT/i.test(m)) {
     return { code: "NAVIGATION_TIMEOUT", exit: EXIT.TIMEOUT };
   }
   return { code: "EXTRACTION_FAILED", exit: EXIT.RUNTIME };
