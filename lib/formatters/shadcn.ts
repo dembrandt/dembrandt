@@ -137,6 +137,12 @@ export type Canvas = { background: string; text: string; ownText: boolean; words
 /** Both themes, or only light when the page looks the same in both. The canvas counts when only it changes its fill. */
 export function readThemes(light: ShadcnInput, dark: ShadcnInput, lightCanvas: Canvas, darkCanvas: Canvas): Themes {
   const [day, night] = [light.colors?.semantic, dark.colors?.semantic];
+  if (day?.background && day.background === night?.background && (lightCanvas || darkCanvas)) {
+    // A wrapper can have a fill in one theme only. In the other, body shows through.
+    const body = (semantic: typeof day) => ({ background: semantic?.background ?? '', text: semantic?.text ?? '', ownText: false, words: semantic?.text ?? '' });
+    lightCanvas ??= body(day);
+    darkCanvas ??= body(night);
+  }
   if (day?.background === night?.background && lightCanvas && darkCanvas && lightCanvas.background !== darkCanvas.background) {
     // The text colour that follows the theme: one the canvas sets itself, else of body, else the one most of its text has.
     const own = lightCanvas.ownText || darkCanvas.ownText;
@@ -147,7 +153,7 @@ export function readThemes(light: ShadcnInput, dark: ShadcnInput, lightCanvas: C
   const themes = { light: collectShadcnSlots(light), dark: collectShadcnSlots(dark) };
   const changed = (slots: ShadcnSlot[]) => slots.filter((slot) => themes.light[slot] !== themes.dark[slot]).length;
   // One detail can change by itself between the two reads, as in a carousel.
-  const switched = changed(['background', 'foreground']) > 0 || changed(['card', 'border', 'input', 'muted']) > 1;
+  const switched = changed(['background', 'foreground', 'primary']) > 0 || changed(['card', 'border', 'input', 'muted']) > 1;
   return switched ? themes : { light: themes.light };
 }
 
@@ -204,6 +210,9 @@ function fontsOf(input: ShadcnInput): [string, string][] {
 
 function measureBlock(slots: ThemeSlots, format: string) {
   const hidden = unreadable(slots);
+  // shadcn writes muted text straight on the page, not only on the muted fill it was measured on.
+  const faint = !hidden && Boolean(slots['muted-foreground']) && unreadable({ background: slots.background, foreground: slots['muted-foreground'] });
+  const left: ShadcnSlot[] = hidden ? ['background', 'foreground'] : faint ? ['muted', 'muted-foreground'] : [];
   const page = hidden ? undefined : slots.background;
 
   const render = (measured: string): string => {
@@ -218,11 +227,12 @@ function measureBlock(slots: ThemeSlots, format: string) {
   const observed = SHADCN_SLOTS.filter((slot) => slots[slot]);
   const missing = SHADCN_SLOTS.filter((slot) => !slots[slot]);
   const vars = observed
-    .filter((slot) => !hidden || (slot !== 'background' && slot !== 'foreground'))
+    .filter((slot) => !left.includes(slot))
     .map((slot): [string, string] => [slot, render(slots[slot] as string)]);
   const notes = [`${observed.length} of ${SHADCN_SLOTS.length} slots were observed on the page.`];
   if (missing.length) notes.push(`Not observed, so left to shadcn defaults: ${missing.join(', ')}.`);
   if (hidden) notes.push('Left out, because the text cannot be read on it: background, foreground.');
+  if (faint) notes.push('Left out, because the text cannot be read on the page: muted, muted-foreground.');
   return { vars, notes };
 }
 

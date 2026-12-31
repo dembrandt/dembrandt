@@ -216,3 +216,13 @@ test('a page without a dark theme gets no .dark block, and the file says so', ()
   assert.doesNotMatch(css, /^\.dark/m);
   assert.match(css, /looks the same in dark mode/);
 });
+
+test('a badge whose text cannot be read on the page gives no muted pair, since shadcn puts muted text there', () => {
+  const css = (color: string) => generateShadcnTheme({
+    colors: { semantic: { background: '#ffffff', text: '#111111' }, palette: [] },
+    components: { badges: { all: [{ backgroundColor: '#0c7bb3', color }] } },
+  } as never);
+  assert.doesNotMatch(css('#ffffff'), /--(color-)?muted/);
+  assert.match(css('#ffffff'), /cannot be read on the page: muted, muted-foreground/);
+  assert.match(css('#666666'), /--muted-foreground: /);
+});
