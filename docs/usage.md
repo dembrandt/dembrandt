@@ -119,6 +119,13 @@ dembrandt dembrandt.com --dtcg
 
 The DTCG format is an industry-standard JSON schema that can be consumed by design tools and token transformation libraries like [Style Dictionary](https://styledictionary.com).
 
+Style Dictionary's own iOS and Android groups multiply pixels by 16. Copy [this config](style-dictionary.config.mjs) next to the export, saved as `tokens.json`, to build CSS, Swift and Compose with the measured values:
+
+```bash
+npm i -D style-dictionary
+npx style-dictionary build --config style-dictionary.config.mjs
+```
+
 ## DESIGN.md
 
 Use `--design-md` to generate a [DESIGN.md](https://stitch.withgoogle.com/docs/design-md) file, a plain-text design system document readable by AI agents. The export follows Google's DESIGN.md draft format: YAML design tokens in front matter plus ordered Markdown guidance sections.

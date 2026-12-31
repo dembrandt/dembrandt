@@ -37,3 +37,6 @@ npm-debug.log*
 .tailwind-compile-*
 # scratch projects from test/terrazzo-build.test.ts
 .terrazzo-build-*
+
+# scratch projects from test/style-dictionary-build.test.ts
+.style-dictionary-build-*
