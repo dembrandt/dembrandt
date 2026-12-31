@@ -130,6 +130,8 @@ dembrandt dembrandt.com --design-md
 
 DESIGN.md reports only what Dembrandt observed on the source site. Exact values (colors, typography, spacing, radii, shadows) live in the YAML front matter when available, and the Markdown body adds human-readable context. Sections with no extracted evidence are omitted rather than filled with invented defaults. For example, the elevation section is dropped when the site uses no box-shadow tokens.
 
+Add `--dark-mode` to get the colors of each theme too, under `colors.light` and `colors.dark`. Outside those groups, `primary`, `surface` and the other roles hold the dark values.
+
 ## Tailwind theme
 
 Use `--tailwind` to write a Tailwind v4 `@theme` block you can drop into a new project's CSS entry point.

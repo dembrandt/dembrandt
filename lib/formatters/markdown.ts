@@ -8,6 +8,7 @@ import { count } from '../plural.js';
 import { parseCssColor } from '../color-parse.js';
 import { convertColor, deltaE, passesAA } from '../colors.js';
 import type { SemanticEvidence, WcagPair } from '../types.js';
+import type { ShadcnSlot } from './shadcn.js';
 import { renderableHeight } from '../extractors/control-box.js';
 import { mostUsed, mostUsedBreakpoints, uniformRadius } from './tailwind.js';
 
@@ -52,12 +53,13 @@ export function generateDesignMd(extraction: any, options: { version?: string } 
   const spacingTokens = buildSpacingTokens(result);
   const roundedTokens = buildRoundedTokens(result);
   const componentTokens = buildComponentTokens(result, colorRoles, roundedTokens, typographyTokens);
+  const themes = buildThemeColors(result);
   const colors = { ...colorRoles, ...nameOtherColors(result, colorRoles, componentTokens) };
 
   const frontMatter = compactObject({
     name,
     description: `Design tokens extracted from ${result.url ?? domain}`,
-    colors: hasKeys(colors) ? colors : null,
+    colors: hasKeys(colors) || themes ? { ...colors, ...themes } : null,
     typography: hasKeys(typographyTokens) ? typographyTokens : null,
     spacing: hasKeys(spacingTokens) ? spacingTokens : null,
     rounded: hasKeys(roundedTokens) ? roundedTokens : null,
@@ -68,7 +70,7 @@ export function generateDesignMd(extraction: any, options: { version?: string } 
   const sections = [
     '# Design System',
     buildOverviewSection(domain, result),
-    hasKeys(colors) || result.colors?.semanticEvidence?.primary ? buildColorsSection(result, colorRoles, colors, result.colors?.semanticEvidence, gradedPairs(result), Number(result.wcagUngraded) || 0) : null,
+    hasKeys(colors) || result.colors?.semanticEvidence?.primary ? buildColorsSection(result, colorRoles, colors, result.colors?.semanticEvidence, gradedPairs(result), Number(result.wcagUngraded) || 0, themes) : null,
     hasKeys(typographyTokens) ? buildTypographySection(result, typographyTokens) : null,
     hasLayoutEvidence(result, spacingTokens) ? buildLayoutSection(result, spacingTokens) : null,
     hasElevationEvidence(result) ? buildElevationSection(result) : null,
@@ -189,6 +191,23 @@ function buildColorRoles(result) {
     'on-surface': roles['on-surface'] ?? roles.text,
     error: roles.error,
   }) ?? {};
+}
+
+type ThemeColors = Record<'light' | 'dark', Record<string, string>>;
+
+const THEME_ROLES: [ShadcnSlot, string][] = [
+  ['background', 'surface'], ['foreground', 'on-surface'], ['card', 'surface-container'], ['card-foreground', 'on-surface-container'],
+  ['primary', 'primary'], ['primary-foreground', 'on-primary'], ['secondary', 'secondary'], ['secondary-foreground', 'on-secondary'],
+  ['accent', 'tertiary'], ['accent-foreground', 'on-tertiary'], ['border', 'outline'],
+];
+
+/** The colours of each theme under their own group, when the run measured both. */
+function buildThemeColors(result): ThemeColors | null {
+  const { light, dark } = result.themes ?? {};
+  if (!light || !dark) return null;
+  const group = (slots) => compactObject(Object.fromEntries(THEME_ROLES.map(([slot, role]) => [role, hexWithAlpha(slots[slot])])));
+  const themes = { light: group(light), dark: group(dark) };
+  return themes.light && themes.dark ? themes : null;
 }
 
 const HUES: [number, string][] = [[15, 'red'], [45, 'orange'], [70, 'yellow'], [165, 'green'], [200, 'cyan'], [255, 'blue'], [290, 'purple'], [345, 'pink'], [360, 'red']];
@@ -510,7 +529,7 @@ function gradedPairs(result): WcagPair[] {
     .filter((pair) => isHex(pair.fg) && isHex(pair.bg) && Number.isFinite(pair.ratio) && pair.state !== 'disabled');
 }
 
-function buildColorsSection(result, colorRoles, colors, evidence?: Record<string, SemanticEvidence>, pairs?: WcagPair[], ungraded = 0) {
+function buildColorsSection(result, colorRoles, colors, evidence?: Record<string, SemanticEvidence>, pairs?: WcagPair[], ungraded = 0, themes: ThemeColors | null = null) {
   const lines = ['## Colors'];
   for (const [role, hex] of (Object.entries(colorRoles) as any[])) {
     const ev = evidence?.[role];
@@ -525,6 +544,9 @@ function buildColorsSection(result, colorRoles, colors, evidence?: Record<string
     const entry = palette.get(hex);
     const tokens = (Array.isArray(entry?.tokens) ? entry.tokens : []).filter((token) => /^--[\w-]{1,60}$/.test(token)).slice(0, 2).join(', ');
     lines.push(`- **${titleize(key)}** (${hex}): ${entry ? `${count(Number(entry.count) || 0, 'use')}${entry.pageCount > 1 ? ` on ${Number(entry.pageCount)} pages` : ''}${tokens ? `, declared as ${tokens}` : ''}` : 'measured on a component'}.`);
+  }
+  for (const [name, group] of Object.entries(themes ?? {})) {
+    lines.push(`- **${titleize(name)} theme**: ${Object.entries(group).map(([role, hex]) => `${role} ${hex}`).join(', ')}. Tokens under \`colors.${name}\`.`);
   }
   const refused = evidence?.primary?.decision === 'refused' ? evidence.primary : null;
   if (refused && !colorRoles.primary) {

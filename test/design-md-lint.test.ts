@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { lint } from '@google/design.md/linter';
 import { generateDesignMd, DESIGN_MD_TARGET_SPEC } from '../lib/formatters/markdown.js';
 
@@ -21,6 +25,8 @@ import { generateDesignMd, DESIGN_MD_TARGET_SPEC } from '../lib/formatters/markd
  * the emitter is known to satisfy; tools/design-md-check.mjs watches for a
  * newer one.
  */
+
+const SPEC_CLI = fileURLToPath(new URL('./index.js', import.meta.resolve('@google/design.md')));
 
 function sample(overrides: Record<string, unknown> = {}) {
   return {
@@ -133,4 +139,21 @@ test('a see-through button keeps its alpha instead of turning solid', () => {
   assert.match(md, /backgroundColor: "#FFFFFF0D"/);
   assert.match(md, /background #FFFFFF0D, text #FFFFFF,/);
   assert.deepEqual(errorsIn(md), []);
+});
+
+test('a run that measured both themes groups their colours, and the spec tool exports both', () => {
+  const themes = {
+    light: { background: '#ffffff', foreground: 'lab(0 0 0)', primary: '#1a73e8' },
+    dark: { background: '#101010', foreground: '#eeeeee', primary: '#8ab4f8', border: 'rgba(255, 255, 255, 0.1)' },
+  };
+  const md = generateDesignMd(sample({ themes }));
+  assert.deepEqual(errorsIn(md), []);
+  assert.match(md, /\n {2}dark:\n {4}surface: "#101010"\n {4}on-surface: "#EEEEEE"\n {4}primary: "#8AB4F8"\n {4}outline: "#FFFFFF1A"\n/);
+  assert.match(md, /- \*\*Light theme\*\*: surface #FFFFFF, on-surface #000000, primary #1A73E8\. Tokens under `colors\.light`\./);
+  const dir = mkdtempSync(join(tmpdir(), 'design-md-'));
+  writeFileSync(join(dir, 'DESIGN.md'), md);
+  const css = execFileSync(process.execPath, [SPEC_CLI, 'export', '--format', 'css-vars', join(dir, 'DESIGN.md')], { encoding: 'utf8' });
+  rmSync(dir, { recursive: true });
+  assert.match(css, /--color-dark-surface: #101010/i);
+  assert.doesNotMatch(generateDesignMd(sample({ themes: { light: themes.light } })), /\n {2}(light|dark):/);
 });
