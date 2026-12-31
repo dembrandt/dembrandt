@@ -126,6 +126,14 @@ npm i -D style-dictionary
 npx style-dictionary build --config style-dictionary.config.mjs
 ```
 
+Tokens Studio for Figma reads colors and sizes as text. [This script](tokens-studio.mjs) rewrites the export for it:
+
+```bash
+node tokens-studio.mjs tokens.json > tokens-studio.json
+```
+
+In the plugin, choose `Load and export > Load from file/folder > Choose file`. The import replaces the tokens the plugin has now.
+
 ## DESIGN.md
 
 Use `--design-md` to generate a [DESIGN.md](https://stitch.withgoogle.com/docs/design-md) file, a plain-text design system document readable by AI agents. The export follows Google's DESIGN.md draft format: YAML design tokens in front matter plus ordered Markdown guidance sections.
