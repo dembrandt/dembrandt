@@ -24,8 +24,9 @@ export type ErrorCode = "NAVIGATION_TIMEOUT" | "HOST_NOT_FOUND" | "PAGE_BLOCKED"
  * `err.code` and `err.message`, so a bare string or a malformed error never throws.
  */
 export function classifyError(err: unknown): { code: ErrorCode; exit: number } {
-  if ((err as { code?: unknown })?.code === "PAGE_BLOCKED") return { code: "PAGE_BLOCKED", exit: EXIT.RUNTIME };
-  const m = String((err as { message?: unknown })?.message ?? "");
+  const code = (err as { code?: unknown })?.code;
+  if (code === "PAGE_BLOCKED") return { code: "PAGE_BLOCKED", exit: EXIT.RUNTIME };
+  const m = `${String(code ?? "")} ${String((err as { message?: unknown })?.message ?? "")}`;
   if (/ENOTFOUND|ERR_NAME_NOT_RESOLVED/i.test(m)) {
     return { code: "HOST_NOT_FOUND", exit: EXIT.RUNTIME };
   }
