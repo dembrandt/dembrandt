@@ -17,7 +17,8 @@ section,input{border:1px solid var(--line);background:var(--bg);color:var(--ink)
 const DARK = '@media (prefers-color-scheme:dark){:root{--bg:#101010;--ink:#eeeeee;--line:#444444}}';
 const WRAPPER = `<!doctype html><title>x</title><style>body{margin:0} #app{min-height:100vh;background:#ffffff;color:#111111} @media (prefers-color-scheme:dark){#app{background:#101010;color:#eeeeee}}</style>
 <div id="app"><main>${'<section style="padding:40px"><p>Enough text to count as content on this page.</p></section>'.repeat(6)}</main></div>`;
-const INHERITED = WRAPPER.replace('body{margin:0}', ':root{color-scheme:light dark} body{margin:0}').replace(/;color:#(111111|eeeeee)/g, '');
+const INHERITED = WRAPPER.replace('body{margin:0}', ':root{color-scheme:light dark} body{margin:0} p{color:#777777}').replace(/;color:#(111111|eeeeee)/g, '');
+const CHILDREN = WRAPPER.replace(/;color:#(111111|eeeeee)/g, ';--ink:#$1').replace('body{margin:0}', 'body{margin:0} p{color:var(--ink)}');
 const FOCUS = `<!doctype html><title>x</title><style>body{margin:0;background:#ffffff;color:#111111} section{height:500px} input{border:1px solid #cccccc}
 @media (prefers-color-scheme:dark){body{background:#101010;color:#eeeeee} input{border-color:#444444}}</style>
 <main><section><h1>First</h1><p>Enough text to count as content on this page.</p><input type="text" placeholder="Name" onfocus="if (matchMedia('(prefers-color-scheme:dark)').matches) document.querySelectorAll('section').forEach((s) => { s.style.backgroundColor = '#ff00ff'; })"></section><section><h2>Second</h2><p>More text on this page.</p></section></main>`;
@@ -25,7 +26,7 @@ let server: Server;
 let browser: Browser;
 
 before(async () => {
-  server = createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }).end({ '/wrapper': WRAPPER, '/inherited': INHERITED, '/focus': FOCUS }[req.url ?? ''] ?? page(req.url === '/plain' ? '' : DARK)); });
+  server = createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }).end({ '/wrapper': WRAPPER, '/inherited': INHERITED, '/children': CHILDREN, '/focus': FOCUS, '/plain': page(''), '/parts': page('@media (prefers-color-scheme:dark){:root{--line:#444444}}') }[req.url ?? ''] ?? page(DARK)); });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   browser = await chromium.launch();
 });
@@ -51,7 +52,17 @@ test('a dark theme painted on a wrapper is found, although body stays white', { 
 
 test('a see-through body takes its fill from the wrapper, also when the text colour of body follows the theme', { timeout: 180_000 }, async () => {
   const { themes } = await run('/inherited');
-  assert.deepEqual([themes.light.background, themes.dark?.background, themes.dark?.foreground].map(hex), ['#ffffff', '#101010', '#ffffff']);
+  assert.deepEqual([themes.light.foreground, themes.light.background, themes.dark?.background, themes.dark?.foreground].map(hex), ['#000000', '#ffffff', '#101010', '#ffffff']);
+});
+
+test('the text colour is the one most text on the wrapper has', { timeout: 180_000 }, async () => {
+  const { themes } = await run('/children');
+  assert.deepEqual([themes.light.foreground, themes.dark?.background, themes.dark?.foreground].map(hex), ['#111111', '#101010', '#eeeeee']);
+});
+
+test('a dark mode that changes only the sections and borders is a theme', { timeout: 180_000 }, async () => {
+  const { themes } = await run('/parts');
+  assert.deepEqual([themes.light.border, themes.dark?.border].map(hex), ['#cccccc', '#444444']);
 });
 
 test('the dark run reads the page before it focuses a field', { timeout: 180_000 }, async () => {
@@ -83,4 +94,9 @@ test('a crawl of a site without a dark theme writes the elected primary, not the
 test('a slot found only on an inner page is kept with the text colour measured on it', () => {
   const home = { light: { primary: '#0044cc', card: '#fafafa' } }, inner = { light: { primary: '#0044cc', card: '#eeeeee', 'card-foreground': '#222222', input: '#cccccc', muted: '#f0f0f0', 'muted-foreground': '#666666' } };
   assert.deepEqual(mergeResults([crawled('#0044cc', home), crawled('#0044cc', inner)]).themes?.light, { card: '#fafafa', primary: '#0044cc', muted: '#f0f0f0', 'muted-foreground': '#666666', input: '#cccccc' });
+});
+
+test('a crawl never writes a primary into a theme where no page had one', () => {
+  const only = () => crawled('#0044cc', { light: { primary: '#0044cc' }, dark: { background: '#101010' } });
+  assert.deepEqual(mergeResults([only(), only()]).themes?.dark, { background: '#101010' });
 });

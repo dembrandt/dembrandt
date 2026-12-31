@@ -163,6 +163,12 @@ test('the text font is the one most text uses, not the largest', () => {
   assert.match(generateShadcnTheme({ typography: { styles } } as never), /--font-sans: Inter, sans-serif;/);
 });
 
+test('a serif text font falls back to a serif', () => {
+  const css = (family: string) => generateShadcnTheme({ typography: { styles: [{ context: 'body', family }] } } as never);
+  assert.match(css('Georgia'), /--font-sans: Georgia, serif;/);
+  assert.match(css('PT Sans Serif'), /--font-sans: "PT Sans Serif", sans-serif;/);
+});
+
 test('a dark-only file names the fonts for the whole page', () => {
   const css = generateShadcnTheme({ ...(DARK_PAGE as ShadcnInput), ...FONTS }, { dark: true });
   const [root, dark] = [':root', '.dark'].map((at) => css.split(`\n${at} {`)[1].split('}')[0]);

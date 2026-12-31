@@ -132,17 +132,20 @@ export function collectShadcnSlots(input: ShadcnInput): Partial<Record<ShadcnSlo
   return slots;
 }
 
-type Canvas = { background: string; text: string } | null;
+export type Canvas = { background: string; text: string; words: string } | null;
 
 /** Both themes, or only light when the page looks the same in both. The canvas counts when only it changes its fill. */
 export function readThemes(light: ShadcnInput, dark: ShadcnInput, lightCanvas: Canvas, darkCanvas: Canvas): Themes {
   const [day, night] = [light.colors?.semantic, dark.colors?.semantic];
   if (day?.background === night?.background && lightCanvas && darkCanvas && lightCanvas.background !== darkCanvas.background) {
-    const on = (look: ShadcnInput, canvas: object) => collectShadcnSlots({ ...look, colors: { ...look.colors, semantic: { ...look.colors?.semantic, ...canvas } } as Colors });
-    return { light: on(light, lightCanvas), dark: on(dark, darkCanvas) };
+    // The text colour that follows the theme: of body, else of the canvas, else the one most of its text has.
+    const [byDay, byNight] = [day?.text, lightCanvas.text, lightCanvas.words].map((text, i) => [text, [night?.text, darkCanvas.text, darkCanvas.words][i]]).find(([a, b]) => a !== b) ?? [day?.text, night?.text];
+    const on = (look: ShadcnInput, background: string, text?: string | null) => collectShadcnSlots({ ...look, colors: { ...look.colors, semantic: { ...look.colors?.semantic, background, text } } as Colors });
+    return { light: on(light, lightCanvas.background, byDay), dark: on(dark, darkCanvas.background, byNight) };
   }
-  const switched = day?.background !== night?.background || day?.text !== night?.text;
-  return { light: collectShadcnSlots(light), ...(switched ? { dark: collectShadcnSlots(dark) } : {}) };
+  const themes = { light: collectShadcnSlots(light), dark: collectShadcnSlots(dark) };
+  const switched = (['background', 'foreground', 'card', 'border', 'input', 'muted'] as const).some((slot) => themes.light[slot] !== themes.dark[slot]);
+  return switched ? themes : { light: themes.light };
 }
 
 /** A raised surface sits near the page in lightness; anything else puts white cards on a dark page. */
@@ -179,6 +182,8 @@ function borderColorOf(shorthand?: string): string | null {
   return /(rgba?\([^)]*\)|#[0-9a-f]{3,8})/i.exec(shorthand)?.[1] ?? null;
 }
 
+const SERIF = /(?<!sans[- ]?)serif|georgia|times|garamond|palatino|cambria|baskerville|didot|bodoni|merriweather|playfair/i;
+
 /** The extractor names the page's main text 'body' and its code font 'mono'. */
 function fontsOf(input: ShadcnInput): [string, string][] {
   const styles = input.typography?.styles ?? [];
@@ -189,7 +194,8 @@ function fontsOf(input: ShadcnInput): [string, string][] {
     for (const s of own) uses.set(fontStack(s), (uses.get(fontStack(s)) ?? 0) + (Number(s.count) || 1));
     const style = own.sort((a, b) => (uses.get(fontStack(b)) ?? 0) - (uses.get(fontStack(a)) ?? 0))[0];
     const stack = style && fontStack(style);
-    return stack ? [[slot, `${stack}, ${generic}`] as [string, string]] : [];
+    // The extractor drops the generic family, so a serif is told by its name.
+    return stack ? [[slot, `${stack}, ${slot === 'font-sans' && SERIF.test(stack) ? 'serif' : generic}`] as [string, string]] : [];
   });
 }
 
