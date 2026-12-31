@@ -8,7 +8,7 @@ import { styleDictionary } from './helpers/style-dictionary-build.js';
 const PAGE = {
   url: 'https://example.test/',
   colors: { semantic: { primary: '#ff0000' }, palette: [{ color: 'rgba(0, 0, 0, 0.5)', confidence: 'high', count: 4 }] },
-  typography: { styles: [{ family: 'Open Sans', size: '1.5rem', weight: 400, lineHeight: '1.5', letterSpacing: '0.2px', context: 'body', count: 40 }] },
+  typography: { styles: [{ family: 'Open Sans', size: '1.5rem', weight: 400, lineHeight: '1.5', letterSpacing: '-0.135px', context: 'body', count: 40 }] },
   spacing: { commonValues: [{ px: '8px', count: 20 }] },
   shadows: [{ shadow: '0px 1px 2px 0px rgba(0, 0, 0, 0.1), 0px 4px 8px 0px rgba(0, 0, 0, 0.2)', confidence: 'high' }],
 } as never;
@@ -17,8 +17,8 @@ let built: ReturnType<typeof styleDictionary>;
 before(() => { built = styleDictionary(toDtcgTokens(PAGE)); });
 const has = (file: keyof typeof built, lines: string[]) => { for (const line of lines) assert.ok(built[file].includes(line), `${line}\n\n${built[file]}`); };
 
-test('CSS keeps the letter spacing of a text style and both layers of a shadow', () => {
-  has('css', ['--color-semantic-primary: #ff0000;', '--spacing-spacing-1: 8px;', "--typography-style-text-body-font-family: 'Open Sans';", '--typography-style-text-body-letter-spacing: 0.2px;', '--shadow-shadow-1-1-blur: 2px;', '--shadow-shadow-1-2-blur: 8px;']);
+test('CSS keeps the letter spacing of a text style, and a shadow stays one usable value', () => {
+  has('css', ['--color-semantic-primary: #ff0000;', '--spacing-spacing-1: 8px;', "--typography-style-text-body-font-family: 'Open Sans';", '--typography-style-text-body-letter-spacing: -0.135px;', '--shadow-shadow-1: 0px 1px 2px 0px rgb(0% 0% 0% / 0.1), 0px 4px 8px 0px rgb(0% 0% 0% / 0.2);']);
 });
 
 test('iOS gets pixels as points, not multiplied by 16', () => {
@@ -26,7 +26,7 @@ test('iOS gets pixels as points, not multiplied by 16', () => {
 });
 
 test('Android gets dp for sizes and sp for text', () => {
-  has('kotlin', ['spacingSpacing1 = 8.dp', 'typographyStyleTextBodyFontSize = 24.sp', 'typographyStyleTextBodyLetterSpacing = 0.2.sp', 'colorSemanticPrimary = Color(0xffff0000)', 'shadowShadow12Blur = 8.dp']);
+  has('kotlin', ['spacingSpacing1 = 8.dp', 'typographyStyleTextBodyFontSize = 24.sp', 'typographyStyleTextBodyLetterSpacing = -0.135.sp', 'colorSemanticPrimary = Color(0xffff0000)', 'shadowShadow12Blur = 8.dp']);
 });
 
 test('no platform prints an object for a stored extraction', () => {

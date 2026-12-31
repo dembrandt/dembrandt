@@ -119,20 +119,20 @@ dembrandt dembrandt.com --dtcg
 
 The DTCG format is an industry-standard JSON schema that can be consumed by design tools and token transformation libraries like [Style Dictionary](https://styledictionary.com).
 
-Style Dictionary's own iOS and Android groups multiply pixels by 16. Copy [this config](style-dictionary.config.mjs) next to the export, saved as `tokens.json`, to build CSS, Swift and Compose with the measured values:
+Style Dictionary's own iOS and Android groups multiply pixels by 16. Copy [this config](style-dictionary.config.mjs) next to the export, saved as `tokens.json`, to build CSS, Swift and Compose with the measured values. Style Dictionary 5 needs Node.js 22:
 
 ```bash
 npm i -D style-dictionary
 npx style-dictionary build --config style-dictionary.config.mjs
 ```
 
-Tokens Studio for Figma reads colors and sizes as text. [This script](tokens-studio.mjs) rewrites the export for it:
+Tokens Studio for Figma reads colors and sizes as text. [This script](tokens-studio.mjs) rewrites the export for it, and rounds a font weight such as 510 to the nearest one the plugin knows:
 
 ```bash
 node tokens-studio.mjs tokens.json > tokens-studio.json
 ```
 
-In the plugin, choose `Load and export > Load from file/folder > Choose file`. The import replaces the tokens the plugin has now.
+In the plugin, choose `Load and export > Load from file/folder > Choose file`. The import replaces the tokens the plugin has now. Then turn the `dembrandt` set on, because new sets arrive switched off.
 
 ## DESIGN.md
 
