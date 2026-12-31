@@ -27,7 +27,8 @@ export function readCanvas(page: Page): Promise<Canvas> {
       const { color } = getComputedStyle(el);
       letters.set(color, (letters.get(color) ?? 0) + length);
     }
-    return { background: best.background, text, words: [...letters].reduce((most, each) => (each[1] > most[1] ? each : most))[0] };
+    const ownText = text !== getComputedStyle(best.el.parentElement!).color;
+    return { background: best.background, text, ownText, words: [...letters].reduce((most, each) => (each[1] > most[1] ? each : most))[0] };
   });
 }
 

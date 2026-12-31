@@ -132,19 +132,22 @@ export function collectShadcnSlots(input: ShadcnInput): Partial<Record<ShadcnSlo
   return slots;
 }
 
-export type Canvas = { background: string; text: string; words: string } | null;
+export type Canvas = { background: string; text: string; ownText: boolean; words: string } | null;
 
 /** Both themes, or only light when the page looks the same in both. The canvas counts when only it changes its fill. */
 export function readThemes(light: ShadcnInput, dark: ShadcnInput, lightCanvas: Canvas, darkCanvas: Canvas): Themes {
   const [day, night] = [light.colors?.semantic, dark.colors?.semantic];
   if (day?.background === night?.background && lightCanvas && darkCanvas && lightCanvas.background !== darkCanvas.background) {
-    // The text colour that follows the theme: of body, else of the canvas, else the one most of its text has.
-    const [byDay, byNight] = [day?.text, lightCanvas.text, lightCanvas.words].map((text, i) => [text, [night?.text, darkCanvas.text, darkCanvas.words][i]]).find(([a, b]) => a !== b) ?? [day?.text, night?.text];
+    // The text colour that follows the theme: one the canvas sets itself, else of body, else the one most of its text has.
+    const own = lightCanvas.ownText || darkCanvas.ownText;
+    const [byDay, byNight] = [...(own ? [[lightCanvas.text, darkCanvas.text]] : []), [day?.text, night?.text], [lightCanvas.text, darkCanvas.text], [lightCanvas.words, darkCanvas.words]].find(([a, b]) => a !== b) ?? [day?.text, night?.text];
     const on = (look: ShadcnInput, background: string, text?: string | null) => collectShadcnSlots({ ...look, colors: { ...look.colors, semantic: { ...look.colors?.semantic, background, text } } as Colors });
     return { light: on(light, lightCanvas.background, byDay), dark: on(dark, darkCanvas.background, byNight) };
   }
   const themes = { light: collectShadcnSlots(light), dark: collectShadcnSlots(dark) };
-  const switched = (['background', 'foreground', 'card', 'border', 'input', 'muted'] as const).some((slot) => themes.light[slot] !== themes.dark[slot]);
+  const changed = (slots: ShadcnSlot[]) => slots.filter((slot) => themes.light[slot] !== themes.dark[slot]).length;
+  // One detail can change by itself between the two reads, as in a carousel.
+  const switched = changed(['background', 'foreground']) > 0 || changed(['card', 'border', 'input', 'muted']) > 1;
   return switched ? themes : { light: themes.light };
 }
 

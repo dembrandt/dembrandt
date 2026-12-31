@@ -19,6 +19,8 @@ const WRAPPER = `<!doctype html><title>x</title><style>body{margin:0} #app{min-h
 <div id="app"><main>${'<section style="padding:40px"><p>Enough text to count as content on this page.</p></section>'.repeat(6)}</main></div>`;
 const INHERITED = WRAPPER.replace('body{margin:0}', ':root{color-scheme:light dark} body{margin:0} p{color:#777777}').replace(/;color:#(111111|eeeeee)/g, '');
 const CHILDREN = WRAPPER.replace(/;color:#(111111|eeeeee)/g, ';--ink:#$1').replace('body{margin:0}', 'body{margin:0} p{color:var(--ink)}');
+const OWN_TEXT = WRAPPER.replace('body{margin:0}', ':root{color-scheme:light dark} body{margin:0}').replace('#111111', '#222244').replace('#eeeeee', '#ddddaa');
+const CAROUSEL = page('').replace('</main>', `<div id="slides"></div></main><script>let i=0;const draw=()=>{slides.innerHTML=('<div style="padding:30px;border:1px solid '+['#cc0000','#00aa00','#0000cc','#aa00aa','#00aaaa'][i++%5]+'">Slide text</div>').repeat(20)};draw();setInterval(draw,1500)</script>`);
 const FOCUS = `<!doctype html><title>x</title><style>body{margin:0;background:#ffffff;color:#111111} section{height:500px} input{border:1px solid #cccccc}
 @media (prefers-color-scheme:dark){body{background:#101010;color:#eeeeee} input{border-color:#444444}}</style>
 <main><section><h1>First</h1><p>Enough text to count as content on this page.</p><input type="text" placeholder="Name" onfocus="if (matchMedia('(prefers-color-scheme:dark)').matches) document.querySelectorAll('section').forEach((s) => { s.style.backgroundColor = '#ff00ff'; })"></section><section><h2>Second</h2><p>More text on this page.</p></section></main>`;
@@ -26,7 +28,7 @@ let server: Server;
 let browser: Browser;
 
 before(async () => {
-  server = createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }).end({ '/wrapper': WRAPPER, '/inherited': INHERITED, '/children': CHILDREN, '/focus': FOCUS, '/plain': page(''), '/parts': page('@media (prefers-color-scheme:dark){:root{--line:#444444}}') }[req.url ?? ''] ?? page(DARK)); });
+  server = createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }).end({ '/wrapper': WRAPPER, '/inherited': INHERITED, '/children': CHILDREN, '/focus': FOCUS, '/own-text': OWN_TEXT, '/carousel': CAROUSEL, '/plain': page(''), '/parts': page('@media (prefers-color-scheme:dark){:root{--line:#444444}}') }[req.url ?? ''] ?? page(DARK)); });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   browser = await chromium.launch();
 });
@@ -58,6 +60,15 @@ test('a see-through body takes its fill from the wrapper, also when the text col
 test('the text colour is the one most text on the wrapper has', { timeout: 180_000 }, async () => {
   const { themes } = await run('/children');
   assert.deepEqual([themes.light.foreground, themes.dark?.background, themes.dark?.foreground].map(hex), ['#111111', '#101010', '#eeeeee']);
+});
+
+test('a wrapper that sets its own text colour wins over the default one of body', { timeout: 180_000 }, async () => {
+  const { themes } = await run('/own-text');
+  assert.deepEqual([themes.light.foreground, themes.dark?.foreground].map(hex), ['#222244', '#ddddaa']);
+});
+
+test('a page whose slides change colour by themselves has no dark theme', { timeout: 180_000 }, async () => {
+  assert.deepEqual(Object.keys((await run('/carousel')).themes), ['light']);
 });
 
 test('a dark mode that changes only the sections and borders is a theme', { timeout: 180_000 }, async () => {
