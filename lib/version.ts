@@ -39,6 +39,8 @@
  *  1.52.0 — themes.light and themes.dark, only with --dark-mode: the colours of each theme by
  *          shadcn/ui slot name, each read while that theme was on. No themes.dark when the
  *          page looks the same in both. The other fields are unchanged.
+ *  1.51.2 — no field changes. BEHAVIOR: when `main` holds fewer than two sections, `components.sections`
+ *          is read from the whole page. It was empty on such pages. A list found in `main` is as before.
  *  1.51.1 — no field changes. BEHAVIOR: once we click banners, a script that opens an address with
  *          empty or prefilled text fields in its query is often refused, and
  *          `window.open` opens no new window.
