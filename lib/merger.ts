@@ -625,7 +625,7 @@ function mergeThemes(results, colors): Themes | undefined {
     const pages: ThemeSlots[] = results.map((r) => r.themes?.[name]).filter(Boolean);
     for (const slot of SHADCN_SLOTS.filter((each) => !each.endsWith('-foreground'))) {
       const found = pages.filter((page) => page[slot]);
-      const legible = slot === 'muted' ? found.find((page) => !unreadable({ background: slots.background, foreground: page['muted-foreground'] })) : undefined;
+      const legible = slot === 'muted' ? found.find((page) => page['muted-foreground'] && !unreadable({ background: slots.background, foreground: page['muted-foreground'] })) : undefined;
       const from = slot === 'primary' && voter ? voter.themes[name] : legible ?? found[0];
       // A colour and the text on it are one measurement.
       for (const key of [slot, slot === 'background' ? 'foreground' : `${slot}-foreground`] as ShadcnSlot[]) if (from?.[key]) slots[key] = from[key];

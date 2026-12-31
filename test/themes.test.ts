@@ -134,4 +134,5 @@ test('a crawl takes muted text from the first page where it can be read', () => 
   const light = (...pages: ReturnType<typeof themed>[]) => mergeResults(pages).themes?.light;
   assert.deepEqual(light(themed('#0c7bb3', '#ffffff'), themed('#f0f0f0', '#666666')), { background: '#ffffff', muted: '#f0f0f0', 'muted-foreground': '#666666' });
   assert.equal(light(themed('#0c7bb3', '#ffffff'), themed('#0c7bb3', '#ffffff'))?.muted, '#0c7bb3');
+  assert.equal(light(themed('#0c7bb3', '#ffffff'), themed('#f0f0f0', ''))?.muted, '#0c7bb3');
 });
