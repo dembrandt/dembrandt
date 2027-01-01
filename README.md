@@ -197,12 +197,13 @@ Load extractions, track token drift, and compare snapshots. **[dembrandt.com/app
 
 ## Limitations
 
-- Dark mode requires `--dark-mode` flag (not automatically detected)
-- Hover and focus states come from real interaction on a sample of elements; states that need a pointer path or a timer are missed
-- Canvas/WebGL-rendered sites cannot be analyzed (no DOM to read)
-- JavaScript-heavy sites require hydration time (8s initial + 4s stabilization)
-- Some dynamically-loaded content may be missed
-- Default viewport is 1920x1080 (use `--mobile` for 390x844 mobile viewport)
+- Reads rendered pages, not Figma files or screenshots.
+- Returns tokens and component styles, not the site's source code.
+- Roles like "primary" are inferred. Check them before you build on them.
+- One page at 1920x1080 by default. Add `--crawl`, `--mobile` or `--dark-mode` for more.
+- Canvas and WebGL content cannot be read.
+- Hover and focus states come from a sample of elements.
+- Late-loading content can be missed. Try `--slow`.
 
 ## Intended Use
 
