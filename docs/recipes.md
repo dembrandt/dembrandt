@@ -26,10 +26,15 @@ dembrandt dembrandt.com --crawl 10 --sitemap --save-output
 dembrandt dembrandt.com --json-only | grep -i "border-radius"
 ```
 
-**Export for Tailwind**: get spacing and color values into your config
+**Export for Tailwind v4**: write the measured values as a theme file
 ```bash
-dembrandt dembrandt.com --dtcg --save-output
-# Use the .tokens.json with Style Dictionary to generate tailwind.config.js
+dembrandt dembrandt.com --tailwind ./theme.css
+```
+
+**Export for shadcn/ui**: write a theme and install it in your project
+```bash
+dembrandt dembrandt.com --shadcn ./theme.json
+npx shadcn add ./theme.json
 ```
 
 **Export for Tokens Studio / Figma**

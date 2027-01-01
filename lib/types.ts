@@ -2,6 +2,7 @@ import type { CoverageSummary, TokenScope } from './coverage.js';
 import type { ConformanceReport } from './token-conformance.js';
 import type { ContextDescription } from './extractors/context-config.js';
 import type { ReadinessPhase } from './readiness.js';
+import type { Themes } from './formatters/shadcn.js';
 /**
  * Shared types for dembrandt extraction output and CLI options.
  * These were JSDoc @typedefs; promoted to real exported interfaces so the rest
@@ -694,6 +695,8 @@ export interface BrandingResult {
   breakpoints: Breakpoint[];
   iconSystem: IconSystem[];
   frameworks: Framework[];
+  /** Only with --dark-mode. No `dark` when the page looks the same in both. 1.52+ */
+  themes?: Themes;
   wcag?: WcagPair[];
   /** Texts on a picture or a wide gradient, which have no single background to grade against. 1.40+ */
   wcagUngraded?: number;

@@ -1,3 +1,5 @@
+import { pageAddress } from './page-address.js';
+
 /**
  * Single source of truth for dembrandt output versioning.
  *
@@ -36,6 +38,10 @@
 /**
  * dembrandt output contract version. Bump per the policy documented above.
  *
+ *  1.52.0 — themes.light and themes.dark, only with --dark-mode: the colours of each theme by
+ *          shadcn/ui slot name, each read while that theme was on. No themes.dark when the
+ *          page looks the same in both. No other field is added or removed.
+ *          BEHAVIOR: exports show the page address without its query, fragment or login.
  *  1.51.2 — no field changes. BEHAVIOR: when `main` holds fewer than two sections, `components.sections`
  *          is read from the whole page. It was empty on such pages. A list found in `main` is as before.
  *  1.51.1 — no field changes. BEHAVIOR: once we click banners, a script that opens an address with
@@ -518,7 +524,7 @@
  *          normalizeExtraction().
  *  1.0.0 — baselined on the 0.16.0 shape.
  */
-export const SCHEMA_VERSION = '1.51.2';
+export const SCHEMA_VERSION = '1.52.0';
 
 /** W3C DTCG spec revision the `--dtcg` export targets. */
 export const DTCG_SPEC_VERSION = '2025.10';
@@ -580,7 +586,7 @@ export function buildDembrandtProvenance(result: ExtractionLike = {}): Dembrandt
     specVersion: DTCG_SPEC_VERSION,
     generator: 'dembrandt',
     source: {
-      url: result?.url ?? null,
+      url: result?.url ? pageAddress(result.url) : null,
       domain: domainOf(result?.url),
     },
     extractedAt: result?.extractedAt ?? null,

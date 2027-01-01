@@ -181,6 +181,9 @@ test('the emitters an agent can reach match the ones the CLI writes', async () =
   assert.match(shadcn.content[0].text, /@theme inline/, 'the mapping block is what makes the file work');
   assert.match(shadcn.content[0].text, /--primary:/);
 
+  const registry = await call('export_shadcn', { result: extraction, format: 'registry' });
+  assert.equal(JSON.parse(registry.content[0].text).type, 'registry:theme');
+
   const tailwind = await call('export_tailwind', { result: extraction });
   assert.notEqual(tailwind.isError, true, `export_tailwind errored: ${JSON.stringify(tailwind)}`);
   assert.match(tailwind.content[0].text, /@theme/);

@@ -24,7 +24,7 @@ import { validateTokensObject } from "./lib/dtcg/validate.js";
 import { contrastRatio, isLargeScale, wcagVerdict } from "./lib/colors.js";
 import { generateDesignMd } from "./lib/formatters/markdown.js";
 import { generateTailwindTheme } from "./lib/formatters/tailwind.js";
-import { generateShadcnTheme } from "./lib/formatters/shadcn.js";
+import { generateShadcnRegistryItem, generateShadcnTheme } from "./lib/formatters/shadcn.js";
 import { mergeResults } from "./lib/merger.js";
 import { additionalPages, cookieFilePolicyError, crawledPageOptions, discoveryBudget, extractOptions, isMultiPage, launchArgs } from "./lib/mcp/options.js";
 import type { Extraction, ExtractionRequest } from "./lib/mcp/options.js";
@@ -556,13 +556,13 @@ async function main() {
 
   tool(
     "export_shadcn",
-    "Render a shadcn/ui theme from a dembrandt extraction: the :root block and the @theme inline mapping Tailwind v4 needs. A slot is written only where the page supplied a value, and the rest are named in the file header and left at shadcn's own defaults, so no slot is filled with an invented value that reads as measured. Pure and synchronous, no browser. Takes either an inline extraction or the job_id of a completed one.",
-    { result: extract, job_id: sourceJob },
+    "Render a shadcn/ui theme from a dembrandt extraction: the :root block, a .dark block when the run was made with darkMode and the page has a dark theme, and the @theme inline mapping Tailwind v4 needs. A slot is written only where the page supplied a value, and the rest are named in the file header and left at shadcn's own defaults, so no slot is filled with an invented value that reads as measured. Set format to registry for a JSON file that `npx shadcn add ./theme.json` installs. Pure and synchronous, no browser. Takes either an inline extraction or the job_id of a completed one.",
+    { result: extract, job_id: sourceJob, format: z.enum(["css", "registry"]).optional().describe("css (default) or registry, the JSON that npx shadcn add installs") },
     READS_LOCAL,
-    ({ result, job_id }) => {
+    ({ result, job_id, format }) => {
       const source = resolveExtraction(result, job_id, "result", completedRuns);
       if (!source.ok) return errorResult(source.error);
-      return { content: [{ type: "text", text: generateShadcnTheme(source.value, { version }) }] };
+      return { content: [{ type: "text", text: (format === "registry" ? generateShadcnRegistryItem : generateShadcnTheme)(source.value, { version }) }] };
     },
   );
 

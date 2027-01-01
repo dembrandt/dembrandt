@@ -12,6 +12,7 @@
  * `tailwind.config.js` emitter would be a second serialization of the same data
  * and is deliberately not written until someone asks for it.
  */
+import { pageAddress } from '../page-address.js';
 import { shadowDepth, splitShadowLayers } from '../shadow-parse.js';
 import { convertColor, deltaE } from '../colors.js';
 import { spacingBase } from '../normalize.js';
@@ -151,7 +152,7 @@ function renderSection(section: ThemeSection): string {
 }
 
 function buildHeader(result: TailwindThemeInput, version?: string): string {
-  const source = result.url ?? 'an unknown page';
+  const source = result.url ? pageAddress(result.url) : 'an unknown page';
   const stamp = result.extractedAt ? ` on ${result.extractedAt}` : '';
 
   return [
@@ -280,15 +281,19 @@ function buildFontFamilies(styles: TypographyStyleInput[]): ThemeEntry[] {
     if (!family || seen.has(family)) continue;
     seen.add(family);
 
-    const stack = [family, ...fallbackList(style.fallbacks)].map(quoteFamily).join(', ');
     entries.push({
       name: uniqueName(`--font-${slug(family)}`, usedNames),
-      value: stack,
+      value: fontStack(style),
       note: style.context,
     });
   }
 
   return entries;
+}
+
+export function fontStack(style: TypographyStyleInput): string {
+  const family = String(style.family ?? style.fontFamily ?? '').trim();
+  return family ? [family, ...fallbackList(style.fallbacks)].map(quoteFamily).join(', ') : '';
 }
 
 /** Per context, the first style with the value that context uses most. */

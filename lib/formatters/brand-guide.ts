@@ -6,6 +6,7 @@
  * in any runtime (Vercel, edge, browser). PDF rendering lives in pdf.ts.
  */
 
+import { pageAddress } from '../page-address.js';
 import { convertColor, hexToRgb } from '../colors.js';
 
 function hex(colorString) {
@@ -955,12 +956,12 @@ ${(() => {
 
   // Redirected to a different URL than what was asked for (locale/region redirects
   // are common on large multi-market sites and otherwise invisible in the guide).
-  const redirected = meta.requestedUrl && data.url && meta.requestedUrl !== data.url;
+  const redirected = meta.requestedUrl && data.url && pageAddress(meta.requestedUrl) !== pageAddress(data.url);
   const crawlNote = meta.crawl && typeof meta.crawl.pagesFound === 'number' && meta.crawl.technique
     ? `${meta.crawl.pagesFound} page${meta.crawl.pagesFound === 1 ? '' : 's'} analyzed via ${escapeHtml(meta.crawl.technique)}${meta.crawl.pagesRequested ? ` (${meta.crawl.pagesRequested} requested)` : ''}`
     : '';
   const provenanceLines = [
-    redirected ? `Requested ${escapeHtml(meta.requestedUrl)}, redirected to ${escapeHtml(data.url)}` : '',
+    redirected ? `Requested ${escapeHtml(pageAddress(meta.requestedUrl))}, redirected to ${escapeHtml(pageAddress(data.url))}` : '',
     crawlNote,
     Array.isArray(meta.timeouts) && meta.timeouts.length
       ? `${meta.timeouts.length} timeout${meta.timeouts.length === 1 ? '' : 's'} during extraction: ${escapeHtml(meta.timeouts.join(', '))} — some values may be incomplete`

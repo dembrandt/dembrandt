@@ -19,7 +19,7 @@ import { toDtcgTokens } from "./lib/formatters/dtcg.js";
 import { generatePDF } from "./lib/formatters/pdf.js";
 import { generateDesignMd } from "./lib/formatters/markdown.js";
 import { generateTailwindTheme } from "./lib/formatters/tailwind.js";
-import { generateShadcnTheme } from "./lib/formatters/shadcn.js";
+import { generateShadcnRegistryItem, generateShadcnTheme } from "./lib/formatters/shadcn.js";
 import { generateHtmlReport } from "./lib/formatters/html.js";
 import { resolveCompare } from "./lib/compare.js";
 import { emitDriftAnnotations, conformanceAnnotations, detectCiSystem } from "./lib/ci-annotations.js";
@@ -83,7 +83,7 @@ program
   .option("--brand-guide", "Export a brand guide PDF")
   .option("--design-md", "Export a DESIGN.md file")
   .option("--tailwind [path]", "Write a Tailwind v4 @theme CSS file with the observed values only (default: output/<domain>/theme.css)")
-  .option("--shadcn [path]", "Write a shadcn/ui theme block, observed slots only (default: output/<domain>/shadcn.css)")
+  .option("--shadcn [path]", "Write a shadcn/ui theme, observed slots only (default: output/<domain>/shadcn.css). A path ending in .json writes a file for `npx shadcn add`")
   .option("--html [path]", "Write a self-contained HTML report (default: output/<domain>/<timestamp>.html)")
   .option("--compare <baseline>", "Drift-compare against a baseline JSON file. Exits 1 on drift, 2 if the baseline cannot be read.")
   .option("--tokens <path>", "Check every rendered colour, radius and font size against a W3C Design Tokens file; repeat for several files (light and dark sets, several packages)", (v: string, all: string[] = []) => [...all, v])
@@ -643,7 +643,7 @@ program
       };
 
       writeEmitter(opts.shadcn, "shadcn.css", "shadcn theme", "--shadcn", () =>
-        generateShadcnTheme(result, { version }));
+        (String(opts.shadcn).endsWith(".json") ? generateShadcnRegistryItem : generateShadcnTheme)(result, { version }));
 
       writeEmitter(opts.tailwind, "theme.css", "Tailwind theme", "--tailwind", () =>
         generateTailwindTheme(result, { version }));

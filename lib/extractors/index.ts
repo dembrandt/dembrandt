@@ -20,6 +20,7 @@ import { extractWcagPairs, bindContrastToPalette } from './colors.js';
 import { SCHEMA_VERSION } from '../version.js';
 import { hslChroma } from '../colors.js';
 import { followPrimary, settlePrimary } from './primary.js';
+import { readThemes, type Themes } from '../formatters/shadcn.js';
 
 const onPage = <T>(buttons: T[]): T[] => buttons.filter((button) => (button as { source?: string }).source !== 'frame');
 import { buildContextOptions, describeContext, parseCookies, parseHeader, parseScreenSize, DEFAULT_LOCALE } from './context-config.js';
@@ -45,7 +46,7 @@ import { extractCards, extractNavigation } from './surfaces.js';
 import { extractSections } from './sections.js';
 import { extractControls } from './controls.js';
 import { blockFormSubmits, watchForms } from './submit-guard.js';
-import { switchToDark } from './color-scheme.js';
+import { readCanvas, switchToDark } from './color-scheme.js';
 import { stayOnPage } from './stay-on-page.js';
 import type { Browser, Page } from 'playwright';
 import type { ExtractOptions, BrandingResult, Spinner, ExtractorError, WcagPair } from '../types.js';
@@ -1299,8 +1300,11 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     } catch (e) { spinner.stop(); degraded.push('component-states'); log(color.warning('  ! States: failed (continuing)')); }
 
     // Dark mode
+    let themes: Themes | undefined;
     if (options.darkMode) {
       try {
+      const lightLook = { colors: { ...colors, semantic: { ...colors.semantic } }, borders, components: { badges, inputs } };
+      const lightCanvas = await readCanvas(page);
       spinner.start("Extracting dark mode colors...");
       await switchToDark(page, 3000 * timeoutMultiplier, 500 * timeoutMultiplier).finally(takeScreenshot);
 
@@ -1326,6 +1330,17 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       links.push(...darkModeLinks.map((link) => ({ ...link, source: "dark-mode" })));
       sections.splice(0, sections.length, ...await guardExtractor('sections', extractSections(page), sections.slice(), extractorErrors));
       Object.assign(controls, await guardExtractor('controls', extractControls(page), controls, extractorErrors));
+
+      const darkCanvas = await readCanvas(page);
+      const darkLook = {
+        colors: darkModeColors,
+        borders: await guardExtractor('borders', extractBorders(page), { combinations: [] }, extractorErrors),
+        components: {
+          badges: await guardExtractor('badges', extractBadgeStyles(page), { all: [], byVariant: {} }, extractorErrors),
+          inputs: await guardExtractor('inputs', extractInputStyles(page), [], extractorErrors),
+        },
+      };
+      themes = readThemes(lightLook, darkLook, lightCanvas, darkCanvas);
 
       spinner.stop();
       log(color.success(`  ✓ Dark mode: +${count(darkModeColors.palette.length, 'color')}`));
@@ -1612,6 +1627,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       breakpoints,
       iconSystem,
       frameworks,
+      ...(themes ? { themes } : {}),
       ...(options.wcag ? { wcag } : {}),
       ...(ungraded ? { wcagUngraded: ungraded } : {}),
       ...(options.voice ? { voice: voiceResult.voice, ...(voiceResult.voiceSkipped ? { voiceSkipped: voiceResult.voiceSkipped } : {}) } : {}),
