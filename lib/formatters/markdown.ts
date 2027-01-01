@@ -1,3 +1,4 @@
+import { pageAddress } from '../page-address.js';
 import { count } from '../plural.js';
 /**
  * DESIGN.md generator
@@ -58,7 +59,7 @@ export function generateDesignMd(extraction: any, options: { version?: string } 
 
   const frontMatter = compactObject({
     name,
-    description: `Design tokens extracted from ${result.url ?? domain}`,
+    description: `Design tokens extracted from ${result.url ? pageAddress(result.url) : domain}`,
     colors: hasKeys(colors) || themes ? { ...colors, ...themes } : null,
     typography: hasKeys(typographyTokens) ? typographyTokens : null,
     spacing: hasKeys(spacingTokens) ? spacingTokens : null,
@@ -201,7 +202,6 @@ const THEME_ROLES: [ShadcnSlot, string][] = [
   ['accent', 'tertiary'], ['accent-foreground', 'on-tertiary'], ['border', 'outline'],
 ];
 
-/** The colours of each theme under their own group, when the run measured both. */
 function buildThemeColors(result): ThemeColors | null {
   const { light, dark } = result.themes ?? {};
   if (!light || !dark) return null;

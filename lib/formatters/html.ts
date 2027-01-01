@@ -11,6 +11,7 @@
  * is the rendered view only — the machine-readable form is `--json-only`.
  */
 
+import { pageAddress } from "../page-address.js";
 import type {
   BrandingResult,
   PaletteColor,
@@ -864,7 +865,7 @@ export function generateHtmlReport(result: BrandingResult, options: HtmlReportOp
 </head>
 <body>
 <input type="checkbox" id="theme" class="tt">
-<div class="topbar"><span class="bm">${LOGO}</span><span class="u">${esc(result.url)}</span><span class="meta">${esc(result.extractedAt)}${version ? " · v" + esc(version) : ""}</span><label for="theme" class="ttl" title="Toggle light / dark"></label></div>
+<div class="topbar"><span class="bm">${LOGO}</span><span class="u">${esc(pageAddress(result.url))}</span><span class="meta">${esc(result.extractedAt)}${version ? " · v" + esc(version) : ""}</span><label for="theme" class="ttl" title="Toggle light / dark"></label></div>
 <div class="wrap">
 ${gauges}
 ${summaryCounts(result)}

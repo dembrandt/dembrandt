@@ -1337,7 +1337,6 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         borders: await guardExtractor('borders', extractBorders(page), { combinations: [] }, extractorErrors),
         components: {
           badges: await guardExtractor('badges', extractBadgeStyles(page), { all: [], byVariant: {} }, extractorErrors),
-          // Reading a field focuses it, which can open a menu over the rest.
           inputs: await guardExtractor('inputs', extractInputStyles(page), [], extractorErrors),
         },
       };

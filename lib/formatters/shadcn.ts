@@ -3,6 +3,7 @@
  * an omitted slot keeps shadcn's own default rather than an invention that
  * reads as measured once it is in the file.
  */
+import { pageAddress } from '../page-address.js';
 import { parseCssColor } from '../color-parse.js';
 import { contrastRatio, convertColor, relativeLuminance } from '../colors.js';
 import type { Colors, CssState, PaletteColor } from '../types.js';
@@ -134,18 +135,14 @@ export function collectShadcnSlots(input: ShadcnInput): Partial<Record<ShadcnSlo
 
 export type Canvas = { background: string; text: string; ownText: boolean; words: string } | null;
 
-/** Both themes, or only light when the page looks the same in both. The canvas counts when only it changes its fill. */
 export function readThemes(light: ShadcnInput, dark: ShadcnInput, lightCanvas: Canvas, darkCanvas: Canvas): Themes {
   const [day, night] = [light.colors?.semantic, dark.colors?.semantic];
   if (day?.background && day.background === night?.background && (lightCanvas || darkCanvas)) {
-    // A wrapper can have a fill in one theme only. In the other, body shows through.
     const body = (semantic: typeof day) => ({ background: semantic?.background ?? '', text: semantic?.text ?? '', ownText: false, words: semantic?.text ?? '' });
     const [lit, dim] = [lightCanvas ?? body(day), darkCanvas ?? body(night)];
-    // Content added between the reads can also hide a wrapper, which would turn the themes around.
     if ((luminance(dim.background) ?? 0) < (luminance(lit.background) ?? 1)) [lightCanvas, darkCanvas] = [lit, dim];
   }
   if (day?.background === night?.background && lightCanvas && darkCanvas && lightCanvas.background !== darkCanvas.background) {
-    // The text colour that follows the theme: one the canvas sets itself, else of body, else the one most of its text has.
     const own = lightCanvas.ownText || darkCanvas.ownText;
     const [byDay, byNight] = [...(own ? [[lightCanvas.text, darkCanvas.text]] : []), [day?.text, night?.text], [lightCanvas.text, darkCanvas.text], [lightCanvas.words, darkCanvas.words]].find(([a, b]) => a !== b) ?? [day?.text, night?.text];
     const on = (look: ShadcnInput, background: string, text?: string | null) => collectShadcnSlots({ ...look, colors: { ...look.colors, semantic: { ...look.colors?.semantic, background, text } } as Colors });
@@ -153,7 +150,6 @@ export function readThemes(light: ShadcnInput, dark: ShadcnInput, lightCanvas: C
   }
   const themes = { light: collectShadcnSlots(light), dark: collectShadcnSlots(dark) };
   const changed = (slots: ShadcnSlot[]) => slots.filter((slot) => themes.light[slot] !== themes.dark[slot]).length;
-  // One detail can change by itself between the two reads, as in a carousel.
   const switched = changed(['background', 'foreground']) > 0 || changed(['card', 'border', 'input', 'muted']) > 1;
   return switched ? themes : { light: themes.light };
 }
@@ -194,24 +190,20 @@ function borderColorOf(shorthand?: string): string | null {
 
 const SERIF = /(?<!sans[- ]?)serif|georgia|times|garamond|palatino|cambria|baskerville|didot|bodoni|merriweather|playfair/i;
 
-/** The extractor names the page's main text 'body' and its code font 'mono'. */
 function fontsOf(input: ShadcnInput): [string, string][] {
   const styles = input.typography?.styles ?? [];
   return ([['font-sans', 'body', 'sans-serif'], ['font-mono', 'mono', 'monospace']] as const).flatMap(([slot, context, generic]) => {
-    // Styles arrive sorted by size, so the first is the largest, not the one the page uses most.
     const uses = new Map<string, number>();
     const own = styles.filter((s) => s.context === context && fontStack(s));
     for (const s of own) uses.set(fontStack(s), (uses.get(fontStack(s)) ?? 0) + (Number(s.count) || 1));
     const style = own.sort((a, b) => (uses.get(fontStack(b)) ?? 0) - (uses.get(fontStack(a)) ?? 0))[0];
     const stack = style && fontStack(style);
-    // The extractor drops the generic family, so a serif is told by its name.
     return stack ? [[slot, `${stack}, ${slot === 'font-sans' && SERIF.test(stack) ? 'serif' : generic}`] as [string, string]] : [];
   });
 }
 
 function measureBlock(slots: ThemeSlots, format: string) {
   const hidden = unreadable(slots);
-  // shadcn writes muted text straight on the page, not only on the muted fill it was measured on.
   const faint = !hidden && Boolean(slots['muted-foreground']) && unreadable({ background: slots.background, foreground: slots['muted-foreground'] });
   const left: ShadcnSlot[] = hidden ? ['background', 'foreground'] : faint ? ['muted', 'muted-foreground'] : [];
   const page = hidden ? undefined : slots.background;
@@ -251,7 +243,7 @@ function measureTheme(input: ShadcnInput, options: ShadcnOptions) {
   if (radius) blocks[0].vars.push(['radius', radius]);
 
   const notes = [
-    `shadcn/ui theme, measured from ${input.url ?? 'the page'}.`,
+    `shadcn/ui theme, measured from ${input.url ? pageAddress(input.url) : 'the page'}.`,
     `Written by dembrandt${options.version ? ' ' + options.version : ''}.`,
     ...blocks.flatMap((block) => block.notes.map((note) => (blocks.length > 1 ? `${block.name}: ${note}` : note))),
   ];
@@ -261,7 +253,6 @@ function measureTheme(input: ShadcnInput, options: ShadcnOptions) {
   return { blocks, slots, fonts, radius, notes };
 }
 
-/** The same theme as a registry item, which `npx shadcn add ./theme.json` installs. */
 export function generateShadcnRegistryItem(input: ShadcnInput, options: ShadcnOptions = {}): string {
   const { blocks, fonts, notes } = measureTheme(input, options);
   const host = URL.canParse(input.url ?? '') ? new URL(input.url as string).hostname : 'measured';
@@ -283,7 +274,6 @@ export function generateShadcnTheme(input: ShadcnInput, options: ShadcnOptions =
   lines.push('/* ' + notes.join('\n * '));
   lines.push(' */');
   lines.push('');
-  // Fonts are the same in both themes, so a file with only .dark still names them for the whole page.
   const written = fonts.length && blocks[0].name === 'dark' ? [{ name: 'light', vars: [] }, ...blocks] : blocks;
   written.forEach(({ name, vars }) => {
     lines.push((name === 'dark' ? '.dark' : ':root') + ' {');

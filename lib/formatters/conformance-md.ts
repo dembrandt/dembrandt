@@ -1,3 +1,4 @@
+import { pageAddress } from '../page-address.js';
 import type { ConformanceReport, OffTokenValue } from '../token-conformance.js';
 import { count } from '../plural.js';
 
@@ -30,7 +31,7 @@ export function generateConformanceMd(report: ConformanceReport, options: { vers
   const lines = [
     `# Rendered values against tokens`,
     ``,
-    `${report.url} · ${report.checkedAt}${report.commit ? ` · ${report.commit.slice(0, 12)}` : ''}${options.version ? ` · dembrandt ${options.version}` : ''}`,
+    `${pageAddress(report.url)} · ${report.checkedAt}${report.commit ? ` · ${report.commit.slice(0, 12)}` : ''}${options.version ? ` · dembrandt ${options.version}` : ''}`,
     ``,
     `**${verdict}.** Tokens read from ${report.tokenSources.join(', ')}: ${count(report.tokens.color, 'colour')}, ${count(report.tokens.radius, 'radius', 'radii')}, ${count(report.tokens.fontSize, 'font size')}${report.tokens.dimension ? `, ${count(report.tokens.dimension, 'unnamed dimension')} standing in where a kind has none` : ''}.`,
     ``,

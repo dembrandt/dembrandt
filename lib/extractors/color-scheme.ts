@@ -6,7 +6,6 @@ function surface() {
     getComputedStyle(document.documentElement).backgroundColor;
 }
 
-/** The fill and text colour of the element that covers most of the page, and the colour most of the text on it has. A site can paint its theme there and leave body as it is. */
 export function readCanvas(page: Page): Promise<Canvas> {
   return page.evaluate(() => {
     const opaque = (color: string) => Number(/^(rgb|hsl)a\(|\//.test(color) ? color.match(/([\d.]+)\)$/)?.[1] ?? 1 : 1) >= 0.9;

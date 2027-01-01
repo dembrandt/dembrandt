@@ -609,10 +609,6 @@ function attachCoverage(merged, totalPages: number) {
   return coverage ? { coverage } : {};
 }
 
-/**
- * The homepage's themes, with the slots it lacks from the first page that has them. The primary of both themes comes
- * from one page that has the primary the crawl elected, so light and dark never show two different choices.
- */
 function mergeThemes(results, colors): Themes | undefined {
   const home = results[0].themes;
   if (!home) return undefined;
@@ -627,7 +623,6 @@ function mergeThemes(results, colors): Themes | undefined {
       const found = pages.filter((page) => page[slot]);
       const legible = slot === 'muted' ? found.find((page) => page['muted-foreground'] && !unreadable({ background: slots.background, foreground: page['muted-foreground'] })) : undefined;
       const from = slot === 'primary' && voter ? voter.themes[name] : legible ?? found[0];
-      // A colour and the text on it are one measurement.
       for (const key of [slot, slot === 'background' ? 'foreground' : `${slot}-foreground`] as ShadcnSlot[]) if (from?.[key]) slots[key] = from[key];
     }
     return slots;

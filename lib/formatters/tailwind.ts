@@ -12,6 +12,7 @@
  * `tailwind.config.js` emitter would be a second serialization of the same data
  * and is deliberately not written until someone asks for it.
  */
+import { pageAddress } from '../page-address.js';
 import { shadowDepth, splitShadowLayers } from '../shadow-parse.js';
 import { convertColor, deltaE } from '../colors.js';
 import { spacingBase } from '../normalize.js';
@@ -151,7 +152,7 @@ function renderSection(section: ThemeSection): string {
 }
 
 function buildHeader(result: TailwindThemeInput, version?: string): string {
-  const source = result.url ?? 'an unknown page';
+  const source = result.url ? pageAddress(result.url) : 'an unknown page';
   const stamp = result.extractedAt ? ` on ${result.extractedAt}` : '';
 
   return [
