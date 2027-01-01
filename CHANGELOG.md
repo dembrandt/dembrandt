@@ -3,15 +3,15 @@
 ## [Unreleased]
 
 ### Added
-- `--depth N` with `--dom` follows links up to N clicks from the pages you name, and stays under their addresses. Ten front pages from ten sites took 15 seconds
+- `--depth N` with `--dom` follows links up to N clicks from the pages you name, and stays under their addresses. Ten front pages from ten sites took 15 seconds (#411)
 
 ### Changed
-- `--dom` alone reads only the page structure and skips the design. Four sites that took 22 to 35 seconds take 3 to 7. Add an export flag, such as `--design-md`, to read both
-- `--dom` with extra paths, `--crawl` or `--sitemap` writes a file for each page. Before, only the first page was saved
-- `--dom --mobile` alone reads the structure at phone width, into `dom.mobile.yaml`. Before, `--mobile` changed only the colours
+- `--dom` alone reads only the page structure and skips the design. Four sites that took 22 to 35 seconds take 3 to 7. Add an export flag, such as `--design-md`, to read both (#411)
+- `--dom` with extra paths, `--crawl` or `--sitemap` writes a file for each page. Before, only the first page was saved (#411)
+- `--dom --mobile` alone reads the structure at phone width, into `dom.mobile.yaml`. Before, `--mobile` changed only the colours (#411)
 
 ### Fixed
-- A subdomain named without `https://`, as in `dembrandt example.com docs.example.com`, is read as a host. It was read as a path. The same holds for `paths` in the MCP server
+- A subdomain named without `https://`, as in `dembrandt example.com docs.example.com`, is read as a host. It was read as a path. The same holds for `paths` in the MCP server (#411)
 
 ## [0.50.0] - 2026-12-29
 
