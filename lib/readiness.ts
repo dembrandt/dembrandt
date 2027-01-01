@@ -70,3 +70,10 @@ export async function waitForSettled(page: Page, capMs: number, quietMs = 500): 
   try { endedBy = await page.evaluate(settleScript(quietMs, left())) as SettleEnd; } catch {}
   return { ms: Date.now() - start, networkIdle, fontsSettled, endedBy };
 }
+
+/** Resolves once the DOM stops changing content, whatever the network still does. */
+export async function waitForQuiet(page: Page, capMs: number, quietMs: number): Promise<ReadinessPhase> {
+  const start = Date.now();
+  const endedBy = await page.evaluate(settleScript(quietMs, capMs)).catch(() => 'error') as SettleEnd;
+  return { ms: Date.now() - start, networkIdle: false, fontsSettled: false, endedBy };
+}

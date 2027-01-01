@@ -15,7 +15,7 @@
 export const EXIT = { OK: 0, DRIFT: 1, RUNTIME: 2, SYNC_FAILED: 3, ROBOTS_DENIED: 4, TIMEOUT: 67 } as const;
 
 /** Stable failure code surfaced to CI alongside the numeric exit. */
-export type ErrorCode = "NAVIGATION_TIMEOUT" | "HOST_NOT_FOUND" | "PAGE_BLOCKED" | "EXTRACTION_FAILED";
+export type ErrorCode = "NAVIGATION_TIMEOUT" | "HOST_NOT_FOUND" | "PAGE_BLOCKED" | "ROBOTS_DENIED" | "EXTRACTION_FAILED";
 
 /**
  * Classify an extraction failure into a stable {code, exit} for CI consumers.
@@ -25,6 +25,7 @@ export type ErrorCode = "NAVIGATION_TIMEOUT" | "HOST_NOT_FOUND" | "PAGE_BLOCKED"
  */
 export function classifyError(err: unknown): { code: ErrorCode; exit: number } {
   if ((err as { code?: unknown })?.code === "PAGE_BLOCKED") return { code: "PAGE_BLOCKED", exit: EXIT.RUNTIME };
+  if ((err as { code?: unknown })?.code === "ROBOTS_DENIED") return { code: "ROBOTS_DENIED", exit: EXIT.ROBOTS_DENIED };
   const m = String((err as { message?: unknown })?.message ?? "");
   if (/ENOTFOUND|ERR_NAME_NOT_RESOLVED/i.test(m)) {
     return { code: "HOST_NOT_FOUND", exit: EXIT.RUNTIME };

@@ -57,12 +57,11 @@ export function scoreUrl(pathname) {
  * @param {import('playwright-core').Page} page
  * @param {string} baseUrl - The starting URL (used to determine same-origin)
  * @param {number} maxPages - Maximum number of URLs to return
+ * @param inScope - Which links count; by default those of the same origin
  * @returns {Promise<string[]>} Ordered list of URLs to crawl (excluding homepage)
  */
-export async function discoverLinks(page, baseUrl, maxPages) {
-  const origin = new URL(baseUrl).origin;
-
-  const links = await page.evaluate((origin) => {
+export async function discoverLinks(page, baseUrl, maxPages, inScope = (url: URL) => url.origin === new URL(baseUrl).origin) {
+  const links = await page.evaluate(() => {
     const results = [];
     const navSelectors = [
       'nav a', 'header a', 'footer a',
@@ -71,16 +70,17 @@ export async function discoverLinks(page, baseUrl, maxPages) {
     ];
 
     // Score links by location: nav/header/footer = 2, elsewhere = 1
-    const scored = new Map(); // pathname → { href, locationScore }
+    const scored = new Map(); // href → { pathname, locationScore }
 
     function addLinks(selector, locationScore) {
       document.querySelectorAll(selector).forEach(a => {
         try {
           const url = new URL(a.href);
-          if (url.origin !== origin) return;
+          if (!/^https?:$/.test(url.protocol)) return;
           const pathname = url.pathname.replace(/\/$/, '') || '/';
-          if (!scored.has(pathname) || scored.get(pathname).locationScore < locationScore) {
-            scored.set(pathname, { href: url.origin + pathname, locationScore });
+          const href = url.origin + pathname;
+          if (!scored.has(href) || scored.get(href).locationScore < locationScore) {
+            scored.set(href, { pathname, locationScore });
           }
         } catch {}
       });
@@ -89,18 +89,19 @@ export async function discoverLinks(page, baseUrl, maxPages) {
     navSelectors.forEach(sel => addLinks(sel, 2));
     addLinks('a[href]', 1);
 
-    scored.forEach(({ href, locationScore }, pathname) => {
+    scored.forEach(({ pathname, locationScore }, href) => {
       results.push({ href, pathname, locationScore });
     });
 
     return results;
-  }, origin);
+  });
 
   // Remove homepage itself
-  const homepagePath = new URL(baseUrl).pathname.replace(/\/$/, '') || '/';
+  const { origin, pathname } = new URL(baseUrl);
+  const homepage = origin + (pathname.replace(/\/$/, '') || '/');
 
   const scored = links
-    .filter(l => l.pathname !== homepagePath)
+    .filter(l => l.href !== homepage && inScope(new URL(l.href)))
     .map(l => ({ ...l, score: scoreUrl(l.pathname) + (l.locationScore * 5) }))
     .filter(l => l.score >= 0)
     .sort((a, b) => b.score - a.score);
@@ -271,7 +272,7 @@ export function computePagesRequested(opts: {
   return opts.crawlN || null;
 }
 
-function siteHost(url: string): string | null {
+export function siteHost(url: string): string | null {
   try {
     return new URL(url).hostname.replace(/\.$/, '').replace(/^www\./, '');
   } catch {
@@ -281,6 +282,18 @@ function siteHost(url: string): string | null {
 
 function sameSite(a: string, b: string): boolean {
   return a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`);
+}
+
+/** Resolve paths, subdomains of the site (docs.example.com/guide) and absolute URLs against the page landed on. */
+export function resolvePaths(baseUrl: string, paths: string[]): string[] {
+  const base = new URL(baseUrl);
+  const site = siteHost(baseUrl)!;
+  return paths.map((path) => {
+    if (/^https?:\/\//i.test(path)) return path;
+    const host = siteHost(`${base.protocol}//${path}`);
+    if (!path.startsWith('/') && host?.includes('.') && sameSite(host, site)) return `${base.protocol}//${path}`;
+    return `${base.protocol}//${base.host}${path.startsWith('/') ? path : '/' + path}`;
+  });
 }
 
 export function redirectedOffSite(landedUrl: string, requestedUrl: string, homeUrl: string): boolean {

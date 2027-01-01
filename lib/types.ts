@@ -929,6 +929,8 @@ export interface ExtractOptions {
   teach?: boolean;
   /** Internal: write the rendered DOM as a nested YAML snapshot to a sidecar. */
   dom?: boolean;
+  /** Internal: read the DOM snapshot and nothing else. The result carries only url and meta. */
+  domOnly?: boolean;
   /** Injected CLI version, surfaced as meta.dembrandtVersion. */
   _version?: string;
   /** Engine used to launch the page, e.g. "chromium" (default) or "firefox". */

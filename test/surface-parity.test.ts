@@ -46,6 +46,7 @@ const CLI_ONLY: Record<string, string> = {
   '--max-off-token': 'An exit-code gate for pipelines; an agent reads the counts in the report.',
   '--tokens-report': 'Writes a Markdown page to disk for a wiki; an agent writes the file itself.',
   '--annotations': 'CI log commands, read only by a CI runner.',
+  '--depth': 'Works with --dom alone, which writes a file per page. get_page_structure returns one page.',
   '--json-only': 'Output shaping for a terminal. MCP returns structured content already.',
   '--save-output': 'Writes to the caller\'s disk. An agent writes the file itself.',
   '--raw-colors': 'Pre-filter debugging aid, not a product surface.',

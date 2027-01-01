@@ -118,7 +118,7 @@ test('bare --tailwind writes to the documented default path', { timeout: 180_000
 });
 
 test('--dom names the saved file after the results, where the other saved files are', { timeout: 180_000 }, async () => {
-  const stdout = await dembrandt([origin, '--dom'], workdir);
+  const stdout = await dembrandt([origin, '--dom', '--tailwind'], workdir);
 
   assert.ok(existsSync(join(workdir, 'output', '127.0.0.1', 'dom.yaml')), stdout);
   const notice = stdout.search(/💾 DOM saved \(--dom\): output\/127\.0\.0\.1\/dom\.yaml/);

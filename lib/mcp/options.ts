@@ -1,4 +1,4 @@
-import { parseSitemap } from '../discovery.js';
+import { parseSitemap, resolvePaths } from '../discovery.js';
 import type { BrandingResult } from '../types.js';
 
 /**
@@ -88,14 +88,6 @@ export function discoveryBudget(req: ExtractionRequest): number | null {
   if (req.paths?.length || req.sitemap) return null;
   const budget = pageBudget(req);
   return budget > 0 ? budget : null;
-}
-
-/** Resolve caller-supplied paths against the page actually landed on. */
-export function resolvePaths(baseUrl: string, paths: string[]): string[] {
-  const base = new URL(baseUrl);
-  return paths.map((path) =>
-    path.startsWith('http') ? path : `${base.protocol}//${base.host}${path.startsWith('/') ? path : '/' + path}`,
-  );
 }
 
 /**
