@@ -44,7 +44,11 @@ export function installBrowsers(argv: string[]): number {
     // cli.js is not in playwright-core's exports map, so it cannot be
     // require.resolve'd directly — derive its path from package.json, which is.
     const cli = join(dirname(require.resolve("playwright-core/package.json")), "cli.js");
-    execFileSync(process.execPath, [cli, "install", ...targets], { stdio: ["ignore", process.stderr, process.stderr] });
+    execFileSync(process.execPath, [cli, "install", ...targets], {
+      stdio: ["ignore", process.stderr, process.stderr],
+      // The installer also deletes browsers it thinks no project uses, such as those of another Playwright version.
+      env: { PLAYWRIGHT_SKIP_BROWSER_GC: "1", ...process.env },
+    });
     return 0;
   } catch {
     console.error(

@@ -84,6 +84,8 @@ dembrandt install-browser           # chromium (default)
 dembrandt install-browser firefox   # a specific engine
 ```
 
+Older browsers stay in Playwright's shared cache, because another project may use them. Remove them with `PLAYWRIGHT_SKIP_BROWSER_GC=0 dembrandt install-browser`.
+
 This resolves the browser revision from the `playwright-core` dembrandt actually drives, so the two cannot drift apart. Prefer it over calling Playwright directly: a bare `npx playwright install` fetches whatever version the registry serves, and a mismatch fails with `Executable doesn't exist`.
 
 On Linux and in CI, system libraries are installed separately:
