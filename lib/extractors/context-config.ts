@@ -65,8 +65,12 @@ export interface ContextOptions {
 export const DEFAULT_SCREEN: ScreenSize = Object.freeze({ width: 1920, height: 1080 });
 export const DEFAULT_LOCALE = 'en-US';
 export const DEFAULT_TIMEZONE = 'America/New_York';
-export const DEFAULT_USER_AGENT =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36';
+
+/** A browser that says it is Dembrandt, so a site owner can see who came. With --stealth it gives no name. */
+export function defaultUserAgent(chromeVersion = '136', { _version, stealth }: ExtractOptions = {}): string {
+  const chrome = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${parseInt(chromeVersion, 10)}.0.0.0 Safari/537.36`;
+  return stealth ? chrome : `${chrome} Dembrandt${_version ? `/${_version}` : ''} (+https://www.dembrandt.com/bot)`;
+}
 
 /**
  * Parse a "Name=value; Name2=value2" cookie string. Pairs without an "=" are
@@ -140,6 +144,7 @@ export function deriveAcceptLanguage(locale: string, explicit?: string): string 
 export function buildContextOptions(
   options: ExtractOptions,
   origins: readonly string[] = [],
+  chromeVersion?: string,
 ): ContextOptions {
   const locale = options.locale || DEFAULT_LOCALE;
   const size = parseScreenSize(options.screenSize);
@@ -150,7 +155,7 @@ export function buildContextOptions(
   const contextOptions: ContextOptions = {
     viewport: { width: size.width, height: size.height },
     screen: { width: size.width, height: size.height },
-    userAgent: options.userAgent || DEFAULT_USER_AGENT,
+    userAgent: options.userAgent || defaultUserAgent(chromeVersion, options),
     locale,
     timezoneId: options.timezoneId || DEFAULT_TIMEZONE,
     extraHTTPHeaders,

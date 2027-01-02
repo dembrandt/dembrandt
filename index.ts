@@ -241,10 +241,7 @@ program
 
         spinner.text = `Launching browser (${useHeaded ? "visible" : "headless"
           } mode)`;
-        // Firefox-specific launch args (Firefox doesn't support Chromium flags)
-        const launchArgs = opts.browser === 'firefox'
-          ? [] // Firefox has different flags
-          : ["--disable-blink-features=AutomationControlled"];
+        const launchArgs = opts.stealth && opts.browser !== 'firefox' ? ["--disable-blink-features=AutomationControlled"] : [];
 
         if (opts.noSandbox && opts.browser === 'chromium') {
           launchArgs.push("--no-sandbox", "--disable-setuid-sandbox");
