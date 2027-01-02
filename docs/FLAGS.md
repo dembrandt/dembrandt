@@ -42,7 +42,8 @@ The tables below list the only exceptions: combinations that change each other's
 | `--crawl N` | N is the limit for the whole run. Named pages are always read, and several sites take turns. Links are followed only under the addresses you name. |
 | `--depth N` | Clicks from the named pages. `--crawl` alone is one click. `--depth` alone reads up to 5 pages. |
 | `--sitemap` | Pages come from the sitemap of each named site instead of links. Without `--crawl` it reads 20 more pages. `--depth` has no effect, and a warning says so. |
-| `--slow`, `--stealth`, `--browser`, `--cookie`, `--cookie-file`, `--header` and the other network and sign-in flags | Apply as in any run. |
+| `--slow` | Scrolls slowly and waits longer. Use it when a long list that loads as you scroll comes out short. |
+| `--stealth`, `--browser`, `--cookie`, `--cookie-file`, `--header` and the other network and sign-in flags | Apply as in any run. |
 | `--dark-mode`, `--wcag`, `--raw-colors`, `--json-only`, `--save-output`, `--compare`, `--tokens`, `--key` or an export flag | The whole design is read too, which takes longer, and only the first page gets a structure file. |
 | `DEMBRANDT_KEY` in the environment | Nothing is synced, and a line says so. `--key` syncs. |
 

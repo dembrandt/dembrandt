@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, before, after } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
-import { isContentMutation, settleScript, waitForSettled } from '../lib/readiness.js';
+import { isContentMutation, settleScript, waitForQuiet, waitForSettled, watchRequests } from '../lib/readiness.js';
 
 test('added nodes and text changes are content', () => {
   assert.equal(isContentMutation({ type: 'childList' }), true);
@@ -103,4 +103,27 @@ test('a settled page reports its fonts under the name the schema documents', asy
   await page!.setContent('<p>x</p>');
   assert.deepEqual(Object.keys(await waitForSettled(page!, 3000, 100)).sort(), ['endedBy', 'fontsSettled', 'ms', 'networkIdle']);
   assert.equal((await waitForSettled(page!, 3000, 100)).fontsSettled, true);
+});
+
+test('what a page asks for after it has loaded is waited for, and a request that never ends is not', async () => {
+  const late = await browser!.newPage();
+  try {
+    const open = watchRequests(late);
+    await late.route('**/*', async (route) => {
+      const url = route.request().url();
+      if (url.endsWith('/stream')) return;
+      if (url.endsWith('/late')) await new Promise((r) => setTimeout(r, 900));
+      await route.fulfill({ contentType: 'text/html', body: url.endsWith('/late') ? 'arrived' : '<p id="p">waiting</p>' });
+    });
+    await late.goto('http://quiet.test/');
+    await late.evaluate(() => { void fetch('/late').then((r) => r.text()).then((t) => { document.getElementById('p')!.textContent = t; }); });
+    await waitForQuiet(late, open, 5000, 200);
+    assert.equal(await late.textContent('#p'), 'arrived');
+
+    await late.evaluate(() => { void fetch('/stream').catch(() => {}); });
+    const phase = await waitForQuiet(late, open, 10_000, 200);
+    assert.ok(phase.ms < 5000, `${phase.ms} ms`);
+  } finally {
+    await late.close();
+  }
 });

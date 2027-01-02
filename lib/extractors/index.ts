@@ -53,7 +53,7 @@ import type { VoiceResult } from '../voice/index.js';
 import { setFailedNavigation, trackNavigation } from './failed-navigation.js';
 import { authOrigins, authScopeWarning, credentialUrlFor, scopeHeaders } from './auth-scope.js';
 import { pageIsLocal } from '../public-fetch.js';
-import { isFinished, waitForQuiet, waitForSettled, type ReadinessPhase } from '../readiness.js';
+import { isFinished, waitForQuiet, waitForSettled, watchRequests, type ReadinessPhase } from '../readiness.js';
 import { count } from '../plural.js';
 
 // Gaussian noise via Box-Muller
@@ -482,6 +482,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
   const domViewport = options.mobile ? { width: 390, height: 844 } : { width: screenW, height: screenH };
   if (options.domOnly) await closingOnError(page.setViewportSize(domViewport));
   const failedUrl = trackNavigation(page);
+  const openRequests = watchRequests(page);
   const warnIfOffSite = () => {
     const unsent = authScopeWarning(page.url(), origins, !!httpCredentials || Object.keys(scopedHeaders).length > 0);
     if (!unsent || sessionWarnings.includes(unsent)) return;
@@ -581,10 +582,10 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
 
         spinner.start("Waiting for SPA hydration...");
         if (options.domOnly) {
-          // Network idle is awaited once, after the scroll. Frozen animations end before the read.
+          // Frozen animations end before the read.
           await page.waitForLoadState('load', { timeout: 4000 * timeoutMultiplier }).catch(() => {});
           await page.evaluate(freezeAnimations, FREEZE_STYLE_ID).catch(() => {});
-          readiness.hydration = await waitForQuiet(page, 3000 * timeoutMultiplier, 250);
+          readiness.hydration = await waitForQuiet(page, openRequests, 5000 * timeoutMultiplier, 250);
         } else {
           readiness.hydration = await waitForSettled(page, 8000 * timeoutMultiplier);
         }
@@ -633,7 +634,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         }
 
         spinner.start("Scrolling page to trigger lazy content...");
-        await page.evaluate(async (everyFrame) => {
+        const scrollThrough = (everyFrame: boolean) => page.evaluate(async (everyFrame) => {
           const root = document.documentElement.style;
           root.setProperty('scroll-behavior', 'auto', 'important');
           const scrollStep = 600;
@@ -646,7 +647,15 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
           }
           window.scrollTo(0, 0);
           root.removeProperty('scroll-behavior');
-        }, !!options.domOnly);
+        }, everyFrame);
+        const elements = () => page.evaluate(() => document.querySelectorAll('*').length);
+        const before = options.domOnly ? await elements() : 0;
+        await scrollThrough(!!options.domOnly && !options.slow);
+        if (options.domOnly && openRequests() > 0) {
+          await waitForQuiet(page, openRequests, 3000 * timeoutMultiplier, 250);
+          // A list that loads more as it is scrolled needs the pace of a full run.
+          if (await elements() > before * 1.1) await scrollThrough(false);
+        }
         spinner.stop();
         log(color.success(`  ✓ Full page scrolled (lazy content triggered)`));
 
@@ -813,7 +822,9 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         }
 
         spinner.start("Final content stabilization...");
-        readiness.stabilization = await waitForSettled(page, 4000 * timeoutMultiplier, 400);
+        readiness.stabilization = options.domOnly
+          ? await waitForQuiet(page, openRequests, 6000 * timeoutMultiplier, 400)
+          : await waitForSettled(page, 4000 * timeoutMultiplier, 400);
         warnIfOffSite();
         spinner.stop();
         log(color.success(`  ✓ Page fully loaded and stable`));

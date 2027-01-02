@@ -71,9 +71,31 @@ export async function waitForSettled(page: Page, capMs: number, quietMs = 500): 
   return { ms: Date.now() - start, networkIdle, fontsSettled, endedBy };
 }
 
-/** Resolves once the DOM stops changing content, whatever the network still does. */
-export async function waitForQuiet(page: Page, capMs: number, quietMs: number): Promise<ReadinessPhase> {
+const MAX_REQUEST_MS = 3000;
+
+/**
+ * Counts the data and script requests still open. Playwright's network idle fires once per load, so it says nothing
+ * about what a page asks for afterwards, on a scroll or from its own code. A request open for longer than
+ * MAX_REQUEST_MS is a stream or a poll, not content on its way.
+ */
+export function watchRequests(page: Page): () => number {
+  const open = new Map<unknown, number>();
+  page.on('request', (r) => { if (['fetch', 'xhr', 'script'].includes(r.resourceType())) open.set(r, Date.now()); });
+  const close = (r: unknown) => { open.delete(r); };
+  page.on('requestfinished', close);
+  page.on('requestfailed', close);
+  return () => [...open.values()].filter((since) => Date.now() - since < MAX_REQUEST_MS).length;
+}
+
+/** Resolves once no request is open and the DOM has stopped changing content, or at capMs. */
+export async function waitForQuiet(page: Page, openRequests: () => number, capMs: number, quietMs: number): Promise<ReadinessPhase> {
   const start = Date.now();
-  const endedBy = await page.evaluate(settleScript(quietMs, capMs)).catch(() => 'error') as SettleEnd;
-  return { ms: Date.now() - start, networkIdle: false, fontsSettled: false, endedBy };
+  let endedBy: SettleEnd;
+  let busy: boolean;
+  do {
+    busy = openRequests() > 0;
+    endedBy = await page.evaluate(settleScript(quietMs, Math.max(quietMs, capMs - (Date.now() - start)))).catch(() => 'error') as SettleEnd;
+    busy ||= openRequests() > 0;
+  } while (busy && endedBy === 'quiet' && Date.now() - start < capMs);
+  return { ms: Date.now() - start, networkIdle: !busy, fontsSettled: false, endedBy };
 }
