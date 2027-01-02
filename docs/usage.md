@@ -13,6 +13,9 @@ dembrandt dembrandt.com --brand-guide   # Generate a brand guide PDF
 dembrandt dembrandt.com --design-md     # Generate a DESIGN.md file for AI agents
 dembrandt dembrandt.com --tailwind      # Write a Tailwind v4 @theme CSS file (observed values only)
 dembrandt dembrandt.com /pricing /docs  # Extract specific paths and merge results into one output
+dembrandt example.com docs.example.com  # A subdomain works like a path when you name it; --crawl and --sitemap stay on one host
+dembrandt dembrandt.com --dom /pricing  # Only the page structure, one YAML file per page, in seconds
+dembrandt example.com --dom --crawl 20 --depth 2 # Structure of up to 20 pages, two clicks deep
 dembrandt dembrandt.com --crawl 5       # Analyze 5 pages (homepage + 4 discovered pages), merges results
 dembrandt dembrandt.com --sitemap       # Discover pages from sitemap.xml instead of DOM links
 dembrandt dembrandt.com --crawl 10 --sitemap # Combine: up to 10 pages discovered via sitemap

@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- `--depth N` with `--dom` follows links up to N clicks from the pages you name, and stays under their addresses. Ten sites fit in one command (#411)
+
+### Changed
+- `--dom` alone reads only the page structure and skips the design. On 46 pages of many kinds the median went from 20 seconds to 5. Add an export flag, such as `--design-md`, to read both (#411)
+- `--dom` with extra paths, `--crawl` or `--sitemap` writes a file for each page. Before, only the first page was saved (#411)
+- `--dom --mobile` alone reads the structure at phone width, into `dom.mobile.yaml`. Before, `--mobile` changed only the colours (#411)
+
+### Fixed
+- A subdomain named without `https://`, as in `dembrandt example.com docs.example.com`, is read as a host. It was read as a path. The same holds for `paths` in the MCP server (#411)
+
 ## [0.50.0] - 2026-12-29
 
 The colours, text and parts a page really uses.

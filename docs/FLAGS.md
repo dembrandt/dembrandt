@@ -20,6 +20,35 @@ The tables below list the only exceptions: combinations that change each other's
 | `--json-only` + any export flag | Exports still write. All status output moves to stderr so stdout stays parseable JSON. |
 | `--key` + `--crawl` / `--sitemap` / extra paths | Merged multi-page results can exceed the 150 KB sync cap; the upload is then skipped with a warning. |
 
+## Page structure: `--dom`
+
+`--dom` alone reads the structure and skips the design, so a page takes seconds. The addresses say where to read, the flags how far.
+
+| To get | Command | Writes to `output/` |
+|---|---|---|
+| One page | `example.com --dom` | `example.com/dom.yaml` |
+| Pages you choose | `example.com /pricing docs.example.com --dom` | `example.com/dom.yaml`, `example.com/dom-pricing.yaml`, `docs.example.com/dom.yaml` |
+| Several sites | `example.com https://example.org --dom` | `dom.yaml` under each host |
+| The main pages of a site | `example.com --dom --crawl 20` | One file per page, 20 in all |
+| Pages further in | `example.com --dom --crawl 50 --depth 2` | The same, up to two clicks away |
+| One section | `example.com/docs --dom --crawl 20` | Only pages under `/docs` |
+| Pages in the sitemap | `example.com --dom --sitemap --crawl 50` | One file per page, 50 in all |
+| The phone layout | `example.com --dom --mobile` | `example.com/dom.mobile.yaml`, read at 390x844 |
+| Structure and a picture | `example.com --dom --screenshot page.png` | `dom.yaml`, and the first page as `page.png` |
+| Structure and design | `example.com --dom --design-md` | `dom.yaml` and `DESIGN.md` of one page |
+
+| `--dom` with | Behavior |
+|---|---|
+| `--crawl N` | N is the limit for the whole run. Named pages are always read, and several sites take turns. Links are followed only under the addresses you name. |
+| `--depth N` | Clicks from the named pages. `--crawl` alone is one click. `--depth` alone reads up to 5 pages. |
+| `--sitemap` | Pages come from the sitemap of each named site instead of links. Without `--crawl` it reads 20 more pages. `--depth` has no effect, and a warning says so. |
+| `--slow` | Scrolls slowly and waits longer. Use it when a long list that loads as you scroll comes out short. |
+| `--stealth`, `--browser`, `--cookie`, `--cookie-file`, `--header` and the other network and sign-in flags | Apply as in any run. |
+| `--dark-mode`, `--wcag`, `--raw-colors`, `--json-only`, `--save-output`, `--compare`, `--tokens`, `--key` or an export flag | The whole design is read too, which takes longer, and only the first page gets a structure file. |
+| `DEMBRANDT_KEY` in the environment | Nothing is synced, and a line says so. `--key` syncs. |
+
+Up to four pages are read at a time. A page that fails is named and the others are still saved. A crawled page that robots.txt disallows is skipped, and a crawl stops when the site answers with a block page.
+
 ## Combinations that are ignored or fail
 
 | Combination | Behavior |
@@ -29,7 +58,8 @@ The tables below list the only exceptions: combinations that change each other's
 | `--login` without a terminal (piped stdin, CI, an agent's shell) | Exit 2 before the browser opens; nobody could press Enter. Sign in once in a terminal with `--save-storage-state`, reuse the file with `--cookie-file`. |
 | `--tokens` with a file that has no tokens of a kind | Font sizes match only font-size tokens (`$type` fontSize, a typography composite, or a name with font, text, type, heading, body, caption, display), radii only radius tokens (radius, rounded, corner); other dimensions stand in only for a kind that has no named tokens of its own. A kind with nothing to match lists every rendered value as off token with no nearest, and the report says "none of this type". |
 | `--annotations` + `--json-only` | No annotations: stdout is the JSON document. Drop `--json-only` on the runner or read `tokenConformance` and `drift` from the saved file. |
-| Explicit `[paths...]` arguments + `--crawl` or `--sitemap` | Explicit paths win; link and sitemap discovery are skipped entirely. |
+| Explicit `[paths...]` arguments + `--crawl` or `--sitemap` | Explicit paths win; link and sitemap discovery are skipped entirely. [`--dom`](#page-structure---dom) alone is the exception. |
+| `--depth` without `--dom`, or with an export flag or `--sitemap` | No effect. A warning is printed. |
 | `--color-format` + `--json-only` / `--save-output` / `--dtcg` / `--design-md` / `--html` / `--brand-guide` | Ignored by those paths. The flag is presentational and covers terminal output only; the payload carries hex, rgb, lch and oklch for every color. A warning names the paths it misses. |
 | `--no-sandbox` + `--browser firefox` | Ignored. Sandbox flags are Chromium-only. |
 | `BROWSER_CDP_ENDPOINT` (env) + `--browser firefox` | Error. CDP connect is Chromium-only. CDP mode also disables the visible-browser retry on navigation failure. |

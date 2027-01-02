@@ -10,8 +10,8 @@ import {
   isMultiPage,
   launchArgs,
   pageBudget,
-  resolvePaths,
 } from '../lib/mcp/options.js';
+import { resolvePaths } from '../lib/discovery.js';
 import type { Extraction, ExtractionRequest } from '../lib/mcp/options.js';
 
 const home = (overrides: Partial<Extraction> = {}): Extraction =>
@@ -142,6 +142,17 @@ test('resolvePaths resolves against the landed URL, so a redirected host is hono
 
 test('resolvePaths keeps the port of a local origin', () => {
   assert.deepEqual(resolvePaths('http://localhost:3000/', ['/about']), ['http://localhost:3000/about']);
+});
+
+test('resolvePaths reads a subdomain as a host and any other dotted name as a path', () => {
+  assert.deepEqual(resolvePaths('https://www.example.com/', ['docs.example.com/guide', 'example.com', 'about.html', 'docs.other.com', '/docs.example.com', 'http-api']), [
+    'https://docs.example.com/guide',
+    'https://example.com',
+    'https://www.example.com/about.html',
+    'https://www.example.com/docs.other.com',
+    'https://www.example.com/docs.example.com',
+    'https://www.example.com/http-api',
+  ]);
 });
 
 // ── additionalPages ────────────────────────────────────────────────────

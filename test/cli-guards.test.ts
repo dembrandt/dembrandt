@@ -7,7 +7,9 @@ import {
   guardWarnings,
   ignoredDiscoveryWarning,
   loginMultiPageWarning,
+  depthWarning,
   domMultiPageWarning,
+  readsOnlyStructure,
   loginNeedsTtyError,
   saveStorageStateWarning,
   voiceNeedsOutputFile,
@@ -111,8 +113,27 @@ test('a --key that cannot be sent as a header stops the run and is never echoed'
 });
 
 test('--dom warns that only the first page of a crawl, a sitemap or extra paths gets a snapshot', () => {
-  assert.match(domMultiPageWarning({ dom: true, crawl: 3 }, undefined) ?? '', /first page only/);
-  assert.match(domMultiPageWarning({ dom: true }, ['/pricing']) ?? '', /extra paths/);
+  assert.match(domMultiPageWarning({ dom: true, sitemap: true, designMd: true }, undefined) ?? '', /first page only/);
+  assert.match(domMultiPageWarning({ dom: true, designMd: true }, ['/pricing']) ?? '', /extra paths/);
+  assert.equal(domMultiPageWarning({ dom: true }, ['/pricing']), null);
   assert.equal(domMultiPageWarning({ dom: true }, undefined), null);
   assert.equal(domMultiPageWarning({ crawl: 3 }, undefined), null);
+});
+
+test('--dom alone reads only the structure, and a flag that needs the design brings the whole run', () => {
+  assert.equal(readsOnlyStructure({ dom: true }), true);
+  assert.equal(readsOnlyStructure({ dom: true, colorFormat: 'hex', login: true }), true);
+  assert.equal(readsOnlyStructure({}), false);
+  for (const flag of [{ designMd: true }, { jsonOnly: true }, { tokens: ['t.json'] }, { key: 'dmb_x' }, { html: true }]) {
+    assert.equal(readsOnlyStructure({ dom: true, ...flag }), false, JSON.stringify(flag));
+  }
+});
+
+test('--depth and paths beside --crawl work with --dom alone, and --depth says when it does nothing', () => {
+  assert.equal(ignoredDiscoveryWarning({ dom: true, crawl: 5 }, ['/pricing']), null);
+  assert.equal(depthWarning({ dom: true, depth: 2 }), null);
+  assert.equal(readsOnlyStructure({ dom: true, crawl: 5, sitemap: true }), true);
+  assert.match(depthWarning({ dom: true, sitemap: true, depth: 2 }) ?? '', /no effect/);
+  assert.match(depthWarning({ depth: 2 }) ?? '', /no effect/);
+  assert.match(depthWarning({ dom: true, depth: 2, designMd: true }) ?? '', /no effect/);
 });

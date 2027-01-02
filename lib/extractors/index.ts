@@ -53,7 +53,7 @@ import type { VoiceResult } from '../voice/index.js';
 import { setFailedNavigation, trackNavigation } from './failed-navigation.js';
 import { authOrigins, authScopeWarning, credentialUrlFor, scopeHeaders } from './auth-scope.js';
 import { pageIsLocal } from '../public-fetch.js';
-import { isFinished, waitForSettled, type ReadinessPhase } from '../readiness.js';
+import { isFinished, waitForQuiet, waitForSettled, watchRequests, type ReadinessPhase } from '../readiness.js';
 import { count } from '../plural.js';
 
 // Gaussian noise via Box-Muller
@@ -273,6 +273,22 @@ async function simulateHumanMouse(page: Page) {
   }
 }
 
+function freezeAnimations(id: string): void {
+  if (document.getElementById(id)) return;
+  const style = document.createElement('style');
+  style.id = id;
+  style.textContent = `*, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    animation-fill-mode: forwards !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }`;
+  document.head.appendChild(style);
+}
+
 /**
  * @param {string} url
  * @param {import('ora').Ora} spinner
@@ -463,7 +479,10 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
   }
 
   const page = await closingOnError(context.newPage());
+  const domViewport = options.mobile ? { width: 390, height: 844 } : { width: screenW, height: screenH };
+  if (options.domOnly) await closingOnError(page.setViewportSize(domViewport));
   const failedUrl = trackNavigation(page);
+  const openRequests = watchRequests(page);
   const warnIfOffSite = () => {
     const unsent = authScopeWarning(page.url(), origins, !!httpCredentials || Object.keys(scopedHeaders).length > 0);
     if (!unsent || sessionWarnings.includes(unsent)) return;
@@ -518,7 +537,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
             console.log(chalk.dim(`    To:   ${finalUrl}`));
             const rejected = sessionRedirectWarning(finalUrl, url, hasSession && !options.login);
             if (rejected) { sessionWarnings.push(rejected); console.log(color.warning(`  ! Session: ${rejected}`)); }
-          } else {
+          } else if (!options.domOnly) {
             console.log(color.info(`  i Page redirected within same domain:`));
             console.log(chalk.dim(`    From: ${initialUrl}`));
             console.log(chalk.dim(`    To:   ${finalUrl}`));
@@ -562,7 +581,14 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         }
 
         spinner.start("Waiting for SPA hydration...");
-        readiness.hydration = await waitForSettled(page, 8000 * timeoutMultiplier);
+        if (options.domOnly) {
+          // Frozen animations end before the read.
+          await page.waitForLoadState('load', { timeout: 4000 * timeoutMultiplier }).catch(() => {});
+          await page.evaluate(freezeAnimations, FREEZE_STYLE_ID).catch(() => {});
+          readiness.hydration = await waitForQuiet(page, openRequests, 5000 * timeoutMultiplier, 250);
+        } else {
+          readiness.hydration = await waitForSettled(page, 8000 * timeoutMultiplier);
+        }
         spinner.stop();
         log(color.success(`  ✓ Hydration settled (${(readiness.hydration.ms / 1000).toFixed(1)}s)`));
 
@@ -576,9 +602,12 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
           if (style.visibility === 'hidden' || style.display === 'none' || parseFloat(style.opacity) === 0) return false;
           return true;
         });
-        const finishedLocally = pageIsLocal(page.url()) && isFinished(readiness.hydration);
+        const showsText = () => document.body?.innerText.trim().length > 100;
+        // The structure of a short page is its text; only the design needs a sizable block.
+        const contentCheck = options.domOnly && await page.evaluate(showsText).catch(() => false) ? showsText : hasRenderedContent;
+        const finishedLocally = pageIsLocal(page.url()) && (options.domOnly ? readiness.hydration.endedBy === 'quiet' : isFinished(readiness.hydration));
         try {
-          await page.waitForFunction(hasRenderedContent, undefined, { timeout: 10000 * timeoutMultiplier });
+          await page.waitForFunction(contentCheck, undefined, { timeout: 10000 * timeoutMultiplier });
           spinner.stop();
           log(color.success(`  ✓ Main content detected`));
         } catch {
@@ -592,7 +621,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
             console.log(color.warning(`  ! Main content still slow, giving it one more moment...`));
           }
           if (!finishedLocally) try {
-            await page.waitForFunction(hasRenderedContent, undefined, { timeout: 10000 * timeoutMultiplier });
+            await page.waitForFunction(contentCheck, undefined, { timeout: 10000 * timeoutMultiplier });
             log(color.success(`  ✓ Main content detected on retry`));
           } catch {
             console.log(color.warning(`  ! Main content timeout (continuing)`));
@@ -605,7 +634,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         }
 
         spinner.start("Scrolling page to trigger lazy content...");
-        await page.evaluate(async () => {
+        const scrollThrough = (everyFrame: boolean) => page.evaluate(async (everyFrame) => {
           const root = document.documentElement.style;
           root.setProperty('scroll-behavior', 'auto', 'important');
           const scrollStep = 600;
@@ -614,11 +643,19 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
           while (y < maxHeight) {
             y = Math.min(y + scrollStep, maxHeight);
             window.scrollTo(0, y);
-            await new Promise(r => setTimeout(r, 100));
+            await new Promise(r => { setTimeout(r, everyFrame ? 50 : 100); if (everyFrame) requestAnimationFrame(r); });
           }
           window.scrollTo(0, 0);
           root.removeProperty('scroll-behavior');
-        });
+        }, everyFrame);
+        const elements = () => page.evaluate(() => document.querySelectorAll('*').length);
+        const before = options.domOnly ? await elements() : 0;
+        await scrollThrough(!!options.domOnly && !options.slow);
+        if (options.domOnly && openRequests() > 0) {
+          await waitForQuiet(page, openRequests, 3000 * timeoutMultiplier, 250);
+          // A list that loads more as it is scrolled needs the pace of a full run.
+          if (await elements() > before * 1.1) await scrollThrough(false);
+        }
         spinner.stop();
         log(color.success(`  ✓ Full page scrolled (lazy content triggered)`));
 
@@ -628,8 +665,8 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         spinner.stop();
         if (dismissed) {
           log(color.success(`  ✓ Cookie banner dismissed (${dismissed})`));
-          await page.waitForTimeout(600);
-        } else {
+          await page.waitForTimeout(options.domOnly ? 300 : 600);
+        } else if (!options.domOnly) {
           console.log(color.info(`  i No cookie banner detected`));
         }
         await removeConsent(page);
@@ -780,12 +817,14 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
         if (modalActions.length > 0) {
           log(color.success(`  ✓ Interstitial dismissed (${modalActions.join(", ")})`));
           try { await page.waitForTimeout(600); } catch {}
-        } else {
+        } else if (!options.domOnly) {
           console.log(color.info(`  i No interstitial modal detected`));
         }
 
         spinner.start("Final content stabilization...");
-        readiness.stabilization = await waitForSettled(page, 4000 * timeoutMultiplier, 400);
+        readiness.stabilization = options.domOnly
+          ? await waitForQuiet(page, openRequests, 6000 * timeoutMultiplier, 400)
+          : await waitForSettled(page, 4000 * timeoutMultiplier, 400);
         warnIfOffSite();
         spinner.stop();
         log(color.success(`  ✓ Page fully loaded and stable`));
@@ -823,6 +862,16 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
     const errorPage = await throwIfBlocked(page, lastNavigationStatus);
     if (errorPage) log(color.warning('  ! This looks like an error page, so the design may not be the site\'s own'));
 
+    if (options.domOnly) {
+      if (options.screenshotPath) await page.screenshot({ path: options.screenshotPath }).catch(() => console.log(color.warning('  ! The screenshot could not be taken')));
+      const read = await page.evaluate(readDom);
+      const meta = { snapshotId: randomUUID(), dembrandtVersion: options._version, viewport: domViewport, ...(errorPage && { errorPage }) };
+      const result = { url: page.url(), extractedAt: new Date().toISOString(), meta } as unknown as BrandingResult;
+      attachDom(result, toDomYaml(read, meta));
+      if (options.discoverLinks) result._discoveredLinks = await discoverLinks(page, page.url(), options.discoverLinks, () => true).catch(() => []);
+      return result;
+    }
+
     // Determinism: drive every animation and transition to its final frame, then
     // hold it. Animated elements (cycling hero swatches, fade-ins) otherwise
     // report a different computed value on each run, producing phantom drift.
@@ -834,20 +883,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
 
     if (!options.keepAnimations) {
       try {
-        await page.evaluate((id) => {
-          const style = document.createElement('style');
-          style.id = id;
-          style.textContent = `*, *::before, *::after {
-            animation-duration: 1ms !important;
-            animation-delay: 0ms !important;
-            animation-iteration-count: 1 !important;
-            animation-fill-mode: forwards !important;
-            transition-duration: 1ms !important;
-            transition-delay: 0ms !important;
-            scroll-behavior: auto !important;
-          }`;
-          document.head.appendChild(style);
-        }, FREEZE_STYLE_ID);
+        await page.evaluate(freezeAnimations, FREEZE_STYLE_ID);
         await page.waitForTimeout(200 * timeoutMultiplier);
       } catch {
         // best-effort; never block extraction on animation freezing

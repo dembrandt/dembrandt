@@ -7,6 +7,7 @@ export interface GuardOptions {
   approve?: boolean;
   compare?: string;
   crawl?: number | null;
+  depth?: number;
   sitemap?: boolean;
   colorFormat?: string;
   voice?: boolean;
@@ -21,6 +22,12 @@ export interface GuardOptions {
   login?: boolean;
   dom?: boolean;
   saveStorageState?: string;
+  wcag?: boolean;
+  darkMode?: boolean;
+  rawColors?: boolean;
+  tokens?: string[];
+  key?: string;
+  teach?: boolean;
 }
 
 /** No formatter prints voice, so a lone --voice needs a JSON sink of its own. */
@@ -31,11 +38,17 @@ export function voiceNeedsOutputFile(opts: GuardOptions, hasApiKey: boolean): bo
 /** Explicit paths are the page list, so discovery flags passed alongside them never run. */
 export function ignoredDiscoveryWarning(opts: GuardOptions, paths: string[] | undefined): string | null {
   const count = paths?.length ?? 0;
-  if (!count) return null;
+  if (!count || readsOnlyStructure(opts)) return null;
   const ignored = [opts.crawl && "--crawl", opts.sitemap && "--sitemap"].filter(Boolean) as string[];
   if (!ignored.length) return null;
   const verb = ignored.length > 1 ? "are" : "is";
   return `! ${ignored.join(" and ")} ${verb} ignored when paths are listed: extracting the ${count} given path${count === 1 ? "" : "s"}. Drop the paths to discover pages instead.`;
+}
+
+export function depthWarning(opts: GuardOptions): string | null {
+  return opts.depth !== undefined && (!readsOnlyStructure(opts) || opts.sitemap)
+    ? "! --depth has no effect here: it works with --dom alone, without export flags or --sitemap."
+    : null;
 }
 
 /** --color-format shapes the terminal column only; every export path keeps its own encoding. */
@@ -72,8 +85,14 @@ export function loginMultiPageWarning(opts: GuardOptions, paths: string[] | unde
   return "! --login applies to the first page only; for a crawl, --save-storage-state then re-run with --cookie-file.";
 }
 
+/** --dom alone reads the structure and skips the design. Any flag that needs the design brings the whole run back. */
+export function readsOnlyStructure(opts: GuardOptions): boolean {
+  return !!opts.dom && !(["jsonOnly", "saveOutput", "dtcg", "designMd", "tailwind", "shadcn", "html", "brandGuide", "compare", "tokens",
+    "voice", "wcag", "darkMode", "rawColors", "key", "teach"] as const).some((flag) => opts[flag]);
+}
+
 export function domMultiPageWarning(opts: GuardOptions, paths: string[] | undefined): string | null {
-  if (!opts.dom) return null;
+  if (!opts.dom || readsOnlyStructure(opts)) return null;
   const multi = !!opts.crawl || !!opts.sitemap || (paths?.length ?? 0) > 0;
   return multi ? "! --dom saves the first page only; the other pages of a crawl, a sitemap or extra paths get no snapshot." : null;
 }
@@ -95,6 +114,7 @@ export function guardWarnings(opts: GuardOptions, paths: string[] | undefined): 
   return [
     approveWarning(opts),
     ignoredDiscoveryWarning(opts, paths),
+    depthWarning(opts),
     colorFormatWarning(opts),
     saveStorageStateWarning(opts),
     loginMultiPageWarning(opts, paths),

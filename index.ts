@@ -25,20 +25,21 @@ import { resolveCompare } from "./lib/compare.js";
 import { emitDriftAnnotations, conformanceAnnotations, detectCiSystem } from "./lib/ci-annotations.js";
 import { checkConformance, commitFromEnv, parseTokenFile } from "./lib/token-conformance.js";
 import { generateConformanceMd } from "./lib/formatters/conformance-md.js";
-import { parseSitemap, computePagesRequested, redirectedOffSite } from "./lib/discovery.js";
+import { parseSitemap, computePagesRequested, redirectedOffSite, resolvePaths } from "./lib/discovery.js";
 import { mergeResults } from "./lib/merger.js";
 import { writeFileSync, mkdirSync, readFileSync } from "fs";
 import { join, dirname, resolve } from "path";
 import { fileURLToPath } from "url";
-import { checkAgainstRules, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict, withScheme, type RobotsRules } from "./lib/robots.js";
+import { checkAgainstRules, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict, RobotsRefusedError, withScheme, type RobotsRules } from "./lib/robots.js";
 import { EXIT, classifyError } from "./lib/exit-codes.js";
 import { activeFlags, analysisCounts, pathSummary } from "./lib/run-summary.js";
 import { count } from "./lib/plural.js";
 import { consumeCloudHint } from "./lib/cli-state.js";
 import { installBrowsers, bundledPlaywrightVersion } from "./lib/install-browser.js";
 import { takeDom } from "./lib/dom/sidecar.js";
+import { readStructures, structureLine } from "./lib/dom/pages.js";
 import { launchProxy } from "./lib/upstream-proxy.js";
-import { apiKeyError, guardWarnings, loginNeedsTtyError, voiceNeedsOutputFile } from "./lib/cli-guards.js";
+import { apiKeyError, guardWarnings, loginNeedsTtyError, readsOnlyStructure, voiceNeedsOutputFile } from "./lib/cli-guards.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const { version } = JSON.parse(readFileSync(join(__dirname, "package.json"), "utf8"));
@@ -72,7 +73,7 @@ program
   .version(version)
   .enablePositionalOptions()
   .argument("<url>")
-  .argument("[paths...]", "Additional paths on the same domain to extract and merge, e.g. /pricing /docs")
+  .argument("[paths...]", "More pages of the site, as paths or subdomains, e.g. /pricing docs.example.com. Merged into one result; --dom writes a file for each")
   .option("--browser <type>", "Browser to use (chromium|firefox); set BROWSER_CDP_ENDPOINT env var to connect to an existing Chromium instance via CDP", "chromium")
   .option("--json-only", "Output raw JSON")
   .option("--save-output", "Save JSON file to output folder")
@@ -109,7 +110,7 @@ program
   .option("--screenshot <path>", "Save a viewport screenshot of the page (not full-page)")
   // Internal, undocumented flag. Hidden from --help; not part of the product surface.
   .addOption(new Option("--teach").hideHelp())
-  .option("--dom", "Page structure as YAML for agents to rebuild from (output/<domain>/dom.yaml)")
+  .option("--dom", "Page structure as YAML for agents to rebuild from (output/<domain>/dom.yaml). Alone it reads only the structure, in seconds, one file per page with paths, --crawl or --sitemap; add an export flag to read the design too")
   // Hidden until the role set is validated: an undocumented opt-in flag has no
   // consumers, so roles can still be cut without a breaking contract change.
   .addOption(new Option("--voice").hideHelp())
@@ -121,6 +122,7 @@ program
     if (isNaN(n) || n < 1) throw new Error(`--crawl must be a positive integer, got: ${v}`);
     return n;
   })
+  .option("--depth <n>", "With --dom: follow links up to N clicks from the pages you name, staying under their addresses (default: 1 with --crawl). --crawl limits the pages", (v: string) => { const n = Number(v); if (!Number.isInteger(n) || n < 1) throw new InvalidArgumentError("--depth takes a whole number from 1"); return n; })
   .option("--sitemap", "Discover pages from sitemap.xml instead of DOM links; use alone or combine with --crawl to set page limit")
   .option("--cookie <string>", "Cookie string for authenticated pages, e.g. \"session=abc; token=xyz\"")
   .option("--cookie-file <path>", "Cookie export for authenticated pages: JSON array, Playwright storageState (cookies + localStorage), or Netscape cookies.txt")
@@ -196,6 +198,19 @@ program
       // robots check is advisory; never block extraction
     }
 
+    const robotsByOrigin = new Map([[new URL(url).origin, Promise.resolve(entryRobotsRules)]]);
+    /** A page the user named is read with a warning, as the first page is. A page a link led to is skipped. */
+    const bindRobots = async (pageUrl: string, named: boolean): Promise<void> => {
+      const { origin } = new URL(pageUrl);
+      if (!robotsByOrigin.has(origin)) {
+        robotsByOrigin.set(origin, fetchRobotsRules(pageUrl, { agent: robotsAgent }).catch(() => ({ status: "unavailable" }) as RobotsRules));
+      }
+      const verdict = robotsVerdict(checkAgainstRules(pageUrl, await robotsByOrigin.get(origin)!), { enforce: enforceRobots });
+      if (verdict.action === "refuse") throw new RobotsRefusedError(`${verdict.reason} (DEMBRANDT_ENFORCE_ROBOTS=1)`);
+      if (verdict.action === "warn" && !named) throw new RobotsRefusedError(verdict.reason);
+      if (verdict.action === "warn") console.error(color.warning(`! ${pageUrl}: ${verdict.reason}. Proceeding anyway, respect the site's terms.`));
+    };
+
     let chromium, firefox;
     try {
       ({ chromium, firefox } = await loadBrowserEngines());
@@ -214,6 +229,7 @@ program
       let useHeaded = !!opts.login;
       let result;
       let domYaml: string | undefined;
+      let structures: Awaited<ReturnType<typeof readStructures>> | undefined;
       // The browser is installed at most once per run. Without this a install
       // that succeeds but still cannot launch would loop on the same download.
       let browserInstallTried = false;
@@ -281,7 +297,7 @@ program
           const isAutoCrawl = crawlN && !opts.sitemap && (!paths || paths.length === 0);
           const hasExplicitPaths = paths && paths.length > 0;
 
-          result = await extractBranding(url, spinner, browser, {
+          const firstPageOptions = {
             navigationTimeout: 90000,
             verbose: !opts.jsonOnly,
             darkMode: opts.darkMode,
@@ -309,7 +325,57 @@ program
             dom: opts.dom,
             browser: opts.browser,
             _version: version,
-          });
+          };
+
+          if (readsOnlyStructure(opts)) {
+            const crawls = opts.crawl || opts.depth || opts.sitemap;
+            const many = crawls || paths?.length > 0;
+            const start = Date.now();
+            if (many) {
+              spinner.stop();
+              console.log(chalk.dim(`  Reading pages of ${new URL(url).host}`));
+            }
+            structures = await readStructures([url, ...resolvePaths(url, paths ?? [])], {
+              depth: opts.sitemap ? 1 : crawls ? opts.depth ?? 1 : 0,
+              maxPages: opts.crawl ?? (opts.sitemap ? 21 : 5),
+              // Signing in needs the terminal and the window to itself.
+              parallel: opts.login ? 1 : 4,
+              mobile: opts.mobile,
+              read: async (pageUrl, named, first) => {
+                if (!first) await bindRobots(pageUrl, named);
+                const page = await extractBranding(pageUrl, many && !opts.login ? ora({ isSilent: true }) : spinner, browser, {
+                  ...firstPageOptions,
+                  domOnly: true,
+                  verbose: false,
+                  authUrl: url,
+                  discoverLinks: crawls && !opts.sitemap ? 500 : null,
+                  ...(!first && { login: undefined, saveStorageState: undefined, screenshotPath: undefined }),
+                });
+                if (!first && redirectedOffSite(page.url, pageUrl, url)) throw new Error(`it redirected to ${new URL(page.url).host}`);
+                if (!sameOrigin(pageUrl, page.url)) await bindRobots(page.url, named);
+                if (opts.sitemap && named) {
+                  const rules = await robotsByOrigin.get(new URL(page.url).origin)!;
+                  page._discoveredLinks = await parseSitemap(page.url, 10_000, sitemapsFrom(rules, page.url)).catch(() => []);
+                }
+                return page;
+              },
+              onPage: (page) => {
+                spinner.stop();
+                if (page.yaml) {
+                  const target = join(process.cwd(), "output", page.file);
+                  mkdirSync(dirname(target), { recursive: true });
+                  writeFileSync(target, page.yaml);
+                }
+                console.log(page.yaml ? chalk.dim(structureLine(page)) : color.warning(structureLine(page)));
+              },
+            });
+            if (many) console.log(chalk.dim(`  ${count(structures.pages, "page")} in ${((Date.now() - start) / 1000).toFixed(1)} s${structures.failed ? `, ${structures.failed} not read` : ""}`));
+            if (structures.blocked) console.log(color.warning("! The site refused the browser, so the crawl stopped there."));
+            else if (structures.unread > 0) console.log(chalk.dim(`  ${count(structures.unread, "more link")} found. Raise --crawl to read them.`));
+            break;
+          }
+
+          result = await extractBranding(url, spinner, browser, firstPageOptions);
           domYaml = takeDom(result);
 
           // A redirect can land on another origin, whose robots.txt is a
@@ -355,12 +421,7 @@ program
           let sitemapMax = null;
 
           if (hasExplicitPaths) {
-            // Explicit paths: resolve against base URL
-            const base = new URL(result.url);
-            additionalUrls = paths.map(p => {
-              if (p.startsWith('http')) return p;
-              return `${base.protocol}//${base.host}${p.startsWith('/') ? p : '/' + p}`;
-            });
+            additionalUrls = resolvePaths(result.url, paths);
           } else if (opts.sitemap) {
             if (!opts.jsonOnly) spinner.start("Fetching sitemap...");
             const max = crawlN ? crawlN - 1 : 20;
@@ -498,6 +559,12 @@ program
           }
           throw err;
         }
+      }
+
+      spinner.stop();
+      if (structures) {
+        if (apiKey) console.log(chalk.dim("  Not synced to your account: a structure has no design to compare. Add --key to the command to read and sync both."));
+        return;
       }
 
       console.log();
@@ -880,7 +947,7 @@ program
 // Grouped --help for the root command. Commander 11 has no native option groups,
 // so render them via a custom formatHelp. Subcommands keep a single flat list.
 const OPTION_GROUPS = [
-  ["Extraction", ["--dark-mode", "--mobile", "--slow", "--crawl", "--sitemap", "--browser"]],
+  ["Extraction", ["--dark-mode", "--mobile", "--slow", "--crawl", "--depth", "--sitemap", "--browser"]],
   ["Output & export", ["--json-only", "--save-output", "--dtcg", "--brand-guide", "--design-md", "--tailwind", "--shadcn", "--html", "--screenshot", "--raw-colors"]],
   ["Analysis", ["--wcag", "--compare", "--approve", "--tokens", "--max-off-token", "--tokens-report", "--annotations"]],
   ["Network & auth", ["--cookie", "--cookie-file", "--basic-auth", "--login", "--save-storage-state", "--header", "--user-agent", "--locale", "--timezone", "--accept-language", "--screen-size"]],

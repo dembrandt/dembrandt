@@ -67,6 +67,10 @@ export type RobotsVerdict =
   | { action: 'warn'; reason: string; rule: string | null }
   | { action: 'refuse'; reason: string };
 
+export class RobotsRefusedError extends Error {
+  readonly code = 'ROBOTS_DENIED';
+}
+
 /**
  * What a run should do with a robots result. Enforcing runs refuse a disallow
  * and an unreadable robots.txt; a user-driven run is warned and proceeds,
