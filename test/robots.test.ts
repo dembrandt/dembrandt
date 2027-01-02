@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkAgainstRules, checkRobotsTxt, evaluatePath, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict, withScheme } from '../lib/robots.js';
+import { checkAgainstRules, checkRobotsTxt, crawlDelay, crawlPacer, evaluatePath, fetchRobotsRules, filterAllowedUrls, robotsVerdict, withScheme } from '../lib/robots.js';
 
 function withMockFetch<T>(body: string | null, status: number, run: () => Promise<T>): Promise<T> {
   const original = globalThis.fetch;
@@ -67,7 +67,7 @@ test('fetchRobotsRules: falls back to * when there is no Dembrandt-specific grou
 test('fetchRobotsRules: absent on 4xx, unavailable on 5xx or a network failure', async () => {
   assert.deepEqual(await withMockFetch('', 404, () => fetchRobotsRules('https://example.com/')), { status: 'absent' });
   assert.deepEqual(await withMockFetch('', 410, () => fetchRobotsRules('https://example.com/')), { status: 'absent' });
-  assert.deepEqual(await withMockFetch('', 500, () => fetchRobotsRules('https://example.com/')), { status: 'unavailable' });
+  assert.deepEqual(await withMockFetch('', 500, () => fetchRobotsRules('https://example.com/')), { status: 'unavailable', serverError: true });
   assert.deepEqual(await withMockFetch(null, 0, () => fetchRobotsRules('https://example.com/')), { status: 'unavailable' });
 });
 
@@ -118,15 +118,43 @@ test('fetchRobotsRules: matches the group for the requested agent', async () => 
   });
 });
 
-test('fetchRobotsRules: an unnamed run falls under the wildcard group, not the Dembrandt one', async () => {
-  const body = 'User-agent: Dembrandt\nAllow: /\n\nUser-agent: *\nDisallow: /\n';
-  const result = await withMockFetch(body, 200, () => fetchRobotsRules('https://example.com/'));
-  assert.deepEqual(result, {
-    status: 'ok',
-    robotsUrl: 'https://example.com/robots.txt',
-    sitemaps: [],
-    rules: [{ type: 'disallow', value: '/' }],
-  });
+test('fetchRobotsRules: a site can refuse or allow Dembrandt by name in any run', async () => {
+  const check = (body: string) => withMockFetch(body, 200, () => checkRobotsTxt('https://example.com/a'));
+  const refused = await check('User-agent: *\nAllow: /\n\nUser-agent: Dembrandt\nDisallow: /\n');
+  const allowed = await check('User-agent: *\nDisallow: /\n\nUser-agent: Dembrandt\nDisallow:\n');
+  assert.equal(refused.status === 'ok' && refused.allowed, false);
+  assert.equal(allowed.status === 'ok' && allowed.allowed, true);
+});
+
+test('a rule covers the query string and every spelling of a path', () => {
+  const rules = ['/*?sort=', '/kengät', '/a%2fb', '/%61bout'].map((value) => ({ type: 'disallow' as const, value }));
+  const urls = ['/list?sort=1', '/kengät/1', '/a%2Fb', '/about', '/list', '/a/b'].map((p) => `https://example.com${p}`);
+  const { allowed } = filterAllowedUrls(urls, { status: 'ok', robotsUrl: '', sitemaps: [], rules });
+  assert.deepEqual(allowed, ['https://example.com/list', 'https://example.com/a/b']);
+  const checked = checkAgainstRules(urls[0], { status: 'ok', robotsUrl: '', sitemaps: [], rules });
+  assert.equal(checked.status === 'ok' && checked.rule, '/*?sort=');
+});
+
+test('after a server error only the pages the user named are read', async () => {
+  const rules = await withMockFetch('', 503, () => fetchRobotsRules('https://example.com/'));
+  const urls = ['https://example.com/a'];
+  assert.deepEqual(filterAllowedUrls(urls, rules).allowed, []);
+  assert.deepEqual(filterAllowedUrls(urls, rules, { named: true }).allowed, urls);
+});
+
+test('Crawl-delay is read from our group, and a very long one is cut', async () => {
+  const delayOf = async (body: string) => crawlDelay(await withMockFetch(body, 200, () => fetchRobotsRules('https://example.com/')));
+  assert.equal(await delayOf('User-agent: a\nCrawl-delay: 9\nUser-agent: *\nCrawl-delay: 2.5\nDisallow: /x\n'), 2500);
+  assert.equal(await delayOf('User-agent: *\nCrawl-delay: 86400\n'), 30_000);
+  assert.equal(await delayOf('User-agent: *\nCrawl-delay: soon\n'), 0);
+});
+
+test('crawlPacer: pages of one site start a delay apart, other sites do not wait', async () => {
+  const pace = crawlPacer();
+  const start = Date.now();
+  const waited = await Promise.all(['a', 'a', 'a', 'b'].map((site) => pace(site, 60).then(() => Date.now() - start)));
+  assert.ok(waited[1] >= 55 && waited[2] >= 115, `waited ${waited}`);
+  assert.ok(waited[0] < 50 && waited[3] < 50, `waited ${waited}`);
 });
 
 test('checkRobotsTxt: forwards the agent to the group match', async () => {
@@ -223,13 +251,6 @@ test('a refusal or a rate limit is unreadable, not absent', async () => {
       'refuse',
     );
   }
-});
-
-test('robotsAgentFor: the group we match follows the User-Agent we send', () => {
-  assert.equal(robotsAgentFor(undefined), '*');
-  assert.equal(robotsAgentFor('Mozilla/5.0 (X11) Chrome/136.0.0.0 Safari/537.36'), '*');
-  assert.equal(robotsAgentFor('Mozilla/5.0 Chrome/136 Dembrandt/0.32.1 (+https://dembrandt.com/bot)'), 'Dembrandt');
-  assert.equal(robotsAgentFor('custom dembrandt runner'), 'Dembrandt');
 });
 
 test('filterAllowedUrls: an unreadable robots.txt allows nothing when the run enforces', () => {

@@ -12,6 +12,9 @@
 
 ### Fixed
 - A subdomain named without `https://`, as in `dembrandt example.com docs.example.com`, is read as a host. It was read as a path. The same holds for `paths` in the MCP server (#411)
+- A site can refuse Dembrandt by name in robots.txt. A rule for `User-agent: Dembrandt` had no effect unless the run sent that name
+- robots.txt rules cover paths with letters such as ä, and the query string of a page you name or a sitemap lists. Both were missed
+- A crawl waits as long as `Crawl-delay` asks, up to 30 seconds, and reads only the pages you named when robots.txt answers with a server error
 
 ## [0.50.0] - 2026-12-29
 

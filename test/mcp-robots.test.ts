@@ -6,12 +6,7 @@ import { dirname, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
-/**
- * The MCP server has to match the robots.txt group that governs the User-Agent
- * it sends, exactly as the CLI does. Reading the `*` group while announcing
- * ourselves means a site can refuse us by name with no effect, which is a
- * refusal read as permission.
- */
+/** A site that refuses Dembrandt by name is obeyed by the MCP server too, whatever User-Agent the run sends. */
 
 const SERVER = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'mcp-server.js');
 
@@ -79,15 +74,10 @@ after(async () => {
   server?.close();
 });
 
-test('a run that names itself is refused by the group naming it', { timeout: 120_000 }, async () => {
-  const text = await getTokens(NAMED_UA);
-  assert.match(text, /Skipping/);
-  assert.match(text, /DEMBRANDT_ENFORCE_ROBOTS=1/);
-});
-
-test('the same site under an unnamed run reads the * group and proceeds', { timeout: 180_000 }, async () => {
-  const text = await getTokens(PLAIN_UA);
-  assert.doesNotMatch(text, /Skipping/);
-  const result = JSON.parse(text);
-  assert.ok(result.typography.styles.length > 0, 'nothing was extracted');
-});
+for (const [name, userAgent] of Object.entries({ 'its own name': NAMED_UA, 'a plain browser name': PLAIN_UA })) {
+  test(`a run under ${name} is refused by the group naming Dembrandt`, { timeout: 120_000 }, async () => {
+    const text = await getTokens(userAgent);
+    assert.match(text, /Skipping/);
+    assert.match(text, /DEMBRANDT_ENFORCE_ROBOTS=1/);
+  });
+}

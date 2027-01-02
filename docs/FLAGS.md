@@ -47,7 +47,7 @@ The tables below list the only exceptions: combinations that change each other's
 | `--dark-mode`, `--wcag`, `--raw-colors`, `--json-only`, `--save-output`, `--compare`, `--tokens`, `--key` or an export flag | The whole design is read too, which takes longer, and only the first page gets a structure file. |
 | `DEMBRANDT_KEY` in the environment | Nothing is synced, and a line says so. `--key` syncs. |
 
-Up to four pages are read at a time. A page that fails is named and the others are still saved. A crawled page that robots.txt disallows is skipped, and a crawl stops when the site answers with a block page.
+Up to four pages are read at a time. A page that fails is named and the others are still saved. A crawled page that robots.txt disallows is skipped, a `Crawl-delay` is kept, and a crawl stops when the site answers with a block page.
 
 ## Combinations that are ignored or fail
 

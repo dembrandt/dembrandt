@@ -30,7 +30,7 @@ import { mergeResults } from "./lib/merger.js";
 import { writeFileSync, mkdirSync, readFileSync } from "fs";
 import { join, dirname, resolve } from "path";
 import { fileURLToPath } from "url";
-import { checkAgainstRules, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict, RobotsRefusedError, withScheme, type RobotsRules } from "./lib/robots.js";
+import { checkAgainstRules, crawlDelay, crawlPacer, fetchRobotsRules, filterAllowedUrls, robotsVerdict, RobotsRefusedError, withScheme, type RobotsRules } from "./lib/robots.js";
 import { EXIT, classifyError } from "./lib/exit-codes.js";
 import { activeFlags, analysisCounts, pathSummary } from "./lib/run-summary.js";
 import { count } from "./lib/plural.js";
@@ -168,12 +168,10 @@ program
     // Unattended runs (scheduled CI, any hosted path) have no user deciding what
     // they have the right to fetch, so there the robots decision has to bind.
     const enforceRobots = process.env.DEMBRANDT_ENFORCE_ROBOTS === "1";
-    // Only the group matching the User-Agent we actually send applies to us.
-    const robotsAgent = robotsAgentFor(opts.userAgent);
 
     // One fetch per origin for the whole run: the entry check, the sitemap
     // directives and the crawl filter all read the same file.
-    const entryRobotsRules = await fetchRobotsRules(url, { agent: robotsAgent }).catch(
+    const entryRobotsRules = await fetchRobotsRules(url).catch(
       () => ({ status: "unavailable" }) as RobotsRules,
     );
 
@@ -203,11 +201,14 @@ program
     const bindRobots = async (pageUrl: string, named: boolean): Promise<void> => {
       const { origin } = new URL(pageUrl);
       if (!robotsByOrigin.has(origin)) {
-        robotsByOrigin.set(origin, fetchRobotsRules(pageUrl, { agent: robotsAgent }).catch(() => ({ status: "unavailable" }) as RobotsRules));
+        robotsByOrigin.set(origin, fetchRobotsRules(pageUrl).catch(() => ({ status: "unavailable" }) as RobotsRules));
       }
-      const verdict = robotsVerdict(checkAgainstRules(pageUrl, await robotsByOrigin.get(origin)!), { enforce: enforceRobots });
+      const rules = await robotsByOrigin.get(origin)!;
+      const verdict = robotsVerdict(checkAgainstRules(pageUrl, rules), { enforce: enforceRobots });
       if (verdict.action === "refuse") throw new RobotsRefusedError(`${verdict.reason} (DEMBRANDT_ENFORCE_ROBOTS=1)`);
-      if (verdict.action === "warn" && !named) throw new RobotsRefusedError(verdict.reason);
+      if (!named && filterAllowedUrls([pageUrl], rules).disallowed.length > 0) {
+        throw new RobotsRefusedError("reason" in verdict ? verdict.reason : "robots.txt answered with a server error");
+      }
       if (verdict.action === "warn") console.error(color.warning(`! ${pageUrl}: ${verdict.reason}. Proceeding anyway, respect the site's terms.`));
     };
 
@@ -331,6 +332,7 @@ program
             const crawls = opts.crawl || opts.depth || opts.sitemap;
             const many = crawls || paths?.length > 0;
             const start = Date.now();
+            const pace = crawlPacer();
             if (many) {
               spinner.stop();
               console.log(chalk.dim(`  Reading pages of ${new URL(url).host}`));
@@ -343,6 +345,8 @@ program
               mobile: opts.mobile,
               read: async (pageUrl, named, first) => {
                 if (!first) await bindRobots(pageUrl, named);
+                const { origin } = new URL(pageUrl);
+                await pace(origin, crawlDelay(await robotsByOrigin.get(origin)!));
                 const page = await extractBranding(pageUrl, many && !opts.login ? ora({ isSilent: true }) : spinner, browser, {
                   ...firstPageOptions,
                   domOnly: true,
@@ -382,7 +386,7 @@ program
           // different file and has not been consulted for this page yet.
           const landedElsewhere = !sameOrigin(url, result.url);
           const landingRobotsRules = landedElsewhere
-            ? await fetchRobotsRules(result.url, { agent: robotsAgent }).catch(
+            ? await fetchRobotsRules(result.url).catch(
                 () => ({ status: "unavailable" }) as RobotsRules,
               )
             : entryRobotsRules;
@@ -439,6 +443,7 @@ program
           if (additionalUrls.length > 0) {
             const { allowed, disallowed } = filterAllowedUrls(additionalUrls, landingRobotsRules, {
               enforce: enforceRobots,
+              named: hasExplicitPaths,
             });
             if (disallowed.length > 0) {
               if (!opts.jsonOnly) {
@@ -483,7 +488,7 @@ program
               const total = additionalUrls.length + 1;
               if (!opts.jsonOnly) spinner.start(`Extracting page ${pageNum}/${total}: ${new URL(pageUrl).pathname}`);
 
-              await new Promise(r => setTimeout(r, 1500 + Math.random() * 1500));
+              await new Promise(r => setTimeout(r, Math.max(crawlDelay(landingRobotsRules), 1500 + Math.random() * 1500)));
 
               try {
                 const pageResult = await extractBranding(pageUrl, spinner, browser, {

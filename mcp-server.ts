@@ -41,7 +41,7 @@ import type { ToolAnnotations, ToolCallback } from "@modelcontextprotocol/server
 import type { ZodObject, ZodRawShape } from "zod";
 import { failedNavigation } from "./lib/extractors/failed-navigation.js";
 import { CERTIFICATE_HINT, guardApplies, guardLaunch, guardReason, PROXY_HINT, startGuardProxy, type GuardProxy } from "./lib/guard-proxy.js";
-import { checkRobotsTxt, fetchRobotsRules, filterAllowedUrls, robotsAgentFor, robotsVerdict, withScheme } from "./lib/robots.js";
+import { checkRobotsTxt, crawlDelay, fetchRobotsRules, filterAllowedUrls, robotsVerdict, withScheme } from "./lib/robots.js";
 
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
 
@@ -96,9 +96,7 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
   // Checked before the fetch, and before the browser: an enforcing run has to be
   // able to not make the request, and the warning is only honest if it precedes it.
   const enforceRobots = process.env.DEMBRANDT_ENFORCE_ROBOTS === "1";
-  // Only the group matching the User-Agent we actually send applies to us.
-  const robotsAgent = robotsAgentFor(options.userAgent);
-  const entryRobots = await checkRobotsTxt(url, { agent: robotsAgent }).catch(() => null);
+  const entryRobots = await checkRobotsTxt(url).catch(() => null);
   const verdict = entryRobots
     ? robotsVerdict(entryRobots, { enforce: enforceRobots })
     : { action: "proceed" as const };
@@ -174,9 +172,11 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
     }
     delete first._discoveredLinks;
 
+    let delay = 0;
     if (extraUrls.length > 0) {
-      const robotsRules = await fetchRobotsRules(first.url, { agent: robotsAgent });
-      const { allowed, disallowed } = filterAllowedUrls(extraUrls, robotsRules, { enforce: enforceRobots });
+      const robotsRules = await fetchRobotsRules(first.url);
+      delay = crawlDelay(robotsRules);
+      const { allowed, disallowed } = filterAllowedUrls(extraUrls, robotsRules, { enforce: enforceRobots, named: !!options.paths?.length });
       if (disallowed.length > 0) {
         extraUrls = allowed;
         if (first.meta) {
@@ -190,7 +190,7 @@ async function runExtraction(url: string, options: ExtractionRequest = {}) {
 
     const results = [first];
     for (const pageUrl of extraUrls) {
-      await new Promise((r) => setTimeout(r, 1500 + Math.random() * 1500));
+      await new Promise((r) => setTimeout(r, Math.max(delay, 1500 + Math.random() * 1500)));
       try {
         const pageResult: Extraction = await extractBranding(pageUrl, nullSpinner, browser, crawledPageOptions(options, version, url));
         const refusal = await refusedHop(pageResult.url, url);
