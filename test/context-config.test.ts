@@ -13,7 +13,7 @@ import {
   buildContextOptions,
   describeContext,
   DEFAULT_SCREEN,
-  DEFAULT_USER_AGENT,
+  defaultUserAgent,
 } from '../lib/extractors/context-config.js';
 import type { ExtractOptions } from '../lib/types.js';
 
@@ -105,11 +105,18 @@ test('deriveAcceptLanguage prefers explicit value, else builds from locale', () 
 test('buildContextOptions assembles defaults and is pure', () => {
   const opts = buildContextOptions({});
   assert.deepEqual(opts.viewport, DEFAULT_SCREEN);
-  assert.equal(opts.userAgent, DEFAULT_USER_AGENT);
+  assert.equal(opts.userAgent, defaultUserAgent());
   assert.equal(opts.locale, 'en-US');
   assert.equal(opts.colorScheme, 'light');
   assert.equal(opts.reducedMotion, 'no-preference');
   assert.equal(opts.extraHTTPHeaders['Accept-Language'], 'en-US,en;q=0.9,en;q=0.8');
+});
+
+test('a run gives its name and the real browser version, unless it is told to hide', () => {
+  const agent = (options: object) => buildContextOptions(options, [], '156.0.8078.4').userAgent;
+  assert.match(agent({ _version: '1.2.3' }), / Chrome\/156\.0\.0\.0 Safari\/537\.36 Dembrandt\/1\.2\.3 \(\+https:\/\/www\.dembrandt\.com\/bot\)$/);
+  assert.match(agent({ stealth: true }), /Chrome\/156\.0\.0\.0 Safari\/537\.36$/);
+  assert.equal(agent({ userAgent: 'mine' }), 'mine');
 });
 
 test('buildContextOptions grants the page no permissions', () => {
@@ -183,7 +190,7 @@ test('describeContext echoes the dials a default run is measured under', () => {
     forcedColors: 'none',
     locale: 'en-US',
     timezoneId: 'America/New_York',
-    userAgent: DEFAULT_USER_AGENT,
+    userAgent: defaultUserAgent(),
   });
 });
 

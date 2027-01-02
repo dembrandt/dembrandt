@@ -161,7 +161,11 @@ case "${code:-0}" in
 esac
 ```
 
-The group that applies is the one matching the User-Agent actually sent. A run that names itself (`--user-agent` containing `Dembrandt`) is matched against a `Dembrandt` group; anything else is matched against `*`, because that is the group governing it.
+The rules follow [RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.html). A `User-agent: Dembrandt` group applies to every run, whatever `--user-agent` says, and `*` applies when there is none. Query strings and percent-encoded paths are compared too.
+
+Pages a crawl or a sitemap finds are held to the rules without the variable as well. A disallowed page is skipped, a `5xx` from `robots.txt` leaves only the pages you named, and `Crawl-delay` is kept, up to 30 seconds.
+
+Two things differ from the standard. A page you name yourself is read with a warning. A `robots.txt` that fails without an answer, such as a timeout, does not stop a crawl, because a proxy or a certificate can stop our request and still let the browser through.
 
 **Rate limiting is not a sync failure.** Exceeding the account quota (20/hour, 200/day, 500/week) still warns and exits `0`, because hitting a quota is the system working as designed rather than a fault to fix, and a snapshot job should not turn a deploy pipeline red for it. A rejected key, an oversized payload or an unreachable API are the opposite: they need someone to act, and nobody acts on what nobody sees.
 

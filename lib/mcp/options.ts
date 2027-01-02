@@ -36,11 +36,7 @@ export function cookieFilePolicyError(req: ExtractionRequest, env: NodeJS.Proces
 export const SITEMAP_DEFAULT_PAGES = 20;
 
 export function launchArgs(noSandbox?: boolean, env: NodeJS.ProcessEnv = process.env): string[] {
-  const args = ['--disable-blink-features=AutomationControlled'];
-  if (noSandbox || env.DEMBRANDT_NO_SANDBOX) {
-    args.push('--no-sandbox', '--disable-setuid-sandbox');
-  }
-  return args;
+  return noSandbox || env.DEMBRANDT_NO_SANDBOX ? ['--no-sandbox', '--disable-setuid-sandbox'] : [];
 }
 
 /**

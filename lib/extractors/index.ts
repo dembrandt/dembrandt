@@ -341,6 +341,7 @@ export async function extractBranding(url: string, spinner: Spinner, browser: Br
       ...(fileSession.storageState ? { storageState: fileSession.storageState } : {}),
     },
     origins,
+    browser.browserType().name() === 'chromium' ? browser.version() : undefined,
   );
 
   const context = await browser.newContext(contextOptions as Parameters<Browser['newContext']>[0]);

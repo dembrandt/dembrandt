@@ -1,6 +1,6 @@
 import { fetchFromPage } from "./public-fetch.js";
 
-/** The name a site addresses us by. Only applies when we send it (see `agent`). */
+/** The name a site addresses us by in robots.txt. */
 export const ROBOTS_AGENT = "Dembrandt";
 
 interface RobotsRule {
@@ -11,6 +11,7 @@ interface RobotsRule {
 interface RobotsGroup {
   agents: string[];
   rules: RobotsRule[];
+  delay?: number;
 }
 
 const ABSENT_STATUSES = new Set([404, 410]);
@@ -22,8 +23,8 @@ export type RobotsResult =
 
 export type RobotsRules =
   | { status: "absent" }
-  | { status: "unavailable" }
-  | { status: "ok"; robotsUrl: string; rules: RobotsRule[]; sitemaps: string[] };
+  | { status: "unavailable"; serverError?: true }
+  | { status: "ok"; robotsUrl: string; rules: RobotsRule[]; sitemaps: string[]; delay?: number };
 
 /**
  * Fetch and parse robots.txt for the target's origin once, so a multi-page
@@ -31,7 +32,7 @@ export type RobotsRules =
  */
 export async function fetchRobotsRules(
   targetUrl: string,
-  { timeoutMs = 5000, agent = "*", fetchDeps }: { timeoutMs?: number; agent?: string; fetchDeps?: Parameters<typeof fetchFromPage>[3] } = {},
+  { timeoutMs = 5000, agent = ROBOTS_AGENT, fetchDeps }: { timeoutMs?: number; agent?: string; fetchDeps?: Parameters<typeof fetchFromPage>[3] } = {},
 ): Promise<RobotsRules> {
   const u = new URL(targetUrl);
   const robotsUrl = `${u.protocol}//${u.host}/robots.txt`;
@@ -46,6 +47,7 @@ export async function fetchRobotsRules(
       headers: { "User-Agent": ROBOTS_AGENT },
     }, fetchDeps);
     if (ABSENT_STATUSES.has(res.status)) return { status: "absent" };
+    if (res.status >= 500) return { status: "unavailable", serverError: true };
     if (!res.ok) return { status: "unavailable" };
     body = await res.text();
     // A bot wall answers 200 with HTML, which parses to no rules and would read
@@ -58,8 +60,16 @@ export async function fetchRobotsRules(
   }
 
   const groups = parseRobots(body);
-  const rules = matchGroup(groups, agent) || matchGroup(groups, "*") || [];
-  return { status: "ok", robotsUrl, rules, sitemaps: parseSitemapDirectives(body) };
+  const named = groupsFor(groups, agent);
+  const ours = named.length ? named : groupsFor(groups, "*");
+  const delay = Math.max(0, ...ours.map((g) => g.delay ?? 0));
+  return {
+    status: "ok",
+    robotsUrl,
+    rules: ours.flatMap((g) => g.rules),
+    sitemaps: parseSitemapDirectives(body),
+    ...(delay > 0 && { delay }),
+  };
 }
 
 export type RobotsVerdict =
@@ -90,9 +100,21 @@ export function robotsVerdict(
   return enforce ? { action: 'refuse', reason } : { action: 'warn', reason, rule: robots.rule };
 }
 
-/** A run that names itself can be allowed or refused by name in robots.txt. */
-export function robotsAgentFor(userAgent: string | undefined): string {
-  return userAgent && userAgent.toLowerCase().includes("dembrandt") ? ROBOTS_AGENT : "*";
+const MAX_DELAY_S = 30;
+
+/** Milliseconds a site asks us to leave between two pages. */
+export function crawlDelay(rules: RobotsRules): number {
+  return rules.status === "ok" ? Math.min(rules.delay ?? 0, MAX_DELAY_S) * 1000 : 0;
+}
+
+/** Gives each caller its turn, so that pages read side by side still start `delayMs` apart. */
+export function crawlPacer(): (site: string, delayMs: number) => Promise<void> {
+  const nextTurn = new Map<string, number>();
+  return async (site, delayMs) => {
+    const turn = Math.max(Date.now(), nextTurn.get(site) ?? 0);
+    nextTurn.set(site, turn + delayMs);
+    await new Promise((resolve) => setTimeout(resolve, turn - Date.now()));
+  };
 }
 
 export function evaluatePath(rules: RobotsRule[], path: string): { allowed: boolean; rule: string | null } {
@@ -105,7 +127,7 @@ export function checkAgainstRules(targetUrl: string, rules: RobotsRules): Robots
   if (rules.status !== "ok") {
     return { status: rules.status, robotsUrl: `${u.protocol}//${u.host}/robots.txt` };
   }
-  return { status: "ok", robotsUrl: rules.robotsUrl, ...evaluatePath(rules.rules, u.pathname || "/") };
+  return { status: "ok", robotsUrl: rules.robotsUrl, ...evaluatePath(rules.rules, u.pathname + u.search) };
 }
 
 export function withScheme(url: string): string {
@@ -123,14 +145,15 @@ export async function checkRobotsTxt(
  * Split discovered crawl URLs into those robots.txt allows and those it
  * doesn't, using an already-fetched rule set. Follows the same truth table as
  * robotsVerdict: an unreadable robots.txt allows everything through unless the
- * run enforces, and an absent one always does.
+ * run enforces, and an absent one always does. After a server error only pages
+ * the user `named` go through.
  */
 export function filterAllowedUrls(
   urls: string[],
   robotsRules: RobotsRules,
-  { enforce = false }: { enforce?: boolean } = {},
+  { enforce = false, named = false }: { enforce?: boolean; named?: boolean } = {},
 ): { allowed: string[]; disallowed: { url: string; rule: string | null }[] } {
-  if (robotsRules.status === "unavailable" && enforce) {
+  if (robotsRules.status === "unavailable" && (enforce || (robotsRules.serverError && !named))) {
     return { allowed: [], disallowed: urls.map((url) => ({ url, rule: null })) };
   }
   if (robotsRules.status !== "ok") return { allowed: urls, disallowed: [] };
@@ -139,7 +162,8 @@ export function filterAllowedUrls(
   for (const url of urls) {
     let path = "/";
     try {
-      path = new URL(url).pathname || "/";
+      const { pathname, search } = new URL(url);
+      path = pathname + search;
     } catch {
       allowed.push(url);
       continue;
@@ -178,6 +202,8 @@ function parseRobots(text: string): RobotsGroup[] {
       }
       current.rules.push({ type: field, value });
       lastWasAgent = false;
+    } else if (field === "crawl-delay" && current) {
+      current.delay = Number(value) || 0;
     }
   }
   return groups;
@@ -194,10 +220,18 @@ function looksLikeHtml(body: string): boolean {
   return /^\s*(<!doctype html|<html|<head|<body)/i.test(body);
 }
 
-function matchGroup(groups: RobotsGroup[], agent: string): RobotsRule[] | null {
-  const wanted = agent.toLowerCase();
-  const matching = groups.filter((g) => g.agents.includes(wanted));
-  return matching.length ? matching.flatMap((g) => g.rules) : null;
+function groupsFor(groups: RobotsGroup[], agent: string): RobotsGroup[] {
+  return groups.filter((g) => g.agents.includes(agent.toLowerCase()));
+}
+
+/** One spelling for /kengät and /keng%C3%A4t, for %2f and %2F, and for %61 and a. */
+function samePath(path: string): string {
+  return path
+    .replace(/[^\x00-\x7F]+/g, encodeURIComponent)
+    .replace(/%[0-9a-f]{2}/gi, (hex) => {
+      const char = String.fromCharCode(parseInt(hex.slice(1), 16));
+      return /[\w.~-]/.test(char) ? char : hex.toUpperCase();
+    });
 }
 
 function evaluate(rules: RobotsRule[], path: string): { allowed: boolean; rule: string | null } {
@@ -207,9 +241,9 @@ function evaluate(rules: RobotsRule[], path: string): { allowed: boolean; rule: 
     value: "",
   };
   for (const r of rules) {
-    if (!r.value) continue;
-    if (!pathMatches(path, r.value)) continue;
-    if (r.value.length > best.length || (r.value.length === best.length && r.type === "allow")) best = { ...r, length: r.value.length };
+    const pattern = samePath(r.value);
+    if (!pattern || !pathMatches(samePath(path), pattern)) continue;
+    if (pattern.length > best.length || (pattern.length === best.length && r.type === "allow")) best = { ...r, length: pattern.length };
   }
   if (best.type === "disallow") return { allowed: false, rule: best.value };
   return { allowed: true, rule: best.value || null };

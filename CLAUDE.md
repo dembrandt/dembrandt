@@ -53,7 +53,7 @@ hand-labeled gold sites are archived in dembrandt-ml/data/archive/gold-import.
 
 - Runs 17 parallel extraction tasks via `Promise.all`, each wrapped in
   `guardExtractor` so one failure degrades that section instead of the run
-- `--stealth` enables navigator spoofing and human mouse simulation (opt-in)
+- `--stealth` drops the Dembrandt name from the User-Agent and enables navigator spoofing and human mouse simulation (opt-in)
 - SPA hydration: 8s wait + 4s stabilization (3x with `--slow`)
 
 **Extractors** (all parallel):

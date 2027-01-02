@@ -19,13 +19,12 @@ const home = (overrides: Partial<Extraction> = {}): Extraction =>
 
 // ── launchArgs ─────────────────────────────────────────────────────────
 
-test('launchArgs always disables the automation banner', () => {
-  assert.deepEqual(launchArgs(false, {}), ['--disable-blink-features=AutomationControlled']);
+test('launchArgs does not hide that the browser is automated', () => {
+  assert.deepEqual(launchArgs(false, {}), []);
 });
 
 test('launchArgs drops the sandbox on request', () => {
   assert.deepEqual(launchArgs(true, {}), [
-    '--disable-blink-features=AutomationControlled',
     '--no-sandbox',
     '--disable-setuid-sandbox',
   ]);

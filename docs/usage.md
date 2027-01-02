@@ -24,9 +24,9 @@ dembrandt dembrandt.com --key dmb_···  # Push snapshot to your Dembrandt acco
                                        # DEMBRANDT_API_URL env var overrides the upload endpoint (default: https://www.dembrandt.com)
 dembrandt dembrandt.com --browser=firefox # Use Firefox instead of Chromium (better for Cloudflare bypass)
 dembrandt dembrandt.com --wcag          # WCAG 2.2 contrast analysis, real DOM pairs, AA/AAA grades
-dembrandt dembrandt.com --stealth       # Opt-in anti-detection: navigator spoofing + human mouse simulation (use only when authorized)
+dembrandt dembrandt.com --stealth       # Opt-in anti-detection: no Dembrandt name, navigator spoofing + human mouse simulation (use only when authorized)
 dembrandt dembrandt.com --locale fi-FI --timezone Europe/Helsinki # Browser fingerprint: locale and timezone
-dembrandt dembrandt.com --user-agent "Mozilla/5.0 ..."           # Custom user agent string
+dembrandt dembrandt.com --user-agent "Mozilla/5.0 ..."           # Your own user agent instead of the one that names Dembrandt
 dembrandt dembrandt.com --accept-language "fi,en;q=0.9"          # Custom Accept-Language header
 dembrandt dembrandt.com --header "X-A: 1" --header "X-B: 2"       # Extra request headers, repeatable
 dembrandt dembrandt.com --screen-size 2560x1440                  # Physical screen resolution to report
